@@ -215,3 +215,12 @@ def test_questions_are_not_repeated_while_google_is_slow(server):
     gemini.may_repeat = lambda: True
     gemini.translate("Three.")
     assert server.asked == 3
+
+
+def test_name_of_the_reached_limit_is_logged(server):
+    fail_with(server, 429, "RESOURCE_EXHAUSTED", details=[
+        {"violations": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier",
+                         "quotaValue": "500"}]}, {"retryDelay": "53s"}])
+    with pytest.raises(QuotaError) as caught:
+        engine(server).translate("Come here.")
+    assert "PerDay" in describe_error(caught.value) and "500" in describe_error(caught.value)

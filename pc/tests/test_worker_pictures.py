@@ -201,7 +201,8 @@ def test_misread_text_is_not_translated_roughly_for_a_short_problem(make):
                                         ("Ganoalv Fora goodness sake show Che map", False),
                                         ("guests V nom earlier mention a Cooö called 'chips' and I was "
                                          "curious Co C n cy them", False),
-                                        ("I want a map", True)])
+                                        ("I want a map", True), ("JEDI", False),
+                                        ("A-SURVIVOR", False), ("DELUXE UPGR", False)])
 def test_only_cleanly_read_text_gets_a_rough_translation(make, text, good):
     worker = make(Engine())
     place = caption(Block(text, (0, 0, 100, 30), line_height=30))
@@ -359,3 +360,18 @@ def test_cut_picture_leaves_out_the_next_line():
     piece = cv2.imdecode(np.frombuffer(cut_text(picture, (100, 100, 700, 23), 23), np.uint8), 1)
     red = (piece[:, :, 2].astype(int) - piece[:, :, 0] > 120).any(axis=1).sum()
     assert red <= 4
+
+
+def test_misread_text_gets_no_rough_translation_even_in_a_long_break(make):
+    worker = make(Engine(error=QuotaError("dolu", seconds=600.0)))
+    worker._read_screen = lambda picture: [Block("Ganoalv Fora goodness sake show him Che map",
+                                                 (495, 660, 480, 50), line_height=40)]
+    assert watch(worker, screen(), times=8) == []
+
+
+def test_rough_translation_that_changes_nothing_is_not_shown(make):
+    class Same(Engine):
+        def translate(self, text):
+            return text.upper()
+    worker = make(Engine(error=QuotaError("dolu", seconds=600.0)), Same())
+    assert watch(worker, screen(), times=8) == []

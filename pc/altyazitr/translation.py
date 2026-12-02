@@ -19,7 +19,7 @@ PATIENCE = 2.5  # seconds before a stuck question is asked once more
 TIMEOUT = 3.0  # seconds; kept on our side, Google refuses deadlines under 10 s
 ERROR_PAUSE = 15.0  # seconds without Gemini after a network error
 QUOTA_PAUSE = 60.0  # seconds without Gemini after a quota error
-DAILY_PAUSE = 1800.0  # seconds before asking again when the day is used up
+DAILY_PAUSES = (0.0, 60.0, 180.0, 900.0)  # seconds, when the day seems used up again
 BUSY_PAUSE = 5.0    # seconds without Gemini when Google is overloaded
 log = get_logger()
 
@@ -27,9 +27,10 @@ log = get_logger()
 class QuotaError(Exception):
     """The free quota is used up for now."""
 
-    def __init__(self, message: str = "", seconds: float | None = None, daily: bool = False):
+    def __init__(self, message: str = "", seconds: float | None = None, daily: bool = False,
+                 limits: str = ""):
         super().__init__(message)
-        self.seconds, self.daily = seconds, daily
+        self.seconds, self.daily, self.limits = seconds, daily, limits
 
 
 class ServerBusyError(Exception):
@@ -59,7 +60,9 @@ def describe_error(error: Exception) -> str:
     if code is None:
         detail = f": {error}" if isinstance(error, ValueError) else ""
         return type(error).__name__ + detail[:120]
-    return f"{type(error).__name__} {code}: {str(getattr(source, 'message', ''))[:160]}"
+    limits = getattr(error, "limits", "")
+    reason = limits or str(getattr(source, "message", ""))
+    return f"{type(error).__name__} {code}: {reason[:160]}"
 
 
 LIST_RULE = ("\n- Sana JSON metin listesi verilirse her metni ayrı çevir ve aynı sırada, aynı "
@@ -96,9 +99,9 @@ def build_prompt(game: str, names: list[str], tone: str, terms: dict[str, str] |
     )
 
 
-def _quota_facts(error) -> tuple[float | None, bool]:
-    """How long Google wants us to wait, and whether the whole day is used up."""
-    seconds, daily = None, False
+def _quota_facts(error) -> tuple[float | None, bool, str]:
+    """How long Google wants us to wait, whether the day is used up, and the limits it names."""
+    seconds, daily, limits = None, False, []
     body = error.details if isinstance(error.details, dict) else {}
     body = body.get("error", body)
     for part in body.get("details") or []:
@@ -106,9 +109,12 @@ def _quota_facts(error) -> tuple[float | None, bool]:
             continue
         found = re.fullmatch(r"(\d+(?:\.\d+)?)s", str(part.get("retryDelay", "")))
         seconds = float(found.group(1)) if found else seconds
-        daily = daily or any("PerDay" in str(v.get("quotaId", ""))
-                             for v in part.get("violations") or [] if isinstance(v, dict))
-    return seconds, daily
+        for violation in part.get("violations") or []:
+            if isinstance(violation, dict):
+                name = str(violation.get("quotaId", ""))
+                daily = daily or "PerDay" in name
+                limits.append(f"{name} {violation.get('quotaValue', '')}".strip())
+    return seconds, daily, ", ".join(limits)
 
 
 class Budget:
@@ -271,6 +277,7 @@ class TranslationService:
         self._pack = pack or GamePack()
         self.reads_pictures = pictures and online is not None
         self._slow = 0  # answers in a row that came too late
+        self._daily, self._told = 0, False  # answers in a row that say the day is used up
         if online is not None:
             online.may_repeat = self._take_if_ready
 
@@ -284,7 +291,7 @@ class TranslationService:
                 answer = self._online.translate(text).strip()
                 if not answer:
                     raise ValueError("boş cevap")
-                self._slow = 0
+                self._slow = self._daily = 0
                 self._cache.put(self._game, text, answer)
                 return Translation(answer, offline=False)
             except Exception as error:
@@ -304,7 +311,7 @@ class TranslationService:
                 answers = self._online.translate_many(unknown)
                 if len(answers) != len(unknown):
                     raise ValueError("cevap sayısı tutmuyor")
-                self._slow = 0
+                self._slow = self._daily = 0
                 for text, answer in zip(unknown, answers):
                     if answer.strip():
                         self._cache.put(self._game, text, answer.strip())
@@ -336,7 +343,7 @@ class TranslationService:
         except Exception as error:
             self._pause(error)
             return results
-        self._slow = 0
+        self._slow = self._daily = 0
         for i, (source, turkish) in zip(wanted, answers):
             same = source.lower() == turkish.lower()
             if not source or same or looks_turkish(source):
@@ -397,8 +404,11 @@ class TranslationService:
         if isinstance(error, QuotaError) and error.seconds:
             pause = error.seconds + 1
         if isinstance(error, QuotaError) and error.daily:
-            pause = DAILY_PAUSE
-            self._on_problem("Gemini'nin bugünkü ücretsiz hakkı doldu")
+            step = min(self._daily, len(DAILY_PAUSES) - 1)
+            pause, self._daily = max(pause, DAILY_PAUSES[step]), self._daily + 1
+            if step >= 2 and not self._told:
+                self._told = True
+                self._on_problem("Gemini'nin bugünkü ücretsiz hakkı dolmuş olabilir")
         if isinstance(error, BadKeyError):
             pause = math.inf  # only a new key can help
             self._on_problem("Gemini anahtarı kabul edilmedi")

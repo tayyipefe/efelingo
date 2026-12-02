@@ -378,8 +378,34 @@ def test_pause_is_as_long_as_google_asked():
 
 def test_used_up_day_is_reported_and_pauses_long():
     problems = []
-    assert paused_for(QuotaError("dolu", daily=True), problems) >= 1800
+    assert paused_for(QuotaError("dolu", seconds=20.0, daily=True), problems) == 21
+    assert problems == []  # one such answer may be wrong, so it is tried again soon
+
+
+def test_day_that_is_really_used_up_is_tried_less_and_less_and_reported_once():
+    clock, problems, pauses = Clock(), [], []
+    service = TranslationService(FakeEngine(error=QuotaError("dolu", seconds=20.0, daily=True)),
+                                 FakeEngine(), NoCache(), clock=clock, on_problem=problems.append)
+    for i in range(6):
+        service.translate(f"Line {i}")
+        pauses.append(service.offline_for())
+        clock.now += service.offline_for() + 1
+    assert pauses == sorted(pauses) and pauses[0] < 30 and pauses[-1] == 900
     assert len(problems) == 1 and "ücretsiz" in problems[0]
+
+
+def test_a_good_answer_ends_the_long_pauses():
+    clock, online = Clock(), FakeEngine(error=QuotaError("dolu", seconds=20.0, daily=True))
+    service = TranslationService(online, FakeEngine(), NoCache(), clock=clock)
+    for i in range(3):
+        service.translate(f"Line {i}")
+        clock.now += service.offline_for() + 1
+    online.error = None
+    service.translate("Good one")
+    online.error = QuotaError("dolu", seconds=20.0, daily=True)
+    clock.now += 70
+    service.translate("Again")
+    assert service.offline_for() == 21
 
 
 def count_allowed(budget, clock, seconds, step=0.25):

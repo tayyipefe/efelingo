@@ -1,4 +1,5 @@
 """Background loop: capture, read, settle, translate."""
+import math
 import re
 import threading
 import time
@@ -13,6 +14,7 @@ from .language import english_share, looks_turkish, repair_words
 from .log import get_logger
 from .full_overlay import Item
 from .looks import sample_background
+from .packs import squeeze
 from .placement import Slots
 from .soft_patch import soft_patch
 from .ocr import find_segments, read_lines, screen_zoom, zoom_for
@@ -33,7 +35,6 @@ PICTURES_AT_ONCE = 10    # questions are rationed, so one holds many texts
 QUESTIONS_AT_ONCE = 8
 LINE_HEIGHT = 0.04       # usual height of one subtitle line, as a share of the picture
 CLEAN = 0.85             # share of real English words in a cleanly read text
-LONG_BREAK = 10.0        # seconds without Gemini that make any translation better than none
 RETRY = 1.0              # seconds before a text without an answer is asked again
 QUIET_REST = 1.4         # rest after a reading, compared with the reading itself
 LIVELY_REST = 0.4        # the same while texts are on the screen
@@ -52,6 +53,11 @@ def rest_after(took: float, hurry: bool, quiet: bool = False) -> float:
     if quiet:
         return max(QUIET_MS / 1000 - took, QUIET_REST * took)
     return max(INTERVAL_MS / 1000 - took, LIVELY_REST * took)
+
+
+def differs(turkish: str, english: str) -> bool:
+    """A translation that only changes the letter case is no translation."""
+    return bool(turkish.strip()) and squeeze(turkish) != squeeze(english)
 
 
 def cut_text(picture, box, line_height: float) -> bytes:
@@ -301,13 +307,16 @@ class SubtitleWorker(QThread):
         lone = re.findall(r"(?<![\w'’])[^\W\d_](?![\w'’])", text)
         clean = (english_share(text) >= CLEAN and not has_odd_signs(text) and text.isascii()
                  and not re.match(r"\d{3,}\b", text) and all(x in "aAI" for x in lone))
-        return place.block.sure and (clean or self._service.offline_for() > LONG_BREAK)
+        words = re.findall(r"[^\W\d_]{2,}", text)
+        clean = clean and len(words) >= 2 and english_share(words[-1]) == 1.0
+        # without any Gemini a doubtful translation is better than none
+        return place.block.sure and (clean or self._service.offline_for() == math.inf)
 
     def _translate_roughly(self, places: list[Caption], service: TranslationService) -> None:
         """Something to read while the real question waits for its turn."""
         for place in places:
             rough = service.translate_offline(place.block.text)
-            if place.answer is None and rough.text:
+            if place.answer is None and differs(rough.text, place.block.text):
                 # already old, so it is asked as soon as possible
                 place.answer = Answer(rough.text, True, time.monotonic() - 2 * ASK_AGAIN)
 
@@ -322,7 +331,8 @@ class SubtitleWorker(QThread):
                     place.answer = Answer(result.text, False, now)
                 elif place.answer is None and self._may_be_rough(place):
                     rough = service.translate_offline(place.block.text)
-                    place.answer = Answer(rough.text, True, now)
+                    if differs(rough.text, place.block.text):
+                        place.answer = Answer(rough.text, True, now)
                 engine = ("cevap yok" if place.answer is None else "Argos" if result is None
                           else "önbellek" if result.cached else "Gemini")
                 log.info("RESİM %s | OCR %.0f ms, cevap %.2f sn | %s => %s => %s", engine, read_ms,
