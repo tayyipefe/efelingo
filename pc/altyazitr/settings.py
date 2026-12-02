@@ -6,32 +6,60 @@ from pathlib import Path
 
 APP_DIR = Path(os.environ.get("APPDATA", Path.home())) / "AltyaziTR"
 
+PRESET_REGIONS = {  # left, top, right, bottom (0-1)
+    "Alt orta (çoğu oyun)": [0.10, 0.75, 0.90, 0.96],
+    "Alt geniş": [0.02, 0.70, 0.98, 0.98],
+    "Alt sol": [0.02, 0.70, 0.55, 0.96],
+}
+
+PROFILE_DEFAULTS = {
+    "region": PRESET_REGIONS["Alt orta (çoğu oyun)"],
+    "mode": "above",            # above | cover
+    "background": "auto",       # auto | siyah | koyu gri | lacivert | #rrggbb
+    "opacity": 0.80,
+    "font_family": "Segoe UI",
+    "font_size": 30,
+    "auto_fit": True,
+    "text_color": "auto",       # auto | #rrggbb
+    "bold": True,
+    "outline": True,
+    "shadow": True,
+    "gap": 14,
+    "offset": [0.0, 0.0],       # manual move, as picture ratios
+    "tone": "doğal ve samimi",
+    "names": [],                # never translated
+    "ocr_fixes": [],            # [pattern, replacement]
+}
+
+HOBBIT = {
+    "game": "LEGO The Hobbit",
+    "names": ["Gandalf", "Bilbo", "Thorin", "Elrond", "Balin", "Dwalin", "Fili", "Kili",
+              "Dori", "Nori", "Ori", "Oin", "Gloin", "Bifur", "Bofur", "Bombur",
+              "Gollum", "Smaug", "Galadriel", "Saruman", "Radagast", "Azog", "Beorn",
+              "Thranduil", "Legolas", "Tauriel", "Bard"],
+    # letters this game's decorative font makes Windows OCR misread
+    "ocr_fixes": [["ö", "d"], ["Ö", "D"], ["ræ|rz|r2", "r"],
+                  [r"\bChe", "the"], [r"\bCo\b", "to"], [r"\bthern\b|\bChern\b", "them"]],
+}
+
 DEFAULTS = {
     "gemini_key": "",
     "gemini_model": "gemini-3.5-flash-lite",
+    "engine": "gemini",         # gemini | offline
     "window_title": "PS Remote Play",
-    "active_profile": "LEGO The Hobbit",
-    "profiles": [{
-        "game": "LEGO The Hobbit",
-        "region": [0.10, 0.75, 0.90, 0.96],  # left, top, right, bottom (0-1)
-        "font_size": 30,
-        "opacity": 0.80,
-        "gap": 14,
-        "tone": "doğal ve samimi",
-        "names": ["Gandalf", "Bilbo", "Thorin", "Elrond", "Balin", "Dwalin", "Fili", "Kili",
-                  "Dori", "Nori", "Ori", "Oin", "Gloin", "Bifur", "Bofur", "Bombur",
-                  "Gollum", "Smaug", "Galadriel", "Saruman", "Radagast", "Azog", "Beorn",
-                  "Thranduil", "Legolas", "Tauriel", "Bard"],
-        # letters this game's decorative font makes Windows OCR misread
-        "ocr_fixes": [["ö", "d"], ["Ö", "D"], ["ræ|rz|r2", "r"],
-                      [r"\bChe", "the"], [r"\bCo\b", "to"], [r"\bthern\b|\bChern\b", "them"]],
-    }],
+    "active_profile": HOBBIT["game"],
+    "profiles": [HOBBIT],
 }
+
+
+def complete_profile(profile: dict) -> dict:
+    return {**copy.deepcopy(PROFILE_DEFAULTS), **copy.deepcopy(profile)}
 
 
 class Settings:
     def __init__(self, path: Path, data: dict):
         self.path, self.data = path, data
+        data["profiles"] = [complete_profile(p) for p in data["profiles"]]
 
     @classmethod
     def load(cls, path: Path | None = None) -> "Settings":
@@ -59,3 +87,29 @@ class Settings:
         profiles = self.data["profiles"]
         return next((p for p in profiles if p["game"] == self.data["active_profile"]),
                     profiles[0])
+
+    @property
+    def profile_names(self) -> list[str]:
+        return [p["game"] for p in self.data["profiles"]]
+
+    def select_profile(self, game: str) -> None:
+        if game in self.profile_names:
+            self.data["active_profile"] = game
+
+    def add_profile(self, game: str) -> str:
+        game = game.strip()
+        if not game:
+            raise ValueError("Oyun adı boş olamaz")
+        base, number = game, 2
+        while game in self.profile_names:
+            game, number = f"{base} ({number})", number + 1
+        self.data["profiles"].append(complete_profile({"game": game}))
+        self.data["active_profile"] = game
+        return game
+
+    def remove_profile(self, game: str) -> None:
+        if len(self.data["profiles"]) == 1:
+            return
+        self.data["profiles"] = [p for p in self.data["profiles"] if p["game"] != game]
+        if self.data["active_profile"] == game:
+            self.data["active_profile"] = self.profile_names[0]

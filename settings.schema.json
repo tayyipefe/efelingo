@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Altyazı TR settings",
+  "type": "object",
+  "description": "Shared by the PC and TV apps. API keys are never exported with profiles.",
+  "required": [
+    "active_profile",
+    "profiles"
+  ],
+  "properties": {
+    "gemini_key": {
+      "type": "string"
+    },
+    "gemini_model": {
+      "type": "string"
+    },
+    "engine": {
+      "enum": [
+        "gemini",
+        "offline"
+      ]
+    },
+    "window_title": {
+      "type": "string"
+    },
+    "active_profile": {
+      "type": "string"
+    },
+    "profiles": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/profile"
+      }
+    }
+  },
+  "$defs": {
+    "ratio": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "color": {
+      "type": "string",
+      "pattern": "^(auto|siyah|koyu gri|lacivert|#[0-9a-fA-F]{6})$"
+    },
+    "profile": {
+      "type": "object",
+      "required": [
+        "game",
+        "region",
+        "mode"
+      ],
+      "properties": {
+        "game": {
+          "type": "string",
+          "minLength": 1
+        },
+        "region": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ratio"
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "left, top, right, bottom"
+        },
+        "mode": {
+          "enum": [
+            "above",
+            "cover"
+          ]
+        },
+        "background": {
+          "$ref": "#/$defs/color"
+        },
+        "opacity": {
+          "$ref": "#/$defs/ratio"
+        },
+        "font_family": {
+          "type": "string"
+        },
+        "font_size": {
+          "type": "integer",
+          "minimum": 8,
+          "maximum": 120
+        },
+        "auto_fit": {
+          "type": "boolean"
+        },
+        "text_color": {
+          "$ref": "#/$defs/color"
+        },
+        "bold": {
+          "type": "boolean"
+        },
+        "outline": {
+          "type": "boolean"
+        },
+        "shadow": {
+          "type": "boolean"
+        },
+        "gap": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "offset": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "tone": {
+          "type": "string"
+        },
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ocr_fixes": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        }
+      }
+    }
+  }
+}

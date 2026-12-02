@@ -1,0 +1,72 @@
+import json
+
+import pytest
+
+from altyazitr.settings import PRESET_REGIONS, Settings
+
+
+@pytest.fixture
+def settings(tmp_path):
+    return Settings.load(tmp_path / "settings.json")
+
+
+def test_new_profile_becomes_active(settings):
+    settings.add_profile("Ghost of Tsushima")
+    assert settings.profile["game"] == "Ghost of Tsushima"
+
+
+def test_profiles_do_not_share_values(settings):
+    settings.add_profile("A")
+    settings.profile["region"][0] = 0.33
+    settings.add_profile("B")
+    assert settings.profile["region"][0] != 0.33
+
+
+def test_new_profile_has_no_other_games_names_or_fixes(settings):
+    settings.add_profile("A")
+    assert settings.profile["names"] == [] and settings.profile["ocr_fixes"] == []
+
+
+def test_same_name_is_numbered(settings):
+    settings.add_profile("A")
+    settings.add_profile("A")
+    assert [p["game"] for p in settings.data["profiles"]][-2:] == ["A", "A (2)"]
+
+
+def test_empty_name_is_refused(settings):
+    with pytest.raises(ValueError):
+        settings.add_profile("   ")
+
+
+def test_removing_the_active_profile_picks_another(settings):
+    settings.add_profile("A")
+    settings.remove_profile("A")
+    assert settings.profile["game"] == "LEGO The Hobbit"
+
+
+def test_last_profile_cannot_be_removed(settings):
+    settings.remove_profile("LEGO The Hobbit")
+    assert len(settings.data["profiles"]) == 1
+
+
+def test_old_profile_gets_the_new_options(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"active_profile": "X", "profiles": [
+        {"game": "X", "region": [0, 0.5, 1, 1], "font_size": 44}]}), encoding="utf-8")
+    profile = Settings.load(path).profile
+    assert (profile["font_size"], profile["region"]) == (44, [0, 0.5, 1, 1])
+    assert profile["mode"] == "above" and profile["background"] == "auto"
+
+
+def test_switching_changes_region_and_look(settings):
+    settings.add_profile("A")
+    settings.profile.update(mode="cover", region=[0, 0.6, 1, 0.9])
+    settings.select_profile("LEGO The Hobbit")
+    assert settings.profile["mode"] == "above"
+    settings.select_profile("A")
+    assert settings.profile["mode"] == "cover" and settings.profile["region"] == [0, 0.6, 1, 0.9]
+
+
+def test_preset_regions_are_valid():
+    for left, top, right, bottom in PRESET_REGIONS.values():
+        assert 0 <= left < right <= 1 and 0 <= top < bottom <= 1

@@ -1,6 +1,6 @@
 import pytest
 
-from altyazitr.language import looks_turkish
+from altyazitr.language import looks_turkish, repair_words
 
 
 @pytest.mark.parametrize("text", [
@@ -19,3 +19,15 @@ def test_turkish_screen_text_is_recognised(text):
 ])
 def test_english_subtitles_are_kept(text):
     assert looks_turkish(text) is False
+
+
+@pytest.mark.parametrize("read, meant", [
+    ("so corne close", "so come close"),
+    ("SorneChing, or sorneone", "Something, or someone"),
+    ("has drawn thern near.", "has drawn them near."),
+    ("The corner of the barn.", "The corner of the barn."),
+    ("Thorin, show him.", "Thorin, show him."),
+    ("Erebor awaits.", "Erebor awaits."),
+])
+def test_misread_letters_are_repaired_only_in_unknown_words(read, meant):
+    assert repair_words(read) == meant

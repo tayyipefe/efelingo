@@ -1,21 +1,24 @@
-"""Altyazı TR for PC: tray icon, API key dialog and the subtitle loop."""
+"""Altyazı TR for PC: tray icon, settings and the subtitle loop."""
 import sys
 import threading
 
 from PySide6.QtCore import QLockFile, QObject, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QColor, QFont, QIcon, QPainter, QPixmap
-from PySide6.QtWidgets import (QApplication, QInputDialog, QLineEdit, QMenu, QMessageBox,
-                               QSystemTrayIcon)
+from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QIcon, QPainter, QPixmap
+from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
+from .area_picker import AreaPicker
 from .cache import TranslationCache
 from .log import get_logger
-from .overlay import SubtitleOverlay
+from .overlay import Spot, SubtitleOverlay
 from .settings import APP_DIR, Settings
+from .settings_window import SettingsWindow
 from .translation import ArgosTranslator, GeminiTranslator, TranslationService, build_prompt
-from .window_finder import find_game_window
+from .window_finder import Rect, find_game_window
 from .worker import SubtitleWorker
 
 SAMPLE = "Gandalf: Tanrı aşkına! Thorin, ona haritayı göster!"
+SAMPLE_SPOT = Spot((0.25, 0.82, 0.5, 0.045), (30, 26, 22))
+SAMPLE_MS = 5000
 log = get_logger()
 
 
@@ -41,19 +44,25 @@ class AltyaziApp(QObject):
         super().__init__()
         self._app = app
         self.settings = Settings.load()
-        profile = self.settings.profile
         self._cache = TranslationCache(APP_DIR / "cache.db")
         self._argos = ArgosTranslator()
-        self.overlay = SubtitleOverlay(profile["font_size"], profile["opacity"],
-                                       profile["gap"], not show_in_capture)
+        self.overlay = SubtitleOverlay(self.settings.profile, not show_in_capture)
+        self.window = SettingsWindow(self.settings)
         self._worker: SubtitleWorker | None = None
+        self._picker: AreaPicker | None = None
         self._build_tray()
         self.problem.connect(self._show_problem)
+        self.window.look_changed.connect(self._apply_look)
+        self.window.engine_changed.connect(self._apply_engine)
+        self.window.area_requested.connect(self.pick_area)
+        self.window.move_requested.connect(self.edit_position)
+        self.window.sample_requested.connect(self.show_sample)
+        self.overlay.offset_saved.connect(self.window.set_offset)
 
     def start(self) -> None:
         threading.Thread(target=self._prepare_offline, daemon=True).start()
         if not self.settings.gemini_key:
-            self.ask_key()
+            self.window.ask_key()
         self._start_worker()
 
     def _prepare_offline(self) -> None:
@@ -63,6 +72,7 @@ class AltyaziApp(QObject):
         except Exception:
             log.exception("Çevrimdışı çeviri hazırlanamadı")
 
+    # tray --------------------------------------------------------------------
     def _build_tray(self) -> None:
         self.tray = QSystemTrayIcon(make_icon())
         menu = QMenu()
@@ -70,39 +80,62 @@ class AltyaziApp(QObject):
         self._status.setEnabled(False)
         self._pause = QAction("Çeviriyi duraklat", menu, checkable=True)
         self._pause.toggled.connect(self._toggle_pause)
-        sample = QAction("Örnek altyazı göster", menu)
-        sample.triggered.connect(self.show_sample)
-        key = QAction("Gemini anahtarını gir...", menu)
-        key.triggered.connect(self._change_key)
-        leave = QAction("Çıkış", menu)
-        leave.triggered.connect(self._app.quit)
-        for action in (self._status, self._pause, sample, key):
+        menu.addAction(self._status)
+        menu.addAction(self._pause)
+        modes, group = menu.addMenu("Mod"), QActionGroup(menu)
+        self._mode_actions = {}
+        for key, label in (("above", "Üstte"), ("cover", "Üstüne kapat")):
+            action = QAction(label, group, checkable=True)
+            action.triggered.connect(lambda _=False, k=key: self._choose_mode(k))
+            modes.addAction(action)
+            self._mode_actions[key] = action
+        self._profile_menu = menu.addMenu("Oyun profili")
+        self._profile_menu.aboutToShow.connect(self._fill_profiles)
+        for label, slot in (("Örnek altyazı göster", self.show_sample),
+                            ("Ayarlar...", self.open_settings)):
+            action = QAction(label, menu)
+            action.triggered.connect(slot)
             menu.addAction(action)
         menu.addSeparator()
+        leave = QAction("Çıkış", menu)
+        leave.triggered.connect(self._app.quit)
         menu.addAction(leave)
+        menu.aboutToShow.connect(self._check_mode)
         self._menu = menu
         self.tray.setContextMenu(menu)
+        self.tray.activated.connect(
+            lambda reason: reason == QSystemTrayIcon.DoubleClick and self.open_settings())
         self.tray.setToolTip("Altyazı TR")
         self.tray.show()
 
-    def ask_key(self) -> bool:
-        text, accepted = QInputDialog.getText(
-            None, "Altyazı TR", "Gemini API anahtarını yapıştır.\n"
-            "Anahtar sadece bu bilgisayarda saklanır.\n"
-            "Boş bırakırsan çevrimdışı çeviri kullanılır.", QLineEdit.Password)
-        if accepted and text.strip():
-            self.settings.data["gemini_key"] = text.strip()
-            self.settings.save()
-            return True
-        return False
+    def _check_mode(self) -> None:
+        self._mode_actions[self.settings.profile["mode"]].setChecked(True)
 
-    def _change_key(self) -> None:
-        if self.ask_key():
-            self._start_worker()
+    def _choose_mode(self, mode: str) -> None:
+        self.settings.profile["mode"] = mode
+        self.settings.save()
+        self.window.reload()
+        self._apply_look()
 
+    def _fill_profiles(self) -> None:
+        self._profile_menu.clear()
+        for game in self.settings.profile_names:
+            action = self._profile_menu.addAction(game)
+            action.setCheckable(True)
+            action.setChecked(game == self.settings.profile["game"])
+            action.triggered.connect(
+                lambda _=False, g=game: self.window.profile_box.setCurrentText(g))
+
+    def open_settings(self) -> None:
+        self.window.reload()
+        self.window.show()
+        self.window.raise_()
+        self.window.activateWindow()
+
+    # engine and worker ---------------------------------------------------------
     def _make_service(self) -> TranslationService:
         profile, online = self.settings.profile, None
-        if self.settings.gemini_key:
+        if self.settings.gemini_key and self.settings.data["engine"] == "gemini":
             try:
                 online = GeminiTranslator(
                     self.settings.gemini_key, self.settings.data["gemini_model"],
@@ -114,17 +147,22 @@ class AltyaziApp(QObject):
                                   on_problem=self.problem.emit)
 
     def _start_worker(self) -> None:
-        if self._worker:
-            self._worker.stop()
         worker = SubtitleWorker(self._make_service(), self.settings.profile,
                                 self.settings.data["window_title"])
-        worker.translated.connect(
-            lambda text, offline, x, y: self.overlay.show_text(text, offline, (x, y)))
+        worker.translated.connect(self.overlay.show_text)
         worker.cleared.connect(self.overlay.hide_text)
         worker.moved.connect(self.overlay.follow)
         worker.status.connect(self._set_status)
         self._worker = worker
         worker.start()
+
+    def _apply_look(self) -> None:
+        self.overlay.apply(self.settings.profile)
+
+    def _apply_engine(self) -> None:
+        self.overlay.apply(self.settings.profile)
+        if self._worker:
+            self._worker.configure(self._make_service(), self.settings.profile)
 
     def _set_status(self, text: str) -> None:
         self._status.setText(text)
@@ -139,16 +177,44 @@ class AltyaziApp(QObject):
             self._worker.paused = paused
         self._set_status("Duraklatıldı" if paused else "Çalışıyor")
 
-    def show_sample(self) -> None:
+    # position, area and sample ---------------------------------------------------
+    def _game_rect(self) -> Rect:
+        """The game picture, or the whole screen when no game is open."""
         window = find_game_window(self.settings.data["window_title"])
-        if window is None:
-            QMessageBox.information(None, "Altyazı TR", "PS Remote Play penceresi bulunamadı.")
+        if window is not None:
+            return window.client
+        screen = self._app.primaryScreen()
+        area, ratio = screen.geometry(), screen.devicePixelRatio()
+        return Rect(round(area.x() * ratio), round(area.y() * ratio),
+                    round((area.x() + area.width()) * ratio),
+                    round((area.y() + area.height()) * ratio))
+
+    def show_sample(self) -> None:
+        self.overlay.follow(self._game_rect())
+        self.overlay.show_text(SAMPLE, False, SAMPLE_SPOT)
+        QTimer.singleShot(SAMPLE_MS, self.overlay.hide_text)
+
+    def edit_position(self) -> None:
+        if not self.overlay.text:
+            self.overlay.follow(self._game_rect())
+            self.overlay.show_text(SAMPLE, False, SAMPLE_SPOT)
+        self.overlay.set_edit_mode(True)
+
+    def pick_area(self) -> None:
+        picture = self._worker.picture() if self._worker else None
+        if picture is None:
+            QMessageBox.information(self.window, "Altyazı TR",
+                                    "Önce Remote Play'de oyunu aç. Alan, oyunun son karesi "
+                                    "üzerinde çizilir.")
             return
-        self.overlay.follow(window.client)
-        self.overlay.show_text(SAMPLE, False, (0.5, 0.8))
-        QTimer.singleShot(4000, self.overlay.hide_text)
+        self._picker = AreaPicker(picture, self.settings.profile["region"])
+        self._picker.picked.connect(self.window.set_region)
+        self._picker.show()
+        self._picker.raise_()
+        self._picker.activateWindow()
 
     def close(self) -> None:
+        self.window.save_now()
         if self._worker:
             self._worker.stop()
         self._cache.close()
@@ -158,6 +224,7 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     app.setApplicationName("Altyazı TR")
+    app.setWindowIcon(make_icon())
     APP_DIR.mkdir(parents=True, exist_ok=True)
     lock = QLockFile(str(APP_DIR / "app.lock"))
     if not lock.tryLock(100):
