@@ -80,6 +80,21 @@ def rich_lines(text: str, font: QFont, width: float, pictures: int = 0,
     return lines
 
 
+def even_lines(text: str, font: QFont, width: float, pictures: int = 0,
+               wide: dict[int, float] | None = None) -> Lines:
+    """As few lines as fit, without a lonely word in the last one."""
+    lines = best = rich_lines(text, font, width, pictures, wide)
+    low, high = width / 2, width
+    while len(lines) > 1 and high - low > 4:
+        middle = (low + high) / 2
+        tried = rich_lines(text, font, middle, pictures, wide)
+        if len(tried) == len(lines):
+            best, high = tried, middle
+        else:
+            low = middle
+    return best
+
+
 def line_width(line: list[Word], font: QFont, wide: dict[int, float] | None = None) -> float:
     metrics = QFontMetrics(font)
     return (sum(_word_width(w, metrics, wide or {}) for w in line)

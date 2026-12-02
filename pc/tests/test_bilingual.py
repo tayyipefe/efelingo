@@ -70,6 +70,18 @@ def test_long_turkish_gets_more_lines_and_stays_on_the_picture(make):
     assert QRect(0, 0, W, H).contains(placed.rect)
 
 
+def test_two_lines_are_about_as_long_as_each_other(make):
+    text = "SENATÖR: Gece bu saatte buraya gelerek büyük bir hata yaptın, genç dostum."
+    lines = make().place([talk(text, x=500, w=920, h=80)])[0].lines
+    assert len(lines) == 2
+    assert min(map(len, lines)) > 0.6 * max(map(len, lines))
+    assert " ".join(lines) == text
+
+
+def test_one_line_stays_one_line(make):
+    assert make().place([talk()])[0].lines == ["CAL: Yardıma ihtiyacım var!"]
+
+
 def test_two_talks_never_cover_each_others_english(make):
     upper, lower = talk(y=840, text="BODE: Önde git Cal."), talk(y=920, age=2.0)
     placed = make().place([upper, lower])

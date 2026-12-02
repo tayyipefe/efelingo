@@ -11,7 +11,7 @@ from .beside import GAP, WIDEST, at_own_place, backdrop, stand
 from .looks import best_text_color, parse_color
 from .overlay import (OFFLINE_LABEL, WDA_EXCLUDEFROMCAPTURE, Colors, draw_box, make_colors,
                       make_font, wrap)
-from .rich_text import cut_lines, draw_rich, icon_shapes, line_width, plain_lines, rich_lines
+from .rich_text import cut_lines, draw_rich, even_lines, icon_shapes, line_width, plain_lines, rich_lines
 from .window_finder import Rect, user32
 
 MARGIN = 4        # the box is larger than the English by this many pixels
@@ -192,7 +192,7 @@ class FullOverlay(QWidget):
                             * self._profile["scale"])
         while True:
             font = make_font(self._profile, size)
-            rich = rich_lines(text, font, room, len(item.icons), wide)
+            rich = even_lines(text, font, room, len(item.icons), wide)
             if len(rich) <= BESIDE_LINES or size - 1 < max(MIN_PIXELS, wanted * BESIDE_SMALLEST):
                 return font, cut_lines(rich, BESIDE_LINES + 1)
             size -= 1

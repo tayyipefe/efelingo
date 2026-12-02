@@ -1,6 +1,6 @@
 # Yeni pencere ve iki dilli altyazı – tasarım
 
-Tarih: 3 Aralık 2026. Durum: onay bekliyor.
+Tarih: 3 Aralık 2026. Durum: onaylandı ve yapıldı.
 
 ## Neden
 
