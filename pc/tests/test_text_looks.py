@@ -341,3 +341,20 @@ def test_slowly_typed_text_is_asked_once_at_its_end():
             place.asked = True
             asked.append(place.block.text)
     assert asked == [LINE]
+
+
+def test_box_that_was_read_too_tall_shrinks_with_a_better_reading():
+    tracker, picture = PictureTracker(), write(scene())
+    answer(ready(tracker, picture, [block("F1nJ tbe Mo(del map", (100, 150, 430, 110))])[0])
+    asked = ready(tracker, picture, times=3)
+    assert asked == []
+    places = tracker.shown()
+    assert [p.answer.text for p in places] == ["Gizli haritayı bul"]
+    assert places[0].block.box[3] <= 50 and places[0].block.line_height == 30
+
+
+def test_box_keeps_its_size_for_a_reading_of_only_a_part():
+    tracker, picture = PictureTracker(), write(scene())
+    answer(ready(tracker, picture)[0])
+    ready(tracker, picture, [block("map", (350, 190, 90, 20))], times=3)
+    assert tracker.shown()[0].block.box[2:] == (430, 44)

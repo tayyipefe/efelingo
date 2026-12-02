@@ -18,6 +18,7 @@ READS_SURE = 2            # readings before real English is asked
 READS_UNSURE = 3          # readings before a doubtful text is asked
 KEEP_MISSED = 2           # pictures without the text before its box goes
 OVERLAPS = 0.4
+TOO_TALL = 0.75           # a same text this much lower has the better box
 ROOM = 1.3                # room left and right of a cut text, in line heights
 MORE = 0.3                # a box this much longer (in line heights) may hold more letters
 LATE_ANSWER = 2.5         # seconds an answer may come after its text went
@@ -181,7 +182,9 @@ class PictureTracker:
                 look = take_look(picture, place.block.box)  # a flash or a fade changed the look
                 if look is not None:
                     place.look, place.missed, place.gone_at = look, 0, None
-        if any(p.missed == 0 and not self._is_new_text(picture, p, block) for p in here):
+        same = [p for p in here if p.missed == 0 and not self._is_new_text(picture, p, block)]
+        if same:
+            self._tighten(picture, same[0], block)
             return
         look = take_look(picture, block.box)
         if look is None:
@@ -189,13 +192,27 @@ class PictureTracker:
         gone = [p for p in here if p.missed or p.answer is None]
         for place in gone:
             self._forget(place)
-        place = Place(block, look, born=block.box)
-        x, y, w, h = block.box
-        room = int(ROOM * (block.line_height or h)) + 2
-        place.wide, place.wide_left, _ = _strokes_at(
-            picture, (x - room, y, w + 2 * room, h), look.light)
+        place = Place(block, look)
+        self._note_surroundings(picture, place)
         place.answer = self._recall(picture, place)
         self._places.append(place)
+
+    @staticmethod
+    def _note_surroundings(picture: np.ndarray, place: Place) -> None:
+        place.born = x, y, w, h = place.block.box
+        room = int(ROOM * (place.block.line_height or h)) + 2
+        place.wide, place.wide_left, _ = _strokes_at(
+            picture, (x - room, y, w + 2 * room, h), place.look.light)
+
+    def _tighten(self, picture: np.ndarray, place: Place, block: Block) -> None:
+        """A misread line may have got a far too tall box; a later reading corrects it."""
+        old, new = place.block.box, block.box
+        if new[3] > TOO_TALL * old[3] or new[2] < 0.7 * old[2]:
+            return
+        look = take_look(picture, new)
+        if look is not None:
+            place.block, place.look = replace(block, text=place.block.text), look
+            self._note_surroundings(picture, place)
 
     @staticmethod
     def _is_new_text(picture: np.ndarray, place: Place, block: Block) -> bool:
