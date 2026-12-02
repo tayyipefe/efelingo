@@ -6,12 +6,13 @@ import threading
 import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 
 from .buttons import fill_tokens, has_token, offline_with_buttons, plain, tidy
 from .cache import TranslationCache
 from .common_words import common_translation, turkish_upper
 from .language import looks_turkish
-from .packs import GamePack
+from .packs import GamePack, squeeze
 from .phrases import common_phrase
 from .log import get_logger
 from .screen_text import reads_clean, worth_translating
@@ -21,6 +22,7 @@ PICTURE_TIMEOUT = 10.0  # seconds; a late answer is still useful for a menu
 PATIENCE = 2.5  # seconds before a stuck question is asked once more
 TIMEOUT = 3.0  # seconds; kept on our side, Google refuses deadlines under 10 s
 ERROR_PAUSE = 15.0  # seconds without Gemini after a network error
+MIN_FIT = 0.35       # likeness of a reading from the picture to what OCR read
 MAX_EARLY = 40       # early translations that are kept
 EARLY_WAIT = 12.0    # seconds
 WAKE_LOCAL = 30.0   # seconds without Gemini that are worth loading the local model
@@ -154,6 +156,12 @@ class Budget:
     def take(self) -> None:
         with self._lock:
             self._taken.append(self._clock())
+
+
+def _fits(read: str, rough: str) -> bool:
+    """Could this reading of the picture be what OCR saw so badly?"""
+    a, b = squeeze(plain(read)), squeeze(plain(rough))
+    return len(b) < 4 or SequenceMatcher(None, a, b, autojunk=False).ratio() >= MIN_FIT
 
 
 def _is_long(text: str) -> bool:
@@ -395,7 +403,11 @@ class TranslationService:
             if not worth_translating(plain(source), []) or looks_turkish(source):
                 results[i] = Reading("", False, False, source, "Qwen")
                 continue
-            turkish = tidy(self._local_answer(source))
+            if source != text and not _fits(source, text):
+                results[i] = Reading("", False, False, source, "Qwen")  # an invented text
+                continue
+            turkish = (self.known(source) if source != text else None) or tidy(
+                self._local_answer(source))
             if not turkish:
                 continue
             if turkish.lower() == source.lower():

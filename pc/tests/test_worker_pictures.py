@@ -492,3 +492,12 @@ def test_text_does_not_change_while_it_is_being_read(make):
     worker._service._local = QuickModel()
     assert watch(worker, screen(), times=40) == [("Haritayı bulalım", False)]
     assert worker._service._pack.find("Find the hidden map") == "Gizli haritayı bul"  # learned for later
+
+
+def test_local_answers_about_itself_do_not_reach_the_screen(make):
+    class Chatty(LocalModel):
+        def translate(self, text):
+            return ""
+    worker = make(Engine(error=QuotaError("dolu", seconds=600.0)))
+    worker._service._local, worker._service._paused_until = Chatty(), 10 ** 9
+    assert all("Üzgünüm" not in t for t, _ in watch(worker, screen(), times=10))

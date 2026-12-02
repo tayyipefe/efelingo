@@ -16,6 +16,7 @@ MAX_ANGLE = 30.0    # steeper turns make the size formula useless
 cv2.setNumThreads(2)  # more threads only burn the processor on pictures this small
 LETTER_STROKE = 40  # stroke brightness that belongs to a letter
 WORD_GAP = 1.6      # widest space between two words, in line heights
+SENTENCE_GAP = 6    # unread part of a sentence that certainly goes on, in line heights
 MAX_PIECE_GAP = 15  # widest unread part of one line, in line heights
 FULLER_STEP = 60    # pixels of text that make one reading the fuller one
 
@@ -192,6 +193,10 @@ def _one_row(left: OcrLine, right: OcrLine, lines: np.ndarray) -> bool:
     def filled(x: float, width: float) -> float:
         part = lines[top:bottom, int(max(0, x)):int(x + width)]
         return float((part > LETTER_STROKE).mean()) if part.size else 0.0
+    # a sentence goes on: small letters after several words, only a few words were not read
+    if (gap <= SENTENCE_GAP * max(height, other) and right.text[:1].islower()
+            and len(left.text.split()) >= 3 and not left.text.isupper()):
+        return True
     letters = min(filled(left.x, left.width), filled(right.x, right.width))
     return gap < WORD_GAP * max(height, other) or filled(left.x + left.width, gap) > 0.6 * letters > 0
 

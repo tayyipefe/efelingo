@@ -205,7 +205,7 @@ def test_local_model_takes_over_while_questions_are_rationed(cache):
     gemini, local = Gemini(), Local()
     s = service(cache, gemini, local, per_minute=3)
     for i in range(6):
-        s.read_many([b"p"], [f"Some line {'abcdef'[i]} here"])
+        s.read_many([b"p"], [f"Open the {'red blue green white black brown'.split()[i]} door now"])
     assert gemini.asked <= 2 and len(local.texts) >= 4
 
 
@@ -217,7 +217,7 @@ def test_cleanly_read_text_needs_no_picture(cache):
 
 def test_misread_text_is_read_from_its_picture(cache):
     local = Local()
-    result = service(cache, None, local).read_many([b"p"], ["Hunny! Eno ic!"])[0]
+    result = service(cache, None, local).read_many([b"p"], ["Gnab tbe cnate mow!"])[0]
     assert local.pictures == [b"p"] and local.texts == ["Grab the crate now!"]
     assert result.source == "Grab the crate now!"
 
@@ -312,3 +312,35 @@ def test_resting_model_leaves_the_graphics_memory_and_can_come_back(server, loca
     assert server.asked[-1][1]["keep_alive"] == 0 and local.ready is False
     local.prepare()
     assert local.ready is True
+
+
+@pytest.mark.parametrize("answer", [
+    "Üzgünüm, aradığınız bilgiyi sağlayamıyorum.", "Üzgünüm, bu konuda yardımcı olamam.",
+    "I'm sorry, but I can't help with that.", "As an AI language model, I cannot translate this.",
+    "Bu metni çeviremem.", "Çeviri: Kasayı al.", "Lütfen çevrilecek metni gönderin.",
+    "Resimde okunabilir bir yazı yok.", "The image does not contain any text."])
+def test_answers_about_itself_are_never_shown(server, local, answer):
+    server.answer = answer
+    assert local.translate("Grab the crate now!") in ("", "Kasayı al.")
+    assert local.read(b"p") in ("", "Çeviri: Kasayı al.")
+
+
+@pytest.mark.parametrize("text, answer", [("I'm sorry, I can't help you.", "Üzgünüm, sana yardım edemem."),
+                                          ("Sorry, I can't.", "Üzgünüm, yapamam."),
+                                          ("Send me the text.", "Metni bana gönder.")])
+def test_game_lines_that_sound_similar_stay(server, local, text, answer):
+    server.answer = answer
+    assert local.translate(text) == answer
+
+
+def test_invented_reading_is_not_used(cache):
+    local = Local(read="The quick brown fox jumps over the lazy dog")
+    result = service(cache, None, local).read_many([b"p"], ["Pness ong bntton zq"])[0]
+    assert result.text == "" and local.texts == []
+
+
+def test_line_read_from_the_picture_is_looked_up_in_the_pack(cache):
+    local = Local(read="Culinary Curiosity")
+    pack = GamePack({"game": "x", "lines": [("Culinary Curiosity", "Mutfak Merakı")]})
+    result = service(cache, None, local, pack=pack).read_many([b"p"], ["Cnlin[ry Cqriostty xv"])[0]
+    assert result.text == "Mutfak Merakı" and local.texts == []

@@ -2,6 +2,7 @@
 import base64
 import json
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -56,6 +57,13 @@ EXAMPLES = (
     ("Remind me to thank her when this is over.", "Bu iş bitince ona teşekkür etmeyi bana hatırlat."),
     ("Command, send more men!", "Merkez, daha fazla adam gönderin!"), ("Lock it down!", "Burayı kapatın!"),
     ("NEW OBJECTIVE", "YENİ HEDEF"))
+# the model talks about itself or its task instead of translating
+_ABOUT_ITSELF = re.compile(
+    r"sağlayamıyorum|sağlayamam|yardımcı olama|aradığınız|çeviremem|çevirisini yapama|"
+    r"çevrilecek (?:metin|yazı)|çevrilecek metni|(?:resimde|görselde|görüntüde) .*(?:yok|bulunm|görünm)|"
+    r"yapay zek|dil modeli|language model|as an ai|i(?:'m| am) sorry, but|i cannot (?:help|assist|translate)|"
+    r"the image (?:does|contains|shows|is)|no (?:readable )?text", re.I)
+_SORRY = re.compile(r"\b(sorry|can't|cannot|help|text|image|picture)\b", re.I)
 READ_RULE = "Resimdeki İngilizce yazıyı aynen yaz. Başka hiçbir şey yazma."
 
 
@@ -178,14 +186,19 @@ class LocalTranslator:
     def translate(self, text: str) -> str:
         answer = self._ask(self._opening + [{"role": "user", "content": text}],
                            min(220, 30 + len(text)))
-        answer = " ".join(answer.split()).strip("\"“”").strip()
-        return "" if len(answer) > 3 * len(text) + 60 else answer
+        answer = re.sub(r"^(?:çeviri|türkçesi?)\s*:\s*", "", " ".join(answer.split()), flags=re.I)
+        answer = answer.strip("\"“”").strip()
+        if len(answer) > 3 * len(text) + 60 or _ABOUT_ITSELF.search(answer) and not _SORRY.search(
+                text):
+            return ""
+        return answer
 
     def read(self, picture: bytes) -> str:
         answer = self._ask([{"role": "system", "content": READ_RULE},
                             {"role": "user", "content": "Resim:",
                              "images": [base64.b64encode(picture).decode()]}], 160)
-        return " ".join(answer.split()).strip()
+        answer = " ".join(answer.split()).strip()
+        return "" if _ABOUT_ITSELF.search(answer) else answer
 
     def _ask(self, messages: list, most: int) -> str:
         with self._count_lock:

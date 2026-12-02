@@ -5,7 +5,8 @@ import cv2
 import numpy as np
 import pytest
 
-from altyazitr.ocr import OcrLine, find_segments, level_box, light_strokes, merge_segments
+from altyazitr.ocr import (OcrLine, find_segments, join_pieces, level_box, light_strokes,
+                           merge_segments)
 
 
 def test_box_of_level_text_is_unchanged():
@@ -73,3 +74,17 @@ def test_text_is_found_on_a_busy_scene_at_the_right_place():
     found = find_segments(write(scene(), "Select a weapon", (700, 300)), 2.0)
     best = next(x for x in found if "weapon" in x.text.lower())
     assert abs(best.x - 700) < 12 and 255 < best.y < 285
+
+
+def test_end_of_a_sentence_in_the_same_row_is_joined_even_over_unread_words():
+    empty = np.zeros((300, 1600), np.uint8)
+    left = OcrLine("STORMTROOPER - Command, we need more men", 100, 100, 700, 30)
+    joined = join_pieces([left, OcrLine("upper level!", 930, 101, 200, 29)], empty)
+    assert [x.text for x in joined] == ["STORMTROOPER - Command, we need more men upper level!"]
+
+
+@pytest.mark.parametrize("left, right", [("REST", "SKILLS"), ("Back", "Select"), ("Open the old door", "Select"),
+                                         ("OPEN THE OLD DOOR", "leave")])
+def test_labels_in_one_row_stay_apart(left, right):
+    empty = np.zeros((300, 1600), np.uint8)
+    assert len(join_pieces([OcrLine(left, 100, 100, 300, 30), OcrLine(right, 520, 100, 120, 30)], empty)) == 2
