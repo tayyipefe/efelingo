@@ -77,6 +77,14 @@ def _badge(picture: np.ndarray, box, line, background: float, left: float, right
     return (middle_x - west - 1, middle_y - half - 1, west + east + 2, 2 * half + 2)
 
 
+def _is_word(text: str, words: list) -> bool:
+    """"I" and, inside a sentence, "a" are words; over busy scenery they look like buttons."""
+    if text.strip(".,'’!?") in ("I", "a"):
+        return True
+    sentence = any(any(c.islower() for c in w) for w, _ in words)
+    return sentence and text.strip(".,") == "A"
+
+
 def find_icons(picture: np.ndarray, line) -> tuple[str, tuple]:
     """(text with a mark for every button picture, boxes of the pictures)."""
     words = list(line.words)
@@ -87,7 +95,8 @@ def find_icons(picture: np.ndarray, line) -> tuple[str, tuple]:
     parts, boxes, last = [], [], None
     for number, (text, box) in enumerate(words):
         icon = bool(_ALWAYS.fullmatch(text)) or (
-            bool(_SINGLE.fullmatch(text)) and _has_body(picture, box, line, background))
+            bool(_SINGLE.fullmatch(text)) and not _is_word(text, words)
+            and _has_body(picture, box, line, background))
         if last is not None and not icon:
             gap = box[0] - last
             if GAP * line.height <= gap <= MAX_GAP * line.height:

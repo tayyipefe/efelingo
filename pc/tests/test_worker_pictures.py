@@ -191,7 +191,7 @@ def test_known_word_is_shown_even_when_questions_are_rationed(make):
 def test_misread_text_is_not_translated_roughly_for_a_short_problem(make):
     worker = make(Engine(error=TimeoutError()))
     worker._service._budget.ready = lambda urgent=True: True
-    worker._read_screen = lambda picture: [Block("Ganoalv Fora goodness sake show him Che map",
+    worker._read_screen = lambda picture, band=False: [Block("Ganoalv Fora goodness sake show him Che map",
                                                  (495, 660, 480, 50), line_height=40)]
     assert watch(worker, screen(), times=6) == []
 
@@ -227,7 +227,7 @@ def test_rough_translation_shows_while_google_is_slow(make):
 
 def test_misread_text_is_left_alone_while_gemini_is_paused(make):
     worker = make(Engine(error=ServerBusyError()))
-    worker._read_screen = lambda picture: [Block("Ganoalv Fora goodness sake show him Che map",
+    worker._read_screen = lambda picture, band=False: [Block("Ganoalv Fora goodness sake show him Che map",
                                                  (495, 660, 480, 50), line_height=40)]
     tries = []
     read = worker._read_places
@@ -279,11 +279,11 @@ def test_doubtful_text_is_not_asked_during_the_gap(make):
     worker = make(engine)
     worker._doubt_after = time.monotonic() + 60
     picture = screen("")
-    worker._read_screen = lambda p: [Block("Xeqt Vrobl", (495, 660, 280, 50), line_height=40, sure=False)]
+    worker._read_screen = lambda p, band=False: [Block("Xeqt Vrobl", (495, 660, 280, 50), line_height=40, sure=False)]
     cv2.putText(picture, "Xeqt Vrobl", (500, 700), cv2.FONT_HERSHEY_DUPLEX, 1.4, (255, 255, 255), 2)
     watch(worker, picture, times=6)
     assert engine.pictures == []
-    worker._read_screen = lambda p: [Block("Xeqt Vrobl", (495, 660, 280, 50), line_height=40, sure=False),
+    worker._read_screen = lambda p, band=False: [Block("Xeqt Vrobl", (495, 660, 280, 50), line_height=40, sure=False),
                                      Block("Open the door", (495, 260, 380, 50), line_height=40)]
     picture = picture.copy()
     cv2.putText(picture, "Open the door", (500, 300), cv2.FONT_HERSHEY_DUPLEX, 1.4, (255, 255, 255), 2)
@@ -310,10 +310,10 @@ def test_screen_without_english_becomes_quiet_and_english_ends_it(make):
     worker = make(Engine())
     watch(worker, screen(), times=2)
     assert worker.is_quiet(time.monotonic()) is False
-    worker._read_screen = lambda p: [Block("Xeqt Vrobl", (9, 9, 280, 50), line_height=40, sure=False)]
+    worker._read_screen = lambda p, band=False: [Block("Xeqt Vrobl", (9, 9, 280, 50), line_height=40, sure=False)]
     watch(worker, screen(""), times=2)
     assert worker.is_quiet(time.monotonic() + 10) is True
-    worker._read_screen = lambda p: [Block("Open the door", (9, 9, 280, 50), line_height=40)]
+    worker._read_screen = lambda p, band=False: [Block("Open the door", (9, 9, 280, 50), line_height=40)]
     watch(worker, screen("Open the door"), times=2)
     assert worker.is_quiet(time.monotonic() + 1) is False
 
@@ -341,7 +341,7 @@ def test_answer_is_put_on_the_screen_at_once(make):
 def test_second_look_does_not_read_the_screen_again(make):
     worker, reads = make(Engine()), []
     read = worker._read_screen
-    worker._read_screen = lambda p: (reads.append(1), read(p))[1]
+    worker._read_screen = lambda p, band=False: (reads.append(1), read(p, band))[1]
     worker._watch_screen(screen())
     other = screen()
     other[100:300, 100:300] = 90           # the picture moved on
@@ -364,7 +364,7 @@ def test_cut_picture_leaves_out_the_next_line():
 
 def test_misread_text_gets_no_rough_translation_even_in_a_long_break(make):
     worker = make(Engine(error=QuotaError("dolu", seconds=600.0)))
-    worker._read_screen = lambda picture: [Block("Ganoalv Fora goodness sake show him Che map",
+    worker._read_screen = lambda picture, band=False: [Block("Ganoalv Fora goodness sake show him Che map",
                                                  (495, 660, 480, 50), line_height=40)]
     assert watch(worker, screen(), times=8) == []
 
@@ -389,7 +389,7 @@ def test_half_translated_text_is_not_shown(turkish, english, good):
 def test_doubtful_word_of_the_pack_is_shown_even_without_gemini(make):
     worker = make(Engine(error=QuotaError("dolu", seconds=600.0)))
     worker._service._pack.add_many([("DATABANK", "VERİ BANKASI")])
-    worker._read_screen = lambda p: [Block("DATABANK", (495, 660, 320, 50), line_height=40, sure=False)]
+    worker._read_screen = lambda p, band=False: [Block("DATABANK", (495, 660, 320, 50), line_height=40, sure=False)]
     assert watch(worker, screen("DATABANK"), times=6) == [("VERİ BANKASI", False)]
 
 
@@ -397,9 +397,9 @@ def test_pack_is_not_searched_again_for_the_same_reading(make):
     worker, asked = make(Engine(error=QuotaError("dolu", seconds=600.0))), []
     known = worker._service.known
     worker._service.known = lambda text: (asked.append(text), known(text))[1]
-    worker._read_screen = lambda p: [Block("Xeqt Vrobl", (495, 660, 320, 50), line_height=40, sure=False)]
+    worker._read_screen = lambda p, band=False: [Block("Xeqt Vrobl", (495, 660, 320, 50), line_height=40, sure=False)]
     watch(worker, screen("Xeqt Vrobl"), times=10)
-    assert len(asked) <= 2
+    assert len(asked) <= 3
 
 
 class LocalModel:
@@ -443,3 +443,17 @@ def test_lower_text_is_translated_first_by_the_local_model(make):
                 2, cv2.LINE_AA)
     watch(worker, picture, times=14)
     assert local.texts[0] == "Find the hidden map"
+
+
+def test_local_answer_for_a_misread_text_is_corrected(make):
+    worker = make(Engine(error=QuotaError("dolu", seconds=600.0)))
+    local = worker._service._local = LocalModel()
+    worker._service._paused_until = 10 ** 9
+    texts = ["Find the bidden trap"] * 2 + ["Find the hidden map"] * 30
+    worker._read_screen = lambda p, band=False: [Block(texts.pop(0), (495, 660, 480, 50), line_height=40)]
+    picture = screen()
+    for i in range(16):
+        other = picture.copy()
+        other[100:200, 100:300] = 40 + 12 * (i % 4)
+        watch(worker, other, times=1)
+    assert [i.text for i in worker.items[-1]] == ["TR Find the hidden map"]

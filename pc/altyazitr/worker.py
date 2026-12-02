@@ -3,6 +3,7 @@ import math
 import re
 import threading
 import time
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 
 import cv2
@@ -18,6 +19,7 @@ from .full_overlay import Item
 from .looks import sample_background
 from .packs import squeeze
 from .placement import Slots
+from .reading import reread, steady_picture
 from .soft_patch import soft_patch
 from .ocr import find_segments, read_lines, screen_zoom, zoom_for
 from .overlay import Spot
@@ -35,6 +37,9 @@ PATCH_MS = 110    # how often the background behind the Turkish is renewed
 HURRY_MS = 120  # when a new text only waits for its second reading
 PICTURES_AT_ONCE = 10    # questions are rationed, so one holds many texts
 QUESTIONS_AT_ONCE = 8
+BAND_TOP = 0.58          # talks are below this part of the picture
+WHOLE_EVERY = 3          # rounds between two readings of the whole picture
+CLOSER_LOOKS = 3         # misread texts that get a closer look in one round
 LOCAL_AT_ONCE = 2        # texts given to the local model in one round
 LINE_HEIGHT = 0.04       # usual height of one subtitle line, as a share of the picture
 RETRY = 1.0              # seconds before a text without an answer is asked again
@@ -123,6 +128,8 @@ class SubtitleWorker(QThread):
         self._places = CaptionTracker()
         self._screen_ms = 0.0
         self._second_look = False
+        self._round, self._whole_due = 0, False
+        self._recent: deque = deque(maxlen=3)  # newest pictures, to tell text from scenery
         self._size = (1, 1)
         self._picture_now = None       # picture the patches are made from
         self._newer_picture = None     # gives a newer one between two readings
@@ -230,14 +237,24 @@ class SubtitleWorker(QThread):
 
     def _watch_screen(self, picture) -> None:
         watch, tracker = self._full
+        self._recent.append(picture)
         if self._service.reads_pictures and self._second_look:
             self._second_look = False
             self._watch_pictures(picture, [])  # only checks what was just found
             return
         changed = watch.changed(picture)
-        if changed:
+        if changed or self._whole_due:
             started = time.perf_counter()
-            self._read_blocks = self._read_screen(picture)
+            # a talk is nearly always in the lower part, so that part is read in every round;
+            # a picture that stands still is read as a whole once
+            self._whole_due = (changed and self._service.reads_pictures
+                               and self._round % WHOLE_EVERY > 0)
+            if self._whole_due:
+                self._read_blocks = self._read_screen(picture, True)
+            else:
+                self._read_blocks = self._read_screen(picture)
+            self._round += 1
+            changed = True
             self._screen_ms = (time.perf_counter() - started) * 1000
         if (self._places.lively() if self._service.reads_pictures
                 else any(b.sure for b in self._read_blocks)):
@@ -260,17 +277,30 @@ class SubtitleWorker(QThread):
     def _watch_pictures(self, picture, blocks: list[Block] | None) -> None:
         now, places = time.monotonic(), self._places
         online = self._service.online_ready()
-        places.feed(picture, blocks, now)
+        places.feed(picture, blocks, now, steady_picture(list(self._recent) or [picture]))
         for place in places.to_look_up():
             place.looked_up = place.block.text
             known = self._service.known(place.block.text)
             if known:
                 place.icons = tuple(cut_icon(picture, box) for box in place.block.icons)
                 place.answer = Answer(known, False, now)
+        for place in sorted(places.coming(), key=lambda p: -p.block.box[1]):
+            self._service.prefetch(place.block.text)
         asking = places.to_ask(now, online)[:PICTURES_AT_ONCE]
+        steady = steady_picture(list(self._recent)[-2:] or [picture])
+        looks = CLOSER_LOOKS
         for place in asking:
             place.icons = tuple(cut_icon(picture, box) for box in place.block.icons)
-        asking = [p for p in asking if p.answer is None or p.answer.offline]
+            if place.answer is not None:
+                place.reading = ""  # the readings agree on another text now
+            if looks and not place.reading and not reads_clean(plain(place.block.text)):
+                looks -= 1
+                place.reading = reread(picture, steady, [x.block for x in place.lines])
+                known = self._service.known(place.reading)
+                if known:
+                    place.answer = Answer(known, False, now)
+        asking = [p for p in asking if p.answer is None or p.answer.offline
+                  or not p.answer.final]
         if not online:
             asking = [p for p in asking if self._may_be_rough(p)]
         clear = any(p.clear for p in asking)
@@ -294,8 +324,9 @@ class SubtitleWorker(QThread):
                 groups = [[p] for p in asking[:LOCAL_AT_ONCE]]
             for group in groups:
                 for place in group:
-                    place.asked = True
-                pictures = [cut_text(picture, p.block.box, p.block.line_height) for p in group]
+                    place.repeats += place.answer is not None
+                    place.asked, place.asked_text = True, place.reading or place.block.text
+                pictures = [cut_text(steady, p.block.box, p.block.line_height) for p in group]
                 self._pool.submit(self._read_places, group, pictures, self._service, now,
                                   self._screen_ms)
         self._size, self._picture_now = picture.shape[:2], picture
@@ -365,12 +396,14 @@ class SubtitleWorker(QThread):
     def _read_places(self, places: list[Caption], pictures: list[bytes],
                      service: TranslationService, asked_at: float, read_ms: float) -> None:
         try:
-            results = service.read_many(pictures, [p.block.text for p in places])
+            results = service.read_many(pictures, [p.reading or p.block.text for p in places])
             for place, result in zip(places, results):
                 now = time.monotonic()
                 place.not_before = now + RETRY
                 if result is not None:
-                    place.answer = Answer(result.text, False, now)
+                    # a translation made from OCR text may rest on a wrong reading
+                    final = result.engine != "Qwen" or result.source != place.asked_text
+                    place.answer = Answer(result.text, False, now, final)
                 elif place.answer is None and self._may_be_rough(place):
                     rough = service.translate_offline(place.block.text)
                     if differs(rough.text, place.block.text):
@@ -427,13 +460,16 @@ class SubtitleWorker(QThread):
                 best = text
         return best
 
-    def _read_screen(self, picture) -> list[Block]:
+    def _read_screen(self, picture, band: bool = False) -> list[Block]:
         height, width = picture.shape[:2]
         left, top, right, bottom = self._profile["region"]
+        if band:
+            top = max(top, BAND_TOP)
         x0, y0 = int(left * width), int(top * height)
-        area = picture[y0:int(bottom * height), x0:int(right * width)]
+        part = (slice(y0, int(bottom * height)), slice(x0, int(right * width)))
+        area, steady = picture[part], steady_picture([f[part] for f in self._recent] or [picture[part]])
         lines = []
-        for line in find_segments(area, screen_zoom(height)):
+        for line in find_segments(area, screen_zoom(height), steady):
             text, boxes = find_icons(area, line)
             line = trim_icons(line, text, boxes)
             if line is not None:

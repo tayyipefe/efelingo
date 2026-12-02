@@ -301,3 +301,78 @@ def test_text_that_fades_in_quickly_looks_steady_only_at_its_end(film):
 def test_dim_text_that_stays_dim_is_asked(film):
     film.show((ONE, TOP, 0.3), times=3)
     assert len(film.ask()) == 1
+
+
+def street(seed):
+    """Bright scenery that moves behind the text."""
+    rng = np.random.default_rng(seed)
+    small = rng.integers(30, 230, (28, 80, 3), dtype=np.uint8)
+    return cv2.resize(small, (1200, 420), interpolation=cv2.INTER_CUBIC)
+
+
+def test_moving_scenery_beside_a_text_is_no_new_letter():
+    from altyazitr.reading import steady_picture
+    tracker, frames, asked = CaptionTracker(), [], 0
+    for i in range(12):
+        frames = (frames + [put(street(200 + i), ONE, TOP)])[-3:]
+        wide = line(ONE, TOP)
+        if i % 2:  # OCR sometimes takes a bit of scenery into the box
+            wide = Block("- " + ONE, (80, TOP, width(ONE) + 34, 34), line_height=34)
+        tracker.feed(frames[-1], [wide], i * 0.25, steady_picture(frames))
+        for caption in tracker.to_ask(i * 0.25, True):
+            asked += 1
+            caption.answer = Answer("BİR", False, i * 0.25)
+    assert asked == 1
+
+
+def readings(tracker, texts, start=0.0):
+    for i, read in enumerate(texts):
+        tracker.feed(put(scene(i), ONE, TOP), [line(ONE, TOP, read=read)], start + i * 0.25)
+
+
+def test_reading_that_most_agree_on_wins():
+    tracker = CaptionTracker()
+    readings(tracker, ["love can reach the lift", "If we can reach the lift", "If we can reach the lift",
+                       "If we can reach the lift", "lf we con reach the lift"])
+    assert tracker.to_ask(2.0, True)[0].block.text == "If we can reach the lift"
+
+
+def test_wrongly_read_text_is_asked_again_when_the_readings_agree_on_another():
+    tracker = CaptionTracker()
+    readings(tracker, ["love can reach the lift", "love can reach the lift"])
+    caption = tracker.to_ask(0.5, True)[0]
+    caption.answer, caption.asked_text = Answer("Aşk asansöre ulaşabilir", False, 0.5, final=False), caption.block.text
+    readings(tracker, ["If we can reach the lift"] * 4, 0.5)
+    again = tracker.to_ask(1.6, True)
+    assert [c.block.text for c in again] == ["If we can reach the lift"]
+
+
+def test_nearly_the_same_reading_is_not_asked_again():
+    tracker = CaptionTracker()
+    readings(tracker, ["If we can reach the lift before they lock it"] * 2)
+    caption = tracker.to_ask(0.5, True)[0]
+    caption.answer, caption.asked_text = Answer("Asansöre yetişirsek", False, 0.5, final=False), caption.block.text
+    readings(tracker, ["If we can reach the lift before they lock it."] * 5, 0.5)
+    assert tracker.to_ask(2.0, True) == []
+
+
+def test_answer_read_from_the_picture_is_final():
+    tracker = CaptionTracker()
+    readings(tracker, ["love can reach the lift"] * 2)
+    caption = tracker.to_ask(0.5, True)[0]
+    caption.answer, caption.asked_text = Answer("Asansöre ulaşırsak", False, 0.5), caption.block.text
+    readings(tracker, ["If we can reach the lift"] * 5, 0.5)
+    assert tracker.to_ask(2.0, True) == []
+
+
+def test_text_is_asked_again_only_twice():
+    tracker, asked = CaptionTracker(), 0
+    texts = ["red house in the dark wood", "blue horse on a park road", "new mouse for the last food",
+             "old spouse from some past mood", "big louse with much fast flood"]
+    for n, text in enumerate(texts):
+        readings(tracker, [text] * 6, n * 1.5)
+        for caption in tracker.to_ask(n * 1.5 + 1.4, True):
+            asked += 1
+            caption.answer, caption.asked_text = Answer("x", False, n * 1.5, final=False), caption.block.text
+            caption.repeats += caption.repeats is not None and asked > 1
+    assert asked <= 3

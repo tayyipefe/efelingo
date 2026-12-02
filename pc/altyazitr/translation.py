@@ -20,6 +20,8 @@ PICTURE_TIMEOUT = 10.0  # seconds; a late answer is still useful for a menu
 PATIENCE = 2.5  # seconds before a stuck question is asked once more
 TIMEOUT = 3.0  # seconds; kept on our side, Google refuses deadlines under 10 s
 ERROR_PAUSE = 15.0  # seconds without Gemini after a network error
+MAX_EARLY = 40       # early translations that are kept
+EARLY_WAIT = 12.0    # seconds
 WAKE_LOCAL = 30.0   # seconds without Gemini that are worth loading the local model
 QUOTA_PAUSE = 60.0  # seconds without Gemini after a quota error
 DAILY_PAUSES = (0.0, 60.0, 180.0, 900.0)  # seconds, when the day seems used up again
@@ -286,6 +288,8 @@ class TranslationService:
         self._budget = Budget(per_minute, clock)
         self._pack = pack or GamePack()
         self._local = local
+        self._early: dict = {}           # texts the local model already works on
+        self._early_pool = ThreadPoolExecutor(max_workers=2)
         self.reads_pictures = pictures and (online is not None or local is not None)
         self._slow = 0  # answers in a row that came too late
         self._daily, self._told = 0, False  # answers in a row that say the day is used up
@@ -390,7 +394,7 @@ class TranslationService:
             if not worth_translating(plain(source), []) or looks_turkish(source):
                 results[i] = Reading("", False, False, source, "Qwen")
                 continue
-            turkish = tidy(self._local.translate(source))
+            turkish = tidy(self._local_answer(source))
             if not turkish:
                 continue
             if turkish.lower() == source.lower():
@@ -399,6 +403,26 @@ class TranslationService:
                 self._cache.put(shelf, text, turkish)
             results[i] = Reading(turkish, False, False, source, "Qwen")
         return results
+
+    def prefetch(self, text: str) -> None:
+        """Let the local model translate a cleanly read text before it is asked."""
+        if (text in self._early or not self.one_by_one or not self._local.free
+                or not reads_clean(plain(text)) or not worth_translating(plain(text), [])
+                or _is_long(text) and self._cache.get(f"{self._game}#yerel", text)
+                or self.known(text)):
+            return
+        for old in list(self._early)[:max(0, len(self._early) - MAX_EARLY)]:
+            del self._early[old]
+        self._early[text] = self._early_pool.submit(self._local.translate, text)
+
+    def _local_answer(self, text: str) -> str:
+        early = self._early.get(text)
+        if early is None:
+            return self._local.translate(text)
+        try:
+            return early.result(timeout=EARLY_WAIT)
+        except Exception:
+            return ""
 
     def known(self, text: str) -> str | None:
         """Turkish that needs no question: a common game word or a line of the game pack."""

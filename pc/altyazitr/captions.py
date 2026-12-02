@@ -3,6 +3,7 @@
 Games roll subtitles up, fade them and let them pulse. A line is recognised by its look, so it
 keeps its identity while it moves. A caption is a group of lines that was translated together.
 """
+from collections import Counter
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -13,6 +14,9 @@ from .text_logic import SIMILAR, similarity
 from .text_looks import (CLEAR_STROKES, Look, letters_appeared, look_strength, numbers,
                          surroundings, take_look, track_look)
 
+MAJORITY = 3              # equal readings that outvote another one
+DIFFERENT = 0.9           # readings less alike than this are another text
+MAX_REPEATS = 2
 PUSHED = 1.2              # seconds an old translation may stay over a new text
 READS_CLEAR = 2           # readings before real English is asked
 READS_UNCLEAR = 4         # readings before a doubtful text is asked
@@ -39,6 +43,7 @@ class Answer:
     text: str             # Turkish, "" when there is nothing to show
     offline: bool
     at: float
+    final: bool = True    # False: made from a reading that may have been wrong
 
 
 @dataclass(eq=False)
@@ -53,6 +58,7 @@ class Line:
     odd_numbers: int = 0
     ancestors: frozenset = frozenset()  # shorter lines this one grew from
     typed: bool = False            # more letters appear beside it
+    votes: Counter = field(default_factory=Counter)  # readings so far
     born: Box = (0, 0, 0, 0)       # box, strength and wide stroke picture when it was found
     born_strength: float = 1.0
     seen_at: float = 0.0
@@ -76,6 +82,9 @@ class Caption:
     icons: tuple = ()              # button pictures inside the English, in reading order
     pushed_at: float | None = None # when a new text came to its place
     looked_up: str = ""            # reading that was already searched in the pack
+    reading: str = ""              # better reading from a closer look
+    asked_text: str = ""           # reading that was asked
+    repeats: int = 0               # how often it was asked again
 
     @property
     def clear(self) -> bool:
@@ -122,10 +131,13 @@ class CaptionTracker:
         # groups on the screen: their own caption, and the line ids they came from
         self._now: list[tuple[Block, Caption | None, set]] = []
         self._ids = 0
+        self._steady: np.ndarray | None = None  # the picture without moving scenery
 
     # lines -------------------------------------------------------------------
-    def feed(self, picture: np.ndarray, blocks: list[Block] | None, now: float = 0.0) -> None:
+    def feed(self, picture: np.ndarray, blocks: list[Block] | None, now: float = 0.0,
+             steady: np.ndarray | None = None) -> None:
         """blocks is None when the picture did not change since the last reading."""
+        self._steady = picture if steady is None else steady
         if blocks is None:
             for line in self._lines:
                 if line.missed:
@@ -154,11 +166,10 @@ class CaptionTracker:
         line.strength, line.seen_at, line.peak = found[1], now, max(line.peak, found[1])
         line.missed, line.reads = 0, line.reads + 1
         x, y, w, h = line.block.box
-        line.typed = self._appeared(picture, line, (x + w, y, 1.2 * h, h))
+        line.typed = self._appeared(line, (x + w, y, 1.2 * h, h))
 
-    @staticmethod
-    def _appeared(picture: np.ndarray, line: Line, strip: Box) -> bool:
-        return letters_appeared(picture, line.look.light, strip, line.wide,
+    def _appeared(self, line: Line, strip: Box) -> bool:
+        return letters_appeared(self._steady, line.look.light, strip, line.wide,
                                 line.born[0] - line.block.box[0] - line.wide_left,
                                 max(1.0, line.strength / max(1.0, line.born_strength)))
 
@@ -199,6 +210,7 @@ class CaptionTracker:
         if not seen and self._is_remains(block, look_strength(look), now):
             return
         line = Line(0, block, look, look_strength(look), seen_at=now, peak=look_strength(look))
+        line.votes[block.text] += 1
         line.steady = line.strength >= STRONG
         line.ancestors = frozenset().union(*({x.id} | x.ancestors for x in seen))
         self._note_birth(picture, line)
@@ -244,10 +256,10 @@ class CaptionTracker:
         if max(before, after) > room_for(line.block):
             return True  # more than the cut picture showed
         if after > MORE * height and self._appeared(
-                picture, line, (old[0] + old[2], old[1], after, old[3])):
+                line, (old[0] + old[2], old[1], after, old[3])):
             return True  # still being typed
         if before > MORE * height and self._appeared(
-                picture, line, (new[0], old[1], before, old[3])):
+                line, (new[0], old[1], before, old[3])):
             return True
         had, has = numbers(line.block.text), numbers(block.text)
         line.odd_numbers = line.odd_numbers + 1 if had and has and had != has else 0
@@ -256,8 +268,13 @@ class CaptionTracker:
     def _improve(self, picture: np.ndarray, line: Line, block: Block) -> None:
         """A later reading may have the better words or the better box."""
         old = line.block
-        better = (english_share(block.text) > english_share(old.text)
-                  and len(block.text) >= 0.8 * len(old.text))
+        line.votes[block.text] += 1
+        most, votes = line.votes.most_common(1)[0]
+        share = english_share(block.text)
+        better = len(block.text) >= 0.8 * len(old.text) and (
+            share > english_share(old.text)
+            or votes >= MAJORITY and block.text == most and votes > line.votes[old.text]
+            and share >= english_share(old.text) - 0.01)
         line.block = replace(old, text=block.text if better else old.text,
                              sure=old.sure or block.sure,
                              icons=block.icons if better else old.icons)
@@ -352,6 +369,10 @@ class CaptionTracker:
             caption.ready_at = now if caption.ready_at is None else caption.ready_at
         return captions
 
+    def coming(self) -> list[Caption]:
+        """Clear captions that will be asked soon."""
+        return [c for c in self._own() if c.clear and c.answer is None and not c.asked]
+
     def to_look_up(self) -> list[Caption]:
         """Captions without an answer whose reading was not searched in the pack yet."""
         return [c for c in self._own() if (c.answer is None or c.answer.offline)
@@ -370,8 +391,10 @@ class CaptionTracker:
         if caption.asked or now < caption.not_before or any(x.missed for x in caption.lines):
             return False
         if caption.answer is not None:
-            return (caption.answer.offline and online
-                    and now - caption.answer.at > ASK_AGAIN)
+            misread = (not caption.answer.final and caption.repeats < MAX_REPEATS
+                       and similarity(caption.asked_text, caption.block.text) < DIFFERENT)
+            return online and (misread or caption.answer.offline
+                               and now - caption.answer.at > ASK_AGAIN)
         return caption.clear or online
 
     def in_a_hurry(self, now: float, online: bool) -> bool:

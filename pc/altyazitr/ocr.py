@@ -199,10 +199,11 @@ def _one_row(left: OcrLine, right: OcrLine, lines: np.ndarray) -> bool:
 _readers = ThreadPoolExecutor(max_workers=2)
 
 
-def find_segments(bgr: np.ndarray, zoom: float) -> list[OcrLine]:
+def find_segments(bgr: np.ndarray, zoom: float, steady: np.ndarray | None = None) -> list[OcrLine]:
     """Finds more text than one reading: also over bright, busy scenery."""
     plain = _readers.submit(read_segments, bgr, zoom)
-    lines = strokes(bgr, True, stroke_size(bgr.shape[0]))
+    still = bgr if steady is None or steady.shape != bgr.shape else steady
+    lines = strokes(still, True, stroke_size(bgr.shape[0]))
     thin = _readers.submit(read_segments, _as_print(lines), zoom)
     return join_pieces(merge_segments(plain.result(), thin.result()), lines)
 
