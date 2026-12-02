@@ -1,7 +1,7 @@
 """Is a text on the screen something that is said, or a part of a menu?"""
 import pytest
 
-from altyazitr.talk import TalkPlaces, is_talk
+from altyazitr.talk import TalkPlaces, is_talk, spoken_line
 
 SIZE = (1920, 1080)
 MIDDLE = (560, 900, 800, 40)
@@ -56,3 +56,27 @@ def test_other_places_are_not_talks():
     places = TalkPlaces()
     places.decide("CAL - Nice try.", MIDDLE, SIZE, 0.0)
     assert not places.decide("Good eaten", (600, 700, 300, 38), SIZE, 1.0)
+
+
+# letters that look like buttons ----------------------------------------------------
+MIDDLE, MENU = (700, 900, 500, 34), (100, 200, 500, 34)
+ICON = ((800, 900, 30, 30),)
+
+
+@pytest.mark.parametrize("raw, marked, boxes, box, text, left", [
+    ("How am I supposed to hit him?", "How am [*] supposed to hit him?", ICON, MIDDLE,
+     "How am I supposed to hit him?", ()),
+    ("CAL - I have heard that b fore.", "CAL - I have heard that [*] fore.", ICON, MIDDLE,
+     "CAL - I have heard that b fore.", ()),
+    ("Press A to open the old door", "Press [*] to open the old door", ICON, MIDDLE,
+     "Press [*] to open the old door", ICON),
+    ("A Open", "[*] Open", ICON, MIDDLE, "[*] Open", ICON),
+    ("How am I supposed to hit him?", "How am [*] supposed to hit him?", ICON, MENU,
+     "How am [*] supposed to hit him?", ICON),
+    (".CAL - I have heard that.", ".CAL - I have heard that.", (), MIDDLE,
+     "CAL - I have heard that.", ()),
+    ("¯BODE - -Behind you!", "¯BODE - -Behind you!", (), MIDDLE, "BODE - -Behind you!", ()),
+    ("...and then he left.", "...and then he left.", (), MIDDLE, "...and then he left.", ()),
+    ("• All to the blacksmith", "• All to the blacksmith", (), MENU, "• All to the blacksmith", ())])
+def test_no_buttons_and_no_dirt_in_what_is_said(raw, marked, boxes, box, text, left):
+    assert spoken_line(raw, marked, boxes, box, (1920, 1080)) == (text, left)

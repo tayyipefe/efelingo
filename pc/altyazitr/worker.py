@@ -24,9 +24,10 @@ from .placement import Slots
 from .reading import reread, steady_picture
 from .soft_patch import soft_patch
 from .beside import scene_around
-from .talk import TalkPlaces
+from .talk import TalkPlaces, spoken_line
 from .ocr import find_segments, read_lines, screen_zoom, zoom_for
 from .overlay import Spot
+from .speech import Conversation, Speech
 from .screen_text import (Block, GridWatch, group_lines, KnownTexts,
                           looks_like_text, overlap, reads_clean, ScreenTracker, _union,
                           worth_translating)
@@ -57,7 +58,7 @@ MAX_LEFT_ENGLISH = 0.34  # share of words a translation may leave in English
 QUICK_AFTER = 0.7        # the same when the local model can translate it
 NO_CHANGE_AFTER = 1.2    # seconds of reading after which a text is not replaced any more
 ROUGH_AFTER = 1.5        # seconds a clear text waits before a rough translation shows
-TOLD = 200               # talks that are remembered as told
+MIN_ENGLISH = 0.5        # share of real English words in a talk worth a second try
 SMALL_TEXT = 60          # lower pictures are enlarged before they are sent
 BLACK_FRAMES_BEFORE_FALLBACK = 10
 log = get_logger()
@@ -145,7 +146,7 @@ class SubtitleWorker(QThread):
         self._picture_now = None       # picture the patches are made from
         self._newer_picture = None     # gives a newer one between two readings
         self._slots, self._patches = Slots(), 0
-        self._talks, self._told = TalkPlaces(), {}
+        self._talks, self._speech = TalkPlaces(), Conversation()
         self._hidden: list[tuple] = []  # boxes of names that are kept, and when they were read
         self.wake = threading.Event()  # a new answer waits to be shown
         self._english_at = time.monotonic()  # when clear English was last read
@@ -156,6 +157,7 @@ class SubtitleWorker(QThread):
         self._service, self._profile = service, profile
         self._known, self._asked = KnownTexts(), set()  # another engine or game: ask again
         self._full, self._places = (GridWatch(), ScreenTracker()), CaptionTracker()
+        self._speech = Conversation()
         self._doubt_gap = self._doubt_after = 0.0
 
     def picture(self):
@@ -235,6 +237,7 @@ class SubtitleWorker(QThread):
                     continue
                 if self._blocks:
                     self._blocks, self._places = [], CaptionTracker()
+                    self._speech = Conversation()
                     self.screen.emit([])
                 crop = self._crop(self._picture)
                 if crop.size and detector.changed(crop):
@@ -279,7 +282,7 @@ class SubtitleWorker(QThread):
             self._round += 1
             changed = True
             self._screen_ms = (time.perf_counter() - started) * 1000
-        if (self._places.lively() if self._service.reads_pictures
+        if (self._places.lively() or self._speech.busy if self._service.reads_pictures
                 else any(b.sure for b in self._read_blocks)):
             self._english_at = time.monotonic()
         if self._service.reads_pictures:
@@ -301,6 +304,8 @@ class SubtitleWorker(QThread):
         now, places = time.monotonic(), self._places
         online = self._service.online_ready()
         places.feed(picture, blocks, now, steady_picture(list(self._recent) or [picture]))
+        steady = steady_picture(list(self._recent)[-2:] or [picture])
+        self._follow_talks(picture, steady, now)
         for place in places.to_look_up():
             place.looked_up = place.block.text
             known = self._service.known(place.block.text)
@@ -312,7 +317,6 @@ class SubtitleWorker(QThread):
                 self._service.prefetch(place.block.text)
         asking = [p for p in places.to_ask(now, online)
                   if self._wanted(p, picture, now)][:PICTURES_AT_ONCE]
-        steady = steady_picture(list(self._recent)[-2:] or [picture])
         looks = CLOSER_LOOKS
         for place in asking:
             place.icons = tuple(cut_icon(picture, box) for box in place.block.icons)
@@ -362,15 +366,106 @@ class SubtitleWorker(QThread):
         self.wake.clear()
         now, picture = time.monotonic(), self._picture_now
         shown = self._places.shown(now)
-        self._blocks = [p.block for p in shown]
         items = []
+        speech = self._speech.show(now)
+        if speech is not None:
+            items.append(self._speech_item(speech, picture, now))
+        self._blocks = [p.block for p in shown] + ([speech.block] if speech else [])
+        how = self._profile["menus"]
         for caption in shown:
-            how = self._how(caption, now)
-            if how == "wait":
-                caption.shown_at = None  # its time to be read has not begun
-            elif how:
-                items.append(self._caption_item(caption, shown, how == "beside", picture, now))
+            if how != "en":
+                items.append(self._caption_item(caption, shown, how == "both", picture, now))
         self.screen.emit(items)
+
+    # talks ---------------------------------------------------------------------------
+    def _follow_talks(self, picture, steady, now: float) -> None:
+        self._size = picture.shape[:2]
+        self._speech.first_wait = (self._profile["first_wait"]
+                                   if self._profile["language"] == "english_first" else 0.0)
+        mine = self._speech.feed(self._places.visible(), now, (self._size[1], self._size[0]))
+        self._places.hand_over(mine)
+        clean = paint_over(steady, [b for b, _ in self._hidden])
+        for speech in self._speech.unasked():
+            if speech.gone or any(x.missed for x in speech.lines):
+                continue
+            speech.piece = cut_text(clean, speech.block.box, speech.block.line_height)
+            speech.icons = tuple(cut_icon(picture, box) for box in speech.block.icons)
+            if speech.block.sure and reads_clean(plain(speech.text)):
+                self._service.prefetch(speech.text)
+        for speech in self._speech.to_ask(now):
+            speech.reading = ""
+            known = self._service.known(speech.text)
+            if not known and not speech.gone and not reads_clean(plain(speech.text)):
+                speech.reading = reread(picture, steady, [x.block for x in speech.lines])
+                known = self._service.known(speech.reading)
+            if known:
+                speech.take(Answer(known, False, now), speech.version)
+            else:
+                self._pool.submit(self._translate_speech, speech, speech.version, self._service,
+                                  now, self._screen_ms)
+        for speech in self._speech.overdue(now):
+            self._pool.submit(self._help_speech, speech, speech.version, speech.help,
+                              self._service)
+
+    def _translate_speech(self, speech: Speech, version: int, service: TranslationService,
+                          asked_at: float, read_ms: float) -> None:
+        """Nothing that was said stays without Turkish: every engine is tried in turn."""
+        text = speech.reading or speech.text
+        engine, source, turkish, offline = "cevap yok", text, "", False
+        try:
+            result = None
+            if speech.piece is not None:
+                result = service.read_many([speech.piece], [text])[0]
+            if result is not None:
+                engine = "önbellek" if result.cached else result.engine
+                turkish = result.text
+                source = result.source if plain(result.source) else text
+            if not turkish and self._still_wanted(result, text):
+                again = service.quick(text)
+                if differs(again.text, text):
+                    engine = "Argos" if again.offline else "Qwen"
+                    turkish, offline = again.text, again.offline
+            speech.source = source
+        except Exception:
+            log.exception("Konuşma çevrilemedi")
+        finally:
+            now = time.monotonic()
+            speech.take(Answer(turkish, offline, now), version)
+            log.info("KONUŞMA %s | OCR %.0f ms, cevap %.2f sn | %s => %s => %s", engine, read_ms,
+                     now - asked_at, speech.text, source, turkish or "-")
+            self.wake.set()
+
+    @staticmethod
+    def _still_wanted(result, text: str) -> bool:
+        """Gemini saw the picture itself; other engines may have missed real English."""
+        if result is not None and (result.cached or result.engine == "Gemini"):
+            return False
+        return english_share(plain(text)) >= MIN_ENGLISH
+
+    def _help_speech(self, speech: Speech, version: int, step: int,
+                     service: TranslationService) -> None:
+        """The first engine is late, so a quicker one is asked."""
+        text = speech.reading or speech.text
+        try:
+            if service.private.found_in(text) or english_share(plain(text)) < MIN_ENGLISH:
+                return
+            rough = service.quick(text) if step == 1 else service.translate_offline(text)
+            if differs(rough.text, text):
+                speech.take(Answer(rough.text, rough.offline, time.monotonic()), version)
+        except Exception:
+            log.exception("Konuşmaya yardım edilemedi")
+        finally:
+            self.wake.set()
+
+    def _speech_item(self, speech: Speech, picture, now: float) -> Item:
+        caption = Caption((id(speech),), speech.block, speech.lines, answer=speech.answer,
+                          icons=speech.icons, talk=True)
+        if not speech.told:
+            speech.told = True
+            self.talked.emit(f"{id(speech)}-{speech.born}", speech.source or speech.text,
+                             speech.answer.text)
+        return self._caption_item(caption, [caption], self._profile["language"] != "tr", picture,
+                                  now)
 
     def _is_talk(self, text: str, box, now: float) -> bool:
         return self._talks.decide(text, box, (self._size[1], self._size[0]), now)
@@ -380,29 +475,6 @@ class SubtitleWorker(QThread):
         self._size = picture.shape[:2]
         return self._profile["menus"] != "en" or self._is_talk(
             caption.block.text, caption.block.box, now)
-
-    def _how(self, caption: Caption, now: float) -> str:
-        """over: instead of the English | beside | wait | nothing for texts left alone."""
-        if caption.talk is None:
-            caption.talk = self._is_talk(caption.source or caption.block.text,
-                                         caption.block.box, now)
-        if not caption.talk:
-            return {"tr": "over", "both": "beside", "en": ""}[self._profile["menus"]]
-        self._tell(caption)
-        language = self._profile["language"]
-        if language == "tr":
-            return "over"
-        waits = (language == "english_first" and caption.gone_at is None
-                 and now - caption.born < self._profile["first_wait"])
-        return "wait" if waits else "beside"
-
-    def _tell(self, caption: Caption) -> None:
-        both = caption.source or caption.block.text, caption.answer.text
-        if self._told.get(caption.key) != both:
-            self._told[caption.key] = both
-            for old in list(self._told)[:-TOLD]:
-                del self._told[old]
-            self.talked.emit("-".join(map(str, caption.key)), *both)
 
     def _caption_item(self, caption: Caption, shown: list[Caption], beside: bool, picture,
                       now: float) -> Item:
@@ -467,7 +539,8 @@ class SubtitleWorker(QThread):
         while (left := end - time.monotonic()) > 0:
             if self.wake.wait(min(left, PATCH_MS / 1000)) and self._running:
                 self.show_answers()
-            elif self._running and self._blocks and self._newer_picture is not None:
+            elif (self._running and (self._blocks or self._speech.busy)
+                  and self._newer_picture is not None):
                 picture = self._newer_picture()
                 if picture is not None and picture.shape[:2] == self._size:
                     self._picture_now = picture  # the game moves on behind the text
@@ -578,6 +651,9 @@ class SubtitleWorker(QThread):
         lines = []
         for line in find_segments(area, screen_zoom(height), steady):
             text, boxes = find_icons(area, line)
+            text, boxes = spoken_line(
+                line.text, text, boxes, (line.x + x0, line.y + y0, line.width, line.height),
+                (width, height))
             line = trim_icons(line, text, boxes)
             if line is not None:
                 lines.append(Block(line.text, (line.x + x0, line.y + y0, line.width, line.height),
@@ -707,6 +783,7 @@ class SubtitleWorker(QThread):
         self._generation += 1
         self._blocks = []
         self._full, self._places = (GridWatch(), ScreenTracker()), CaptionTracker()
+        self._speech = Conversation()
         self._newer_picture = None
         self.screen.emit([])
         self.cleared.emit()

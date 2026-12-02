@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from altyazitr.translation import (BadKeyError, GeminiTranslator, QuotaError, ServerBusyError,
+from altyazitr.translation import (BadKeyError, GeminiTranslator, NoCreditError, QuotaError, ServerBusyError,
                                    describe_error)
 
 ANSWER = {"candidates": [{"content": {"role": "model", "parts": [{"text": "Buraya gel."}]},
@@ -76,6 +76,12 @@ def test_slow_answer_is_abandoned(server):
 def test_quota_answer_is_recognised(server):
     fail_with(server, 429, "RESOURCE_EXHAUSTED")
     with pytest.raises(QuotaError):
+        engine(server).translate("Come here.")
+
+
+def test_account_without_credit_is_recognised(server):
+    fail_with(server, 402, "PAYMENT_REQUIRED", "Your prepayment credits are depleted.")
+    with pytest.raises(NoCreditError):
         engine(server).translate("Come here.")
 
 

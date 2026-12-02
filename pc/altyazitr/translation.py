@@ -29,6 +29,7 @@ EARLY_WAIT = 12.0    # seconds
 WAKE_LOCAL = 30.0   # seconds without Gemini that are worth loading the local model
 QUOTA_PAUSE = 60.0  # seconds without Gemini after a quota error
 DAILY_PAUSES = (0.0, 60.0, 180.0, 900.0)  # seconds, when the day seems used up again
+CREDIT_PAUSE = 1800.0  # seconds without Gemini when the account has no credit
 BUSY_PAUSE = 5.0    # seconds without Gemini when Google is overloaded
 log = get_logger()
 
@@ -40,6 +41,10 @@ class QuotaError(Exception):
                  limits: str = ""):
         super().__init__(message)
         self.seconds, self.daily, self.limits = seconds, daily, limits
+
+
+class NoCreditError(Exception):
+    """The Google account is on prepaid billing and nothing is left on it."""
 
 
 class ServerBusyError(Exception):
@@ -247,6 +252,8 @@ class GeminiTranslator:
         except errors.APIError as error:
             if error.code == 429:
                 raise QuotaError("Gemini kotası doldu", *_quota_facts(error)) from error
+            if error.code == 402:
+                raise NoCreditError("Gemini hesabında kredi yok") from error
             if error.code in (500, 502, 503, 504):
                 raise ServerBusyError("Google sunucusu yoğun") from error
             if error.code in (401, 403) or "API_KEY_INVALID" in str(error):
@@ -304,6 +311,7 @@ class TranslationService:
         self._early_pool = ThreadPoolExecutor(max_workers=2)
         self.reads_pictures = pictures and (online is not None or local is not None)
         self._slow = 0  # answers in a row that came too late
+        self._no_credit = False  # the player was told about it
         self._daily, self._told = 0, False  # answers in a row that say the day is used up
         if online is not None:
             online.may_repeat = self._take_if_ready
@@ -554,7 +562,8 @@ class TranslationService:
             if self._slow < 2:  # one stuck answer says nothing about the next one
                 log.warning("Gemini geç kaldı")
                 return
-        pause = (QUOTA_PAUSE if isinstance(error, QuotaError)
+        pause = (CREDIT_PAUSE if isinstance(error, NoCreditError)
+                 else QUOTA_PAUSE if isinstance(error, QuotaError)
                  else BUSY_PAUSE if isinstance(error, (ServerBusyError, TimeoutError))
                  else ERROR_PAUSE)
         if isinstance(error, QuotaError) and error.seconds:
@@ -567,6 +576,9 @@ class TranslationService:
             if step >= 2 and not self._told:
                 self._told = True
                 self._on_problem("Gemini'nin bugünkü ücretsiz hakkı dolmuş olabilir")
+        if isinstance(error, NoCreditError) and not self._no_credit:
+            self._no_credit = True
+            self._on_problem("Gemini hesabında kredi bitmiş")
         if isinstance(error, BadKeyError):
             pause = math.inf  # only a new key can help
             self._on_problem("Gemini anahtarı kabul edilmedi")

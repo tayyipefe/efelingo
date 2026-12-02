@@ -1,7 +1,7 @@
 """Tells what is said in the game from menus, labels and button help."""
 import re
 
-from .buttons import has_token, plain
+from .buttons import _VERB, has_token, plain
 from .screen_text import Box, overlap
 from .text_logic import split_speaker
 
@@ -10,12 +10,25 @@ OFF_CENTER = 0.2     # and at most this far from its middle, as a share of the w
 MANY_WORDS = 4       # words that make a sentence even without punctuation
 KEEP = 8.0           # seconds a place stays a place for talks
 SAME_PLACE = 0.2
+SENTENCE = 3         # words that cannot be a label with a button
+_DIRT = re.compile(r"^(?!\.\.)[^\w\s\"'“”‘’(\[…-]+\s*(?=\w)")
 _END = re.compile(r"[.!?,…:;\-–—]['\"”’)]*$")
 
 
 def _in_talk_area(box: Box, size: tuple[int, int]) -> bool:
     x, y, w, h = box
     return y + h / 2 > LOW * size[1] and abs(x + w / 2 - size[0] / 2) < OFF_CENTER * size[0]
+
+
+def spoken_line(raw: str, marked: str, boxes: tuple, box: Box,
+                size: tuple[int, int]) -> tuple[str, tuple]:
+    """In a talk a button mark is a letter OCR could not read over the scenery."""
+    if not _in_talk_area(box, size):
+        return marked, boxes
+    if boxes and (len(re.findall(r"[a-z]{2,}", plain(marked))) < SENTENCE
+                  or _VERB.search(marked)):
+        return marked, boxes
+    return _DIRT.sub("", raw if boxes else marked), ()
 
 
 def is_talk(text: str, box: Box, size: tuple[int, int]) -> bool:

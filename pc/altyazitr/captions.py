@@ -66,6 +66,7 @@ class Line:
     peak: float = 0.0              # strongest it ever was
     wide: np.ndarray | None = None
     wide_left: int = 0
+    first_at: float = 0.0          # when it was first on the screen
 
 
 @dataclass(eq=False)
@@ -214,7 +215,8 @@ class CaptionTracker:
             return
         if not seen and self._is_remains(block, look_strength(look), now):
             return
-        line = Line(0, block, look, look_strength(look), seen_at=now, peak=look_strength(look))
+        line = Line(0, block, look, look_strength(look), seen_at=now, peak=look_strength(look),
+                    first_at=min([now] + [x.first_at for x in seen]))
         line.votes[block.text] += 1
         line.steady = line.strength >= STRONG
         line.ancestors = frozenset().union(*({x.id} | x.ancestors for x in seen))
@@ -291,7 +293,7 @@ class CaptionTracker:
                 self._note_birth(picture, line)
 
     def _remember(self, line: Line) -> None:
-        known = any(line.id in c.key and (c.answer is not None or c.asked)
+        known = any(line.id in c.key and (c.answer is not None or c.asked or c.talk)
                     for c in self._captions.values())
         if known:
             self._past.append(line)
@@ -336,7 +338,7 @@ class CaptionTracker:
             if caption.gone_at is not None and now - caption.gone_at > 1.0:
                 caption.shown_at = None
             caption.gone_at = caption.pushed_at = None
-        new = [own.block.box for own in self._own() if own.clear]
+        new = [own.block.box for _, own, _ in self._now if own is not None and own.clear]
         for caption in self._captions.values():
             if (caption.gone_at is not None and caption.pushed_at is None
                     and any(overlap(caption.block.box, box) > 0.1 for box in new)):
@@ -367,6 +369,15 @@ class CaptionTracker:
                  if c.answer is not None and family & set(c.key)]
         return max(found, key=lambda c: c.answer.at, default=None)
 
+    def visible(self) -> list[Line]:
+        return [x for x in self._lines if x.missed < 2]
+
+    def hand_over(self, ids: set[int]) -> None:
+        """These lines are talks; the conversation looks after them."""
+        for caption in self._captions.values():
+            if ids & set(caption.key):
+                caption.talk = True
+
     def to_ask(self, now: float, online: bool) -> list[Caption]:
         captions = [c for c in self._own() if self._may_ask(c, now, online)
                     and (c.answer is not None or self._is_ready(c))]
@@ -384,7 +395,8 @@ class CaptionTracker:
                 and c.looked_up != c.block.text and all(x.reads >= READS_CLEAR for x in c.lines)]
 
     def _own(self) -> list[Caption]:
-        return [own for _, own, _ in self._now if own is not None]
+        """Captions that are asked here; talks have their own way."""
+        return [own for _, own, _ in self._now if own is not None and not own.talk]
 
     @staticmethod
     def _is_ready(caption: Caption) -> bool:
@@ -426,14 +438,14 @@ class CaptionTracker:
         result: list[Caption] = []
         for block, own, family in self._now:
             caption = self._show(own, family)
-            if caption is None or not caption.answer.text or caption in result:
+            if caption is None or caption.talk or not caption.answer.text or caption in result:
                 continue
             if caption is not own:
                 caption.block = replace(block, text=caption.block.text)
             caption.shown_at = now if caption.shown_at is None else caption.shown_at
             result.append(caption)
         for caption in self._captions.values():
-            if (caption.gone_at is not None and caption not in result
+            if (caption.gone_at is not None and not caption.talk and caption not in result
                     and self._lingers(caption, now)
                     and not any(overlap(x.block.box, caption.block.box) > 0.2 for x in result)):
                 caption.shown_at = now if caption.shown_at is None else caption.shown_at

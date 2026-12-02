@@ -33,7 +33,7 @@ def _body(english: str) -> str:
     return squeeze(split_speaker(english)[1])
 
 
-def _same(a: str, b: str) -> bool:
+def same_talk(a: str, b: str) -> bool:
     short, long = sorted((_body(a), _body(b)), key=len)
     if not short:
         return False
@@ -49,7 +49,7 @@ class History:
     def add(self, key: str, english: str, turkish: str) -> None:
         for number in range(len(self._talks) - 1, max(-1, len(self._talks) - 1 - NEAR), -1):
             old = self._talks[number]
-            if old.key == key or _same(old.english, english):
+            if old.key == key or same_talk(old.english, english):
                 fuller = english if len(_body(english)) >= len(_body(old.english)) else old.english
                 self._talks[number] = Talk(key, english if old.key == key else fuller, turkish)
                 return

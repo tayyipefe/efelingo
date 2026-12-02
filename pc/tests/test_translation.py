@@ -4,7 +4,7 @@ import pytest
 
 from altyazitr.cache import TranslationCache
 from altyazitr.settings import Settings
-from altyazitr.translation import (BadKeyError, Budget, QuotaError, ServerBusyError,
+from altyazitr.translation import (BadKeyError, Budget, NoCreditError, QuotaError, ServerBusyError,
                                    TranslationService, build_prompt)
 
 
@@ -167,6 +167,17 @@ def test_rejected_key_is_reported_once(cache):
     service.translate("One line.")
     service.translate("Two lines.")
     assert problems == ["Gemini anahtarı kabul edilmedi"]
+
+
+def test_account_without_credit_is_tried_rarely_and_reported_once():
+    problems, clock = [], Clock()
+    service = TranslationService(FakeEngine(error=NoCreditError()), FakeEngine(), NoCache(),
+                                 clock=clock, on_problem=problems.append)
+    for i in range(3):
+        service.translate(f"Line {i}")
+        assert service.offline_for() >= 900
+        clock.now += service.offline_for() + 1
+    assert len(problems) == 1 and "kredi" in problems[0]
 
 
 def test_rejected_key_is_not_tried_again(cache):
