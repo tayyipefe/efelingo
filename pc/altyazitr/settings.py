@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 
+APP_NAME = "Efelingo"
 APP_DIR = Path(os.environ.get("APPDATA", Path.home())) / "AltyaziTR"
 
 PRESET_REGIONS = {  # left, top, right, bottom (0-1)

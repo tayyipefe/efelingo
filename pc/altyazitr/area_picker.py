@@ -4,6 +4,8 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
+from .settings import APP_NAME
+
 MIN_SIZE = 0.02  # smaller drags are treated as slips
 HELP = "Altyazının çıktığı yeri fareyle çiz.  Enter: kaydet   Esc: vazgeç"
 
@@ -13,7 +15,7 @@ class AreaPicker(QWidget):
 
     def __init__(self, frame: np.ndarray, region: list[float]):
         super().__init__()
-        self.setWindowTitle("Altyazı TR: Alanı çiz")
+        self.setWindowTitle(f"{APP_NAME}: Alanı çiz")
         self.setWindowFlag(Qt.WindowStaysOnTopHint)
         self.setCursor(Qt.CrossCursor)
         self._frame = np.ascontiguousarray(frame)

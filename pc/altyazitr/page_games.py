@@ -3,7 +3,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QHBoxLayout, QInputDialog, QLabel, QListWidget, QListWidgetItem,
                                QMessageBox, QPushButton, QVBoxLayout, QWidget)
 
-from .settings import GENERAL, Settings
+from .settings import APP_NAME, GENERAL, Settings
 from .window_parts import note
 
 
@@ -78,12 +78,12 @@ class GamesPage(QWidget):
         self.opened.emit()
 
     def _ask_name(self) -> None:
-        game, accepted = QInputDialog.getText(self, "Altyazı TR", "Oyunun adı:")
+        game, accepted = QInputDialog.getText(self, APP_NAME, "Oyunun adı:")
         if accepted:
             self.add_game(game)
 
     def _ask_remove(self) -> None:
         game = self._settings.profile["game"]
         text = f'"{game}" oyununun ayarları silinsin mi? Hazır yazıları silinmez.'
-        if QMessageBox.question(self, "Altyazı TR", text) == QMessageBox.Yes:
+        if QMessageBox.question(self, APP_NAME, text) == QMessageBox.Yes:
             self.remove_game(game)

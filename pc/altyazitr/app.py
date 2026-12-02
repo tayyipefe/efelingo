@@ -1,9 +1,10 @@
-"""Altyazı TR for PC: tray icon, settings and the subtitle loop."""
+"""Efelingo for PC: tray icon, settings and the subtitle loop."""
+import ctypes
 import sys
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, QPoint, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (QApplication, QFileDialog, QMenu, QMessageBox,
                                QSystemTrayIcon)
@@ -21,7 +22,7 @@ from .patch_file import PatchError, read_patch
 from .place_editor import PlaceEditor
 from .private import PrivateWords
 from .saves import Saves
-from .settings import APP_DIR, GENERAL, Settings
+from .settings import APP_DIR, APP_NAME, GENERAL, Settings
 from .settings_window import SettingsWindow
 from .single_instance import SingleInstance
 from .talks import History, Notebook
@@ -44,12 +45,15 @@ def make_icon() -> QIcon:
     pixmap.fill(Qt.transparent)
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.Antialiasing)
-    painter.setBrush(QColor("#c8102e"))
+    painter.setBrush(QColor("#e2b13c"))         # a golden speech bubble with an E
     painter.setPen(Qt.NoPen)
-    painter.drawRoundedRect(2, 10, 60, 44, 10, 10)
-    painter.setPen(QColor("white"))
-    painter.setFont(QFont("Segoe UI", 20, QFont.Bold))
-    painter.drawText(pixmap.rect(), Qt.AlignCenter, "TR")
+    painter.drawRoundedRect(2, 4, 60, 46, 14, 14)
+    painter.drawPolygon([QPoint(14, 46), QPoint(34, 46), QPoint(14, 62)])
+    painter.setPen(QColor("#1d1f24"))
+    font = QFont("Segoe UI", weight=QFont.Black)
+    font.setPixelSize(38)
+    painter.setFont(font)
+    painter.drawText(QRect(2, 2, 60, 46), Qt.AlignCenter, "E")
     painter.end()
     return QIcon(pixmap)
 
@@ -152,7 +156,7 @@ class AltyaziApp(QObject):
         self.tray.setContextMenu(menu)
         self.tray.activated.connect(
             lambda reason: reason == QSystemTrayIcon.DoubleClick and self.open_settings())
-        self.tray.setToolTip("Altyazı TR")
+        self.tray.setToolTip(APP_NAME)
         self.tray.show()
 
     def _check_mode(self) -> None:
@@ -169,7 +173,7 @@ class AltyaziApp(QObject):
         order = list(self._mode_actions)
         mode = order[(order.index(self.settings.profile["mode"]) + 1) % len(order)]
         self._choose_mode(mode)
-        self.tray.showMessage("Altyazı TR", f"Mod: {self._mode_actions[mode].text()}",
+        self.tray.showMessage(APP_NAME, f"Mod: {self._mode_actions[mode].text()}",
                               make_icon(), 1500)
 
     # languages and notebook ------------------------------------------------------
@@ -195,7 +199,7 @@ class AltyaziApp(QObject):
         self.window.notebook.reload()
 
     def _say(self, text: str, more: str = "") -> None:
-        self.tray.showMessage("Altyazı TR", text + more, make_icon(), 1500)
+        self.tray.showMessage(APP_NAME, text + more, make_icon(), 1500)
 
     def _refresh_window(self) -> None:
         if not self.window.isVisible() or self._service is None:
@@ -342,10 +346,10 @@ class AltyaziApp(QObject):
     def _set_status(self, text: str) -> None:
         self._state = text
         self._status.setText(text)
-        self.tray.setToolTip(f"Altyazı TR: {text}")
+        self.tray.setToolTip(f"{APP_NAME}: {text}")
 
     def _show_problem(self, message: str) -> None:
-        self.tray.showMessage("Altyazı TR", f"{message}. Şimdilik çevrimdışı çeviri kullanılıyor.",
+        self.tray.showMessage(APP_NAME, f"{message}. Şimdilik çevrimdışı çeviri kullanılıyor.",
                               QSystemTrayIcon.Warning)
 
     def _toggle_pause(self, paused: bool) -> None:
@@ -387,7 +391,7 @@ class AltyaziApp(QObject):
     def pick_area(self) -> None:
         picture = self._worker.picture() if self._worker else None
         if picture is None:
-            QMessageBox.information(self.window, "Altyazı TR",
+            QMessageBox.information(self.window, APP_NAME,
                                     "Önce Remote Play'de oyunu aç. Alan, oyunun son karesi "
                                     "üzerinde çizilir.")
             return
@@ -413,7 +417,8 @@ class AltyaziApp(QObject):
 def main() -> int:
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
-    app.setApplicationName("Altyazı TR")
+    app.setApplicationName(APP_NAME)
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_NAME)  # own taskbar icon
     app.setWindowIcon(make_icon())
     APP_DIR.mkdir(parents=True, exist_ok=True)
     single = SingleInstance(APP_DIR)

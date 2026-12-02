@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-START = ROOT / "Altyazi TR Baslat.bat"
+START = ROOT / "Efelingo Baslat.bat"
 LOOK = """import ctypes, sys
 from pathlib import Path
 Path(sys.argv[1]).write_text(f"{ctypes.windll.kernel32.GetConsoleWindow()}|{sys.prefix}|{sys.stdout}")

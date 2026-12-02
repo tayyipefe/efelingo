@@ -10,7 +10,7 @@ from .page_saves import SavesPage
 from .page_subtitle import SubtitlePage
 from .page_translation import TranslationPage
 from .saves import Saves
-from .settings import Settings
+from .settings import APP_NAME, Settings
 from .talks import History, Notebook
 from .window_parts import STYLE
 
@@ -28,7 +28,7 @@ class SettingsWindow(QWidget):
     def __init__(self, settings: Settings, book: Notebook, history: History, saves: Saves):
         super().__init__()
         self.settings, self.book, self.history = settings, book, history
-        self.setWindowTitle("Altyazı TR")
+        self.setWindowTitle(APP_NAME)
         self.setStyleSheet(STYLE)
         self.resize(940, 680)
         self._save_timer = QTimer(self, singleShot=True, interval=400)
@@ -134,7 +134,7 @@ class SettingsWindow(QWidget):
 
     def ask_key(self) -> None:
         text, accepted = QInputDialog.getText(
-            self if self.isVisible() else None, "Altyazı TR",
+            self if self.isVisible() else None, APP_NAME,
             "Gemini API anahtarını yapıştır.\nAnahtar sadece bu bilgisayarda saklanır.\n"
             "Boş bırakırsan çevrimdışı çeviri kullanılır.", QLineEdit.Password)
         if accepted and text.strip():

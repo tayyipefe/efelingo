@@ -4,10 +4,8 @@ from PySide6.QtWidgets import (QCheckBox, QHBoxLayout, QInputDialog, QListWidget
                                QMessageBox, QPushButton, QVBoxLayout, QWidget)
 
 from .saves import AUTO, Saves
-from .settings import Settings
+from .settings import APP_NAME, Settings
 from .window_parts import note, part
-
-TITLE = "Efelingo"
 
 
 class SavesPage(QWidget):
@@ -77,10 +75,10 @@ class SavesPage(QWidget):
         return items[0].data(Qt.UserRole) if items else None
 
     def _sure(self, text: str) -> bool:
-        return QMessageBox.question(self, TITLE, text) == QMessageBox.Yes
+        return QMessageBox.question(self, APP_NAME, text) == QMessageBox.Yes
 
     def _save(self) -> None:
-        name, accepted = QInputDialog.getText(self, TITLE, "Kaydın adı:")
+        name, accepted = QInputDialog.getText(self, APP_NAME, "Kaydın adı:")
         if not accepted or not name.strip():
             return
         if self._saves.has(name) and not self._sure(f'"{name.strip()}" kaydı değiştirilsin mi?'):
