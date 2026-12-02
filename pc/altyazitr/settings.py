@@ -42,7 +42,7 @@ PROFILE_DEFAULTS = {
 GENERAL = {"game": "Her oyun", "mode": "full", "region": [0.0, 0.0, 1.0, 1.0]}
 
 HOBBIT = {
-    "game": "LEGO The Hobbit",
+    "game": "LEGO The Hobbit", "mode": "full", "region": [0.0, 0.0, 1.0, 1.0],
     "names": ["Gandalf", "Bilbo", "Thorin", "Elrond", "Balin", "Dwalin", "Fili", "Kili",
               "Dori", "Nori", "Ori", "Oin", "Gloin", "Bifur", "Bofur", "Bombur",
               "Gollum", "Smaug", "Galadriel", "Saruman", "Radagast", "Azog", "Beorn",
@@ -58,12 +58,18 @@ DEFAULTS = {
     "engine": "gemini",         # gemini | local | offline
     "local_model": "qwen3.5:9b",  # Ollama model that helps out; "" for none
     "read_pictures": True,      # Gemini reads small pictures of the texts itself
-    "pack": "",                 # game pack in use, "" for none
+    "private": [],              # texts with these names are never sent or translated
     "requests_per_minute": 15,  # the limit of free Gemini keys
     "window_title": "PS Remote Play",
     "active_profile": GENERAL["game"],
     "profiles": [GENERAL, HOBBIT],
 }
+
+
+# what a new game takes over from the one that is open
+LOOK = ("language", "menus", "place", "own_place", "first_wait", "scale", "style", "background",
+        "opacity", "font_family", "font_size", "auto_fit", "text_color", "name_color", "bold",
+        "outline", "shadow", "gap", "tone")
 
 
 def complete_profile(profile: dict) -> dict:
@@ -77,6 +83,23 @@ class Settings:
         if GENERAL["game"] not in self.profile_names:  # settings from an older version
             data["profiles"].insert(0, complete_profile(GENERAL))
             data["active_profile"] = GENERAL["game"]
+        if "pack" in data:
+            self._move_pack(data.pop("pack"))
+
+    def _move_pack(self, pack: str) -> None:
+        """Older versions chose the pack and the profile apart from each other."""
+        old_area = PRESET_REGIONS["Alt orta (çoğu oyun)"]
+        for profile in self.data["profiles"]:
+            if (profile["game"], profile["mode"], profile["region"]) == (
+                    HOBBIT["game"], "above", old_area):
+                profile.update(mode="full", region=list(HOBBIT["region"]))
+        old = self.profile
+        if pack and pack != old["game"]:
+            known = pack in self.profile_names
+            self.open_game(pack)
+            if not known:
+                self.profile.update(copy.deepcopy(
+                    {k: old[k] for k in ("mode", "region", "names", "ocr_fixes")}))
 
     @classmethod
     def load(cls, path: Path | None = None) -> "Settings":
@@ -113,6 +136,12 @@ class Settings:
         if game in self.profile_names:
             self.data["active_profile"] = game
 
+    def open_game(self, game: str) -> None:
+        if game in self.profile_names:
+            self.select_profile(game)
+        else:
+            self.add_profile(game)
+
     def add_profile(self, game: str) -> str:
         game = game.strip()
         if not game:
@@ -120,7 +149,9 @@ class Settings:
         base, number = game, 2
         while game in self.profile_names:
             game, number = f"{base} ({number})", number + 1
-        self.data["profiles"].append(complete_profile({"game": game}))
+        look = {key: self.profile[key] for key in LOOK}
+        self.data["profiles"].append(complete_profile(
+            {**look, "game": game, "mode": "full", "region": list(GENERAL["region"])}))
         self.data["active_profile"] = game
         return game
 

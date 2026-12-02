@@ -59,7 +59,7 @@ def test_switching_changes_region_and_look(settings):
     settings.add_profile("A")
     settings.profile.update(mode="cover", region=[0, 0.6, 1, 0.9])
     settings.select_profile("LEGO The Hobbit")
-    assert settings.profile["mode"] == "above"
+    assert settings.profile["mode"] == "full"
     settings.select_profile("A")
     assert settings.profile["mode"] == "cover" and settings.profile["region"] == [0, 0.6, 1, 0.9]
 

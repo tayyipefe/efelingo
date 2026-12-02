@@ -290,7 +290,8 @@ class TranslationService:
     def __init__(self, online, offline, cache: TranslationCache, game: str = "",
                  clock=time.monotonic, on_problem=lambda message: None,
                  pictures: bool = False, per_minute: int = 15, pack: GamePack | None = None,
-                 local=None, private: PrivateWords | None = None):
+                 local=None, private: PrivateWords | None = None, usage=None):
+        self._usage = usage
         self.private = private or PrivateWords()
         self._online, self._offline = online, offline
         self._cache, self._game, self._clock = cache, game, clock
@@ -315,7 +316,7 @@ class TranslationService:
             return Translation(cached, offline=False, cached=True)
         if self._may_ask_gemini():
             try:
-                self._budget.take()
+                self._take()
                 answer = self._online.translate(text).strip()
                 if not answer:
                     raise ValueError("boş cevap")
@@ -342,7 +343,7 @@ class TranslationService:
         unknown = [t for t in dict.fromkeys(texts) if t not in results]
         if unknown and self._may_ask_gemini():
             try:
-                self._budget.take()
+                self._take()
                 answers = self._online.translate_many(unknown)
                 if len(answers) != len(unknown):
                     raise ValueError("cevap sayısı tutmuyor")
@@ -378,7 +379,7 @@ class TranslationService:
         if not self._may_ask_gemini():
             return self._read_locally(pictures, rough, results)
         try:
-            self._budget.take()
+            self._take()
             answers = self._online.read_many([pictures[i] for i in wanted])
             if len(answers) != len(wanted):
                 raise ValueError("cevap sayısı tutmuyor")
@@ -486,7 +487,7 @@ class TranslationService:
         if not self._may_ask_gemini():
             return None
         try:
-            self._budget.take()
+            self._take()
             answers = self._online.translate_many(texts)
             if len(answers) != len(texts):
                 raise ValueError("cevap sayısı tutmuyor")
@@ -517,10 +518,22 @@ class TranslationService:
     def _may_ask_gemini(self, urgent: bool = True) -> bool:
         return self._gemini_ready() and self._budget.ready(urgent)
 
+    @property
+    def engine_now(self) -> str:
+        """Who translates the next new text."""
+        if self._gemini_ready():
+            return "Gemini"
+        return "Qwen" if self._local_ready() else "Argos"
+
+    def _take(self) -> None:
+        self._budget.take()
+        if self._usage is not None:
+            self._usage.take()
+
     def _take_if_ready(self) -> bool:
         if not self._budget.ready():
             return False
-        self._budget.take()
+        self._take()
         return True
 
     def offline_for(self) -> float:
@@ -547,6 +560,8 @@ class TranslationService:
         if isinstance(error, QuotaError) and error.seconds:
             pause = error.seconds + 1
         if isinstance(error, QuotaError) and error.daily:
+            if self._usage is not None:
+                self._usage.used_up()
             step = min(self._daily, len(DAILY_PAUSES) - 1)
             pause, self._daily = max(pause, DAILY_PAUSES[step]), self._daily + 1
             if step >= 2 and not self._told:
