@@ -9,6 +9,8 @@ SIMILAR = 0.9          # texts at least this alike count as the same subtitle
 GROWTH = 3             # extra characters that mean the line went on
 MIN_LETTER_RATIO = 0.6
 _SENTENCE_END = re.compile(r"[.!?…][\"'”’)]*$")
+_CAPS_SPEAKER = re.compile(  # CAL - text
+    r"^([A-Z][A-Z0-9'’.-]{1,20}(?: [A-Z0-9][A-Z0-9'’.-]{0,20}){0,2})\s+[-–—]\s+(\S.*)$", re.DOTALL)
 _SPEAKER = re.compile(r"^([A-Z][\w'’.-]*(?: [A-Z0-9][\w'’.-]*){0,2}):\s+(\S.*)$", re.DOTALL)
 
 
@@ -50,7 +52,7 @@ def compose_subtitle(lines: list[str]) -> str:
 
 
 def split_speaker(text: str) -> tuple[str | None, str]:
-    match = _SPEAKER.match(text)
+    match = _SPEAKER.match(text) or _CAPS_SPEAKER.match(text)
     return (match.group(1), match.group(2)) if match else (None, text)
 
 

@@ -13,6 +13,7 @@ from .text_logic import SIMILAR, similarity
 from .text_looks import (CLEAR_STROKES, Look, letters_appeared, look_strength, numbers,
                          surroundings, take_look, track_look)
 
+PUSHED = 1.2              # seconds an old translation may stay over a new text
 READS_CLEAR = 2           # readings before real English is asked
 READS_UNCLEAR = 4         # readings before a doubtful text is asked
 KEEP_MISSED = 2           # pictures without a line before it counts as gone
@@ -72,6 +73,9 @@ class Caption:
     shown_at: float | None = None
     gone_at: float | None = None
     rough: bool = False            # a rough translation was already tried
+    icons: tuple = ()              # button pictures inside the English, in reading order
+    pushed_at: float | None = None # when a new text came to its place
+    looked_up: str = ""            # reading that was already searched in the pack
 
     @property
     def clear(self) -> bool:
@@ -90,6 +94,12 @@ def room_for(block: Block) -> int:
     return int(ROOM * (block.line_height or block.box[3])) + EXTRA_ROOM
 
 
+def _moved(block: Block, box: Box) -> Block:
+    dx, dy = box[0] - block.box[0], box[1] - block.box[1]
+    return replace(block, box=box, icons=tuple((x + dx, y + dy, w, h)
+                                               for x, y, w, h in block.icons))
+
+
 def _in_row(a: Box, b: Box) -> bool:
     return abs(a[1] + a[3] / 2 - b[1] - b[3] / 2) < 0.5 * max(a[3], b[3])
 
@@ -100,7 +110,8 @@ def _whole(lines: list[Line]) -> Block:
         box = _union(box, line.block.box)
     return Block(" ".join(x.block.text for x in lines), box, lines[0].block.background,
                  sum(x.block.line_height or x.block.box[3] for x in lines) / len(lines),
-                 any(x.block.sure for x in lines))
+                 any(x.block.sure for x in lines),
+                 tuple(i for x in lines for i in x.block.icons))
 
 
 class CaptionTracker:
@@ -137,7 +148,7 @@ class CaptionTracker:
         if found is None:
             line.missed += 1
             return
-        line.block = replace(line.block, box=found[0])
+        line.block = _moved(line.block, found[0])
         growth = found[1] / max(1.0, line.strength) - 1
         line.steady = found[1] >= STRONG or growth <= max(0.03, GROWING * (now - line.seen_at))
         line.strength, line.seen_at, line.peak = found[1], now, max(line.peak, found[1])
@@ -160,7 +171,7 @@ class CaptionTracker:
             found = track_look(past.look, picture, past.block.box)
             if found is not None:
                 self._past.remove(past)
-                past.block, past.strength = replace(past.block, box=found[0]), found[1]
+                past.block, past.strength = _moved(past.block, found[0]), found[1]
                 past.missed, past.steady, past.reads = 0, True, max(past.reads, READS_UNCLEAR)
                 past.seen_at = now
                 self._lines.append(past)
@@ -248,7 +259,8 @@ class CaptionTracker:
         better = (english_share(block.text) > english_share(old.text)
                   and len(block.text) >= 0.8 * len(old.text))
         line.block = replace(old, text=block.text if better else old.text,
-                             sure=old.sure or block.sure)
+                             sure=old.sure or block.sure,
+                             icons=block.icons if better else old.icons)
         if block.box[3] <= TOO_TALL * old.box[3] and block.box[2] >= 0.7 * old.box[2]:
             look = take_look(picture, block.box)
             if look is not None:
@@ -301,7 +313,12 @@ class CaptionTracker:
         for caption in current.values():
             if caption.gone_at is not None and now - caption.gone_at > 1.0:
                 caption.shown_at = None
-            caption.gone_at = None
+            caption.gone_at = caption.pushed_at = None
+        new = [own.block.box for own in self._own() if own.clear]
+        for caption in self._captions.values():
+            if (caption.gone_at is not None and caption.pushed_at is None
+                    and any(overlap(caption.block.box, box) > 0.1 for box in new)):
+                caption.pushed_at = now
         for key in list(self._captions)[:max(0, len(self._captions) - MAX_CAPTIONS)]:
             if id(self._captions[key]) not in current:
                 del self._captions[key]
@@ -334,6 +351,11 @@ class CaptionTracker:
         for caption in captions:
             caption.ready_at = now if caption.ready_at is None else caption.ready_at
         return captions
+
+    def to_look_up(self) -> list[Caption]:
+        """Captions without an answer whose reading was not searched in the pack yet."""
+        return [c for c in self._own() if (c.answer is None or c.answer.offline)
+                and c.looked_up != c.block.text and all(x.reads >= READS_CLEAR for x in c.lines)]
 
     def _own(self) -> list[Caption]:
         return [own for _, own, _ in self._now if own is not None]
@@ -390,10 +412,16 @@ class CaptionTracker:
                 result.append(caption)
         return result
 
+    def lines_at(self, box: Box) -> list[Box]:
+        """Where English lines are visible now at this place."""
+        return [x.block.box for x in self._lines if not x.missed and overlap(x.block.box, box) > 0]
+
     @staticmethod
     def _lingers(caption: Caption, now: float) -> bool:
         """A late or short-lived translation stays until it can be read."""
         if caption.answer is None or not caption.answer.text:
+            return False
+        if caption.pushed_at is not None and now - caption.pushed_at > PUSHED:
             return False
         if caption.shown_at is None:
             return now - caption.gone_at < LATE_ANSWER

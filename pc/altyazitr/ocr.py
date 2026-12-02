@@ -2,7 +2,7 @@
 import asyncio
 import math
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import cv2
 import numpy as np
@@ -27,6 +27,8 @@ class OcrLine:
     y: float
     width: float
     height: float
+    words: tuple = ()   # (text, box) of every word
+    icons: tuple = ()   # boxes of button pictures inside the text
 
 
 LIGHT_TEXT_MIN = 165  # darkest channel of light subtitle pixels
@@ -132,7 +134,8 @@ def read_segments(bgr: np.ndarray, zoom: float, gap: float = WORD_GAP) -> list[O
 
 
 def _join(words: list[tuple[str, Box]]) -> OcrLine:
-    return _merge(" ".join(text for text, _ in words), [box for _, box in words])
+    line = _merge(" ".join(text for text, _ in words), [box for _, box in words])
+    return replace(line, words=tuple(words))
 
 
 def _meet(a: OcrLine, b: OcrLine) -> bool:
@@ -172,7 +175,8 @@ def join_pieces(segments: list[OcrLine], lines: np.ndarray) -> list[OcrLine]:
         x1, y1 = max(left.x + left.width, piece.x + piece.width), max(
             left.y + left.height, piece.y + piece.height)
         y0 = min(left.y, piece.y)
-        result[home] = OcrLine(f"{left.text} {piece.text}", left.x, y0, x1 - left.x, y1 - y0)
+        result[home] = OcrLine(f"{left.text} {piece.text}", left.x, y0, x1 - left.x, y1 - y0,
+                               left.words + piece.words)
     return result
 
 

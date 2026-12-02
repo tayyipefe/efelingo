@@ -82,6 +82,10 @@
             "full"
           ]
         },
+        "name_color": {
+          "type": "string",
+          "pattern": "^(text|#[0-9a-fA-F]{6})$"
+        },
         "style": {
           "enum": [
             "soft",

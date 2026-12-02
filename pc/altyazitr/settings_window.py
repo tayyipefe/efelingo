@@ -105,6 +105,14 @@ class SettingsWindow(QWidget):
         self.style_box.currentIndexChanged.connect(
             lambda: self._set("style", self.style_box.currentData()))
         form.addRow("Tam ekran stili", self.style_box)
+        self.name_color = QComboBox()
+        for label, value in (("Altın sarısı", "#ffd166"), ("Açık mavi", "#7fd1ff"),
+                             ("Açık yeşil", "#9be36b"), ("Pembe", "#ff9ecb"),
+                             ("Yazıyla aynı", "text"), ("Özel renk...", CUSTOM)):
+            self.name_color.addItem(label, value)
+        self.name_color.currentIndexChanged.connect(
+            lambda: self._set_color("name_color", self.name_color))
+        form.addRow("Konuşanın adı", self.name_color)
         self.background = QComboBox()
         for label, value in (("Otomatik (oyundan al)", "auto"), ("Siyah", "siyah"),
                              ("Koyu gri", "koyu gri"), ("Lacivert", "lacivert"),
@@ -295,6 +303,7 @@ class SettingsWindow(QWidget):
         self.profile_list.setCurrentRow(self.settings.profile_names.index(profile["game"]))
         self.mode.setCurrentIndex(self.mode.findData(profile["mode"]))
         self.style_box.setCurrentIndex(self.style_box.findData(profile["style"]))
+        self._show_color(self.name_color, profile["name_color"])
         self._show_color(self.background, profile["background"])
         self._show_color(self.text_color, profile["text_color"])
         self.opacity.setValue(round(profile["opacity"] * 100))

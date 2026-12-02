@@ -12,7 +12,7 @@ from altyazitr.overlay import Spot
 from altyazitr.screen_text import Block
 from altyazitr.settings import GENERAL, complete_profile
 from altyazitr.translation import QuotaError, ServerBusyError, TranslationService
-from altyazitr.worker import SubtitleWorker, cut_text, rest_after
+from altyazitr.worker import SubtitleWorker, cut_text, differs, rest_after
 
 
 class Engine:
@@ -375,3 +375,28 @@ def test_rough_translation_that_changes_nothing_is_not_shown(make):
             return text.upper()
     worker = make(Engine(error=QuotaError("dolu", seconds=600.0)), Same())
     assert watch(worker, screen(), times=8) == []
+
+
+@pytest.mark.parametrize("turkish, english, good", [
+    ("MAİN TARGET", "MAIN OBJECTIVE", False), ("ACTİVATE PHOTO MODU", "ACTIVATE PHOTO MODE", False),
+    ("HOLOMAP HAKKINDA SHOW", "SHOW ON HOLOMAP", False), ("YENİ YOL", "NEW PATHWAY", True),
+    ("Cal ve Bode ekibin yanına gidiyor", "Cal and Bode head to join the crew", True),
+    ("Teşekkürler Bode.", "Thanks Bode.", True), ("KAPAT", "CLOSE", True), ("", "CLOSE", False)])
+def test_half_translated_text_is_not_shown(turkish, english, good):
+    assert differs(turkish, english) is good
+
+
+def test_doubtful_word_of_the_pack_is_shown_even_without_gemini(make):
+    worker = make(Engine(error=QuotaError("dolu", seconds=600.0)))
+    worker._service._pack.add_many([("DATABANK", "VERİ BANKASI")])
+    worker._read_screen = lambda p: [Block("DATABANK", (495, 660, 320, 50), line_height=40, sure=False)]
+    assert watch(worker, screen("DATABANK"), times=6) == [("VERİ BANKASI", False)]
+
+
+def test_pack_is_not_searched_again_for_the_same_reading(make):
+    worker, asked = make(Engine(error=QuotaError("dolu", seconds=600.0))), []
+    known = worker._service.known
+    worker._service.known = lambda text: (asked.append(text), known(text))[1]
+    worker._read_screen = lambda p: [Block("Xeqt Vrobl", (495, 660, 320, 50), line_height=40, sure=False)]
+    watch(worker, screen("Xeqt Vrobl"), times=10)
+    assert len(asked) <= 2

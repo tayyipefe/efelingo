@@ -22,6 +22,7 @@ PROFILE_DEFAULTS = {
     "font_size": 30,
     "auto_fit": True,
     "text_color": "auto",       # auto | #rrggbb
+    "name_color": "#ffd166",    # speaker names in the soft style: #rrggbb | text
     "bold": True,
     "outline": True,
     "shadow": True,

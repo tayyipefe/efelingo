@@ -35,6 +35,7 @@ class Block:
     background: tuple[int, int, int] = (0, 0, 0)
     line_height: float = 0.0                   # height of one English line
     sure: bool = True                          # OCR read real English, not a guess
+    icons: tuple = ()                          # boxes of button pictures inside the text
 
 
 def _union(a: Box, b: Box) -> Box:

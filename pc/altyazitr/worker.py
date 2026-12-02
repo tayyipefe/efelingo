@@ -6,9 +6,11 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 import cv2
+import numpy as np
 from PySide6.QtCore import QThread, Signal
 
 from .captions import ASK_AGAIN, EXTRA_ROOM, ROOM, Answer, Caption, CaptionTracker
+from .buttons import find_icons, plain, tidy, trim_icons
 from .capture import ScreenCapture, is_black
 from .language import english_share, looks_turkish, repair_words
 from .log import get_logger
@@ -19,8 +21,8 @@ from .placement import Slots
 from .soft_patch import soft_patch
 from .ocr import find_segments, read_lines, screen_zoom, zoom_for
 from .overlay import Spot
-from .screen_text import (Block, GridWatch, KnownTexts, ScreenTracker, group_lines, has_odd_signs,
-                          looks_like_text, worth_translating)
+from .screen_text import (Block, GridWatch, group_lines, has_odd_signs, KnownTexts,
+                          looks_like_text, ScreenTracker, _union, worth_translating)
 from .text_logic import (ChangeDetector, SubtitleTracker, apply_ocr_fixes, compose_subtitle,
                          fix_speaker, is_subtitle_line, split_speaker)
 from .translation import TranslationService
@@ -40,6 +42,7 @@ QUIET_REST = 1.4         # rest after a reading, compared with the reading itsel
 LIVELY_REST = 0.4        # the same while texts are on the screen
 DOUBT_GAP = 4.0          # seconds without doubtful questions after an empty answer, doubled
 MAX_DOUBT_GAP = 20.0     # each time it happens again
+MAX_LEFT_ENGLISH = 0.34  # share of words a translation may leave in English
 ROUGH_AFTER = 1.5        # seconds a clear text waits before a rough translation shows
 SMALL_TEXT = 60          # lower pictures are enlarged before they are sent
 BLACK_FRAMES_BEFORE_FALLBACK = 10
@@ -55,9 +58,33 @@ def rest_after(took: float, hurry: bool, quiet: bool = False) -> float:
     return max(INTERVAL_MS / 1000 - took, LIVELY_REST * took)
 
 
+def cut_icon(picture, box):
+    """A button picture with soft corners, BGRA."""
+    height, width = picture.shape[:2]
+    x, y, w, h = (int(round(v)) for v in box)
+    x0, y0, x1, y1 = max(0, x), max(0, y), min(width, x + w), min(height, y + h)
+    piece = cv2.cvtColor(picture[y0:max(y0 + 2, y1), x0:max(x0 + 2, x1)], cv2.COLOR_BGR2BGRA)
+    tall, wide = piece.shape[:2]
+    mask = np.zeros((tall, wide), np.uint8)
+    radius = max(1, min(tall, wide) // 2 - 1)
+    cv2.rectangle(mask, (radius, 1), (max(radius, wide - radius - 1), tall - 2), 255, -1)
+    cv2.circle(mask, (radius, tall // 2), radius, 255, -1, cv2.LINE_AA)
+    cv2.circle(mask, (wide - radius - 1, tall // 2), radius, 255, -1, cv2.LINE_AA)
+    piece[:, :, 3] = mask
+    return piece
+
+
 def differs(turkish: str, english: str) -> bool:
-    """A translation that only changes the letter case is no translation."""
-    return bool(turkish.strip()) and squeeze(turkish) != squeeze(english)
+    """A translation that leaves much of the English as it is is no translation."""
+    if not turkish.strip() or squeeze(turkish) == squeeze(english):
+        return False
+    # names stay as they are: capital letters inside a normal sentence
+    names = set() if english.isupper() else {
+        squeeze(w) for w in english.split()[1:] if w[:1].isupper()}
+    known = {squeeze(w) for w in english.split()} - names
+    words = [squeeze(w) for w in turkish.split() if len(squeeze(w)) >= 4]
+    left = sum(w in known for w in words)
+    return not words or left <= MAX_LEFT_ENGLISH * len(words)
 
 
 def cut_text(picture, box, line_height: float) -> bytes:
@@ -234,11 +261,15 @@ class SubtitleWorker(QThread):
         now, places = time.monotonic(), self._places
         online = self._service.online_ready()
         places.feed(picture, blocks, now)
-        asking = places.to_ask(now, online)[:PICTURES_AT_ONCE]
-        for place in asking:
+        for place in places.to_look_up():
+            place.looked_up = place.block.text
             known = self._service.known(place.block.text)
             if known:
+                place.icons = tuple(cut_icon(picture, box) for box in place.block.icons)
                 place.answer = Answer(known, False, now)
+        asking = places.to_ask(now, online)[:PICTURES_AT_ONCE]
+        for place in asking:
+            place.icons = tuple(cut_icon(picture, box) for box in place.block.icons)
         asking = [p for p in asking if p.answer is None or p.answer.offline]
         if not online:
             asking = [p for p in asking if self._may_be_rough(p)]
@@ -282,12 +313,19 @@ class SubtitleWorker(QThread):
         block, line = caption.block, caption.block.line_height or caption.block.box[3]
         rows = [x.block.box for x in caption.lines if x.missed < 2]
         box, align = self._slots.place(block.box, line, now, rows, width)
-        patch, where = soft_patch(picture, box, line)
+        # English that shows up under the text is wiped away too
+        cover = box
+        for other in self._places.lines_at(box):
+            together = _union(cover, other)
+            if together[3] <= box[3] + 3 * line:
+                cover = together
+        patch, where = soft_patch(picture, cover, line)
         self._patches += 1
         size = (width, height, width, height)
         return Item(caption.answer.text, tuple(v / s for v, s in zip(box, size)),
                     block.background, line / height, caption.answer.offline, align, patch,
-                    tuple(v / s for v, s in zip(where, size)), self._patches)
+                    tuple(v / s for v, s in zip(where, size)), self._patches,
+                    caption.icons, caption.answer.at)
 
     def _rest(self, seconds: float) -> None:
         """Wait, but put a new answer on the screen as soon as it comes."""
@@ -303,7 +341,7 @@ class SubtitleWorker(QThread):
 
     def _may_be_rough(self, place: Caption) -> bool:
         """A rough translation of misread text is nonsense, so it needs a good reason."""
-        text = split_speaker(place.block.text)[1]
+        text = plain(split_speaker(place.block.text)[1])
         lone = re.findall(r"(?<![\w'’])[^\W\d_](?![\w'’])", text)
         clean = (english_share(text) >= CLEAN and not has_odd_signs(text) and text.isascii()
                  and not re.match(r"\d{3,}\b", text) and all(x in "aAI" for x in lone))
@@ -390,18 +428,25 @@ class SubtitleWorker(QThread):
         left, top, right, bottom = self._profile["region"]
         x0, y0 = int(left * width), int(top * height)
         area = picture[y0:int(bottom * height), x0:int(right * width)]
-        lines = [Block(x.text, (x.x + x0, x.y + y0, x.width, x.height))
-                 for x in find_segments(area, screen_zoom(height))]
+        lines = []
+        for line in find_segments(area, screen_zoom(height)):
+            text, boxes = find_icons(area, line)
+            line = trim_icons(line, text, boxes)
+            if line is not None:
+                lines.append(Block(line.text, (line.x + x0, line.y + y0, line.width, line.height),
+                                   icons=tuple((x + x0, y + y0, w, h)
+                                               for x, y, w, h in line.icons)))
         names, blocks = self._profile["names"], []
         found = lines if self._service.reads_pictures else group_lines(lines)
         for block in found:
             text = repair_words(apply_ocr_fixes(block.text, self._profile["ocr_fixes"]))
-            text = fix_speaker(text, names)
-            sure = worth_translating(text, names)
-            if sure or self._service.reads_pictures and looks_like_text(block.text, names):
+            text = tidy(fix_speaker(text, names))
+            words = plain(text)
+            sure = worth_translating(words, names)
+            if sure or self._service.reads_pictures and looks_like_text(words, names):
                 color = sample_background(picture, tuple(int(v) for v in block.box))
                 blocks.append(Block(text, block.box, color, block.line_height or block.box[3],
-                                    sure))
+                                    sure, block.icons))
         return blocks
 
     def _translate_screen(self, sources: dict[str, str], known: KnownTexts, asked: set,
