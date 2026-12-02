@@ -13,7 +13,7 @@ def get_logger() -> logging.Logger:
         fmt = logging.Formatter("%(asctime)s %(name)s %(levelname)s %(message)s")
         file_handler = logging.FileHandler(LOG_DIR / "altyazitr.log", encoding="utf-8")
         file_handler.setFormatter(fmt)
-        console = logging.StreamHandler(sys.stdout)
+        console = logging.StreamHandler(sys.stdout) if sys.stdout else logging.NullHandler()
         console.setFormatter(logging.Formatter("%(message)s"))
         log.addHandler(file_handler)
         log.addHandler(console)

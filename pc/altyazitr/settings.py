@@ -1,0 +1,61 @@
+"""User settings, kept outside the project so the API key never reaches git."""
+import copy
+import json
+import os
+from pathlib import Path
+
+APP_DIR = Path(os.environ.get("APPDATA", Path.home())) / "AltyaziTR"
+
+DEFAULTS = {
+    "gemini_key": "",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "window_title": "PS Remote Play",
+    "active_profile": "LEGO The Hobbit",
+    "profiles": [{
+        "game": "LEGO The Hobbit",
+        "region": [0.10, 0.75, 0.90, 0.96],  # left, top, right, bottom (0-1)
+        "font_size": 30,
+        "opacity": 0.80,
+        "gap": 14,
+        "tone": "doğal ve samimi",
+        "names": ["Gandalf", "Bilbo", "Thorin", "Elrond", "Balin", "Dwalin", "Fili", "Kili",
+                  "Dori", "Nori", "Ori", "Oin", "Gloin", "Bifur", "Bofur", "Bombur",
+                  "Gollum", "Smaug", "Galadriel", "Saruman", "Radagast", "Azog", "Beorn",
+                  "Thranduil", "Legolas", "Tauriel", "Bard"],
+        # letters this game's decorative font makes Windows OCR misread
+        "ocr_fixes": [["ö", "d"], ["Ö", "D"], ["ræ|rz|r2", "r"],
+                      [r"\bChe", "the"], [r"\bCo\b", "to"], [r"\bthern\b|\bChern\b", "them"]],
+    }],
+}
+
+
+class Settings:
+    def __init__(self, path: Path, data: dict):
+        self.path, self.data = path, data
+
+    @classmethod
+    def load(cls, path: Path | None = None) -> "Settings":
+        path = path or APP_DIR / "settings.json"
+        data = copy.deepcopy(DEFAULTS)
+        if path.exists():
+            try:
+                data.update(json.loads(path.read_text(encoding="utf-8")))
+            except (ValueError, TypeError):
+                path.replace(path.with_name("settings.bozuk.json"))
+        return cls(path, data)
+
+    def save(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        temp = self.path.with_suffix(".tmp")
+        temp.write_text(json.dumps(self.data, ensure_ascii=False, indent=2), encoding="utf-8")
+        temp.replace(self.path)
+
+    @property
+    def gemini_key(self) -> str:
+        return self.data["gemini_key"]
+
+    @property
+    def profile(self) -> dict:
+        profiles = self.data["profiles"]
+        return next((p for p in profiles if p["game"] == self.data["active_profile"]),
+                    profiles[0])

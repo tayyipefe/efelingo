@@ -81,6 +81,13 @@ def _geometry(hwnd: int) -> tuple[Rect, Rect]:
     return frame, client
 
 
+MIN_GAME_HEIGHT = 480  # the connect screen is a fixed 864x432 window
+
+
+def is_game_picture(client: Rect) -> bool:
+    return client.height >= MIN_GAME_HEIGHT
+
+
 def find_game_window(title: str = "PS Remote Play",
                      process: str = "remoteplay.exe") -> GameWindow | None:
     """Return the largest visible matching window (hidden twins are skipped)."""
@@ -92,7 +99,8 @@ def find_game_window(title: str = "PS Remote Play",
             user32.GetWindowTextW(hwnd, buf, 256)
             if title.lower() in buf.value.lower() and _process_name(hwnd) == process:
                 frame, client = _geometry(hwnd)
-                found.append(GameWindow(hwnd, buf.value, frame, client))
+                if is_game_picture(client):
+                    found.append(GameWindow(hwnd, buf.value, frame, client))
         return True
 
     user32.EnumWindows(_ENUM_PROC(visit), 0)

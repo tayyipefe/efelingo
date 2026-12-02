@@ -33,6 +33,11 @@ async def _run(image):
     return await winocr.recognize_cv2(image, "en-US")
 
 
+def zoom_for(picture_height: int) -> float:
+    """Best zoom measured on real subtitles: smaller pictures need more."""
+    return 2.0 if picture_height >= 1000 else 3.0 if picture_height >= 700 else 4.0
+
+
 def read_lines(bgr: np.ndarray, scale: float = 2.0) -> list[OcrLine]:
     big = cv2.resize(bgr, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
     result = asyncio.run(_run(big))
