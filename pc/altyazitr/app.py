@@ -2,7 +2,7 @@
 import sys
 import threading
 
-from PySide6.QtCore import QLockFile, QObject, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (QApplication, QFileDialog, QMenu, QMessageBox,
                                QSystemTrayIcon)
@@ -20,6 +20,7 @@ from .place_editor import PlaceEditor
 from .private import PrivateWords
 from .settings import APP_DIR, GENERAL, Settings
 from .settings_window import SettingsWindow
+from .single_instance import SingleInstance
 from .talks import History, Notebook
 from .translation import ArgosTranslator, GeminiTranslator, TranslationService, build_prompt
 from .usage import Usage
@@ -388,18 +389,21 @@ def main() -> int:
     app.setApplicationName("Altyazı TR")
     app.setWindowIcon(make_icon())
     APP_DIR.mkdir(parents=True, exist_ok=True)
-    lock = QLockFile(str(APP_DIR / "app.lock"))
-    if not lock.tryLock(100):
-        QMessageBox.information(None, "Altyazı TR", "Program zaten çalışıyor (saatin yanında).")
+    single = SingleInstance(APP_DIR)
+    if not single.take():
         return 0
     record_crashes()
     log_uncaught()
     note_start(APP_DIR / "acik")
     altyazi = AltyaziApp(app, show_in_capture="--show-in-capture" in sys.argv)
+    single.asked.connect(altyazi.open_settings)
     altyazi.start()
+    if "--quiet" not in sys.argv:
+        altyazi.open_settings()    # so the player sees that it is there
     code = app.exec()
     altyazi.close()
     note_end(APP_DIR / "acik")
+    single.leave()
     return code
 
 
