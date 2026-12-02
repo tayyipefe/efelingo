@@ -7,6 +7,7 @@ from PySide6.QtCore import QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
+from .beside import GAP, WIDEST, at_own_place, backdrop, stand
 from .looks import best_text_color, parse_color
 from .overlay import (OFFLINE_LABEL, WDA_EXCLUDEFROMCAPTURE, Colors, draw_box, make_colors,
                       make_font, wrap)
@@ -23,6 +24,10 @@ LARGEST = 0.06       # no letters larger than this share of the picture height
 SOFT_TALL = 2.4      # text may be this many lines taller than the English, then it is cut
 MAX_SHARED = 0.2     # two texts may share this much of the smaller one
 SOFT_WIDE = 500      # pixels a label may grow to
+BESIDE_LINES = 3     # more lines than this make the letters beside the English smaller
+BESIDE_SMALLEST = 0.72
+BESIDE_PAD = 0.45    # room left and right of the letters, in line heights
+BESIDE_INK = (255, 244, 214)  # a little warmer than the white of most games
 SOFT_EXTRA = 1.0     # room above and below the English, in line heights, both together
 
 
@@ -39,6 +44,9 @@ class Item:
     patch_number: int = 0                                # changes with every new patch
     icons: tuple = field(default=(), compare=False)      # button pictures, BGRA
     age: float = 0.0                                     # when the answer came
+    beside: bool = False                                 # the English stays
+    scene: object = field(default=None, compare=False)   # small blurred game around it, BGR
+    scene_box: tuple | None = None
 
 
 @dataclass(frozen=True)
@@ -49,6 +57,7 @@ class Placed:
     item: Item
     align: str = "center"
     rich: list = field(default_factory=list)
+    beside: bool = False
 
 
 def _text_size(lines: list[str], font: QFont) -> tuple[int, int]:
@@ -72,6 +81,7 @@ class FullOverlay(QWidget):
         self.items: list[Item] = []
         self._placed: list[Placed] = []
         self._hidden = False
+        self._sides: list[tuple[QRect, str]] = []  # where texts beside their English stand
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
                             | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus)
         self.setAttribute(Qt.WA_TranslucentBackground)
@@ -118,22 +128,86 @@ class FullOverlay(QWidget):
         placed: list[Placed] = []
         for number, item in enumerate(items):
             own = english[number]
+            if item.beside:
+                beside = self._fit_beside(item, number, english, placed, width, height)
+                if beside is not None:
+                    placed.append(beside)
+                    continue
             if self._is_soft(item):
                 placed.append(self._fit_soft(item, width, height))
                 continue
             others = [r for i, r in enumerate(english) if i != number]
             others += [p.rect for p in placed]
             placed.append(self._fit(item, own, others, width, height))
-        return self._newest(placed)
+        placed = self._newest(placed)
+        self._sides = [(self._english(p.item, width, height), self._side_of(p, width, height))
+                       for p in placed if p.beside]
+        return placed
+
+    def _side_of(self, placed: Placed, width: int, height: int) -> str:
+        own = self._english(placed.item, width, height)
+        return "up" if placed.rect.top() < own.top() else "down"
+
+    def _fit_beside(self, item: Item, number: int, english: list[QRect], placed: list[Placed],
+                    width: int, height: int) -> Placed | None:
+        """Turkish next to the English; None when a menu has no room for it."""
+        line = max(1.0, item.line_height * height)
+        own = english[number]
+        font, rich = self._letters_beside(item, own, line, width, height)
+        metrics = QFontMetrics(font)
+        wide = round(max(line_width(x, font, icon_shapes(item.icons)) for x in rich)
+                     + 2 * BESIDE_PAD * line)
+        size = min(width, wide), metrics.lineSpacing() * len(rich)
+
+        def result(rect: QRect) -> Placed:
+            return Placed(rect, font, plain_lines(rich), item, "center", rich, True)
+
+        if self._profile["place"] == "own":
+            return result(at_own_place(self._profile["own_place"], size, width, height))
+        # texts at the same place follow each other, so they do not push each other away
+        taken = [r for i, r in enumerate(english)
+                 if i != number and _shared(r, own) <= MAX_SHARED]
+        taken += [p.rect for p in placed
+                  if _shared(self._english(p.item, width, height), own) <= MAX_SHARED]
+        first = next((side for rect, side in self._sides if _shared(rect, own) > MAX_SHARED),
+                     self._profile["place"])
+        choices = []
+        for side in (first, "down" if first == "up" else "up"):
+            rect = stand(own, size, side, max(1, round(GAP * line) - MARGIN), item.align, width)
+            on_picture = rect.top() >= 0 and rect.bottom() < height
+            covered = sum(_shared(rect, o) for o in taken)
+            if on_picture and not covered:
+                return result(rect)
+            choices.append((covered + (0 if on_picture else 10), rect))
+        if item.patch is not None:
+            return None
+        rect = min(choices, key=lambda c: c[0])[1]
+        rect.moveTop(min(max(0, rect.top()), max(0, height - rect.height())))
+        return result(rect)
+
+    def _letters_beside(self, item: Item, own: QRect, line: float, width: int, height: int):
+        text, wide = re.sub(r"(?<=\w)-(?=\w)", "‑", item.text), icon_shapes(item.icons)
+        room = max(own.width(), round(WIDEST * width)) - 2 * BESIDE_PAD * line
+        size = wanted = max(MIN_PIXELS, min(line * SOFT_LETTERS, LARGEST * height)
+                            * self._profile["scale"])
+        while True:
+            font = make_font(self._profile, size)
+            rich = rich_lines(text, font, room, len(item.icons), wide)
+            if len(rich) <= BESIDE_LINES or size - 1 < max(MIN_PIXELS, wanted * BESIDE_SMALLEST):
+                return font, cut_lines(rich, BESIDE_LINES + 1)
+            size -= 1
 
     def _newest(self, placed: list[Placed]) -> list[Placed]:
         """Two texts over each other cannot be read, so only the newer one stays."""
         kept: list[Placed] = []
         for one in sorted(placed, key=lambda p: -p.item.age):
-            if not self._is_soft(one.item) or not any(
-                    self._is_soft(o.item) and _shared(one.rect, o.rect) > MAX_SHARED for o in kept):
+            if not self._is_layer(one) or not any(
+                    self._is_layer(o) and _shared(one.rect, o.rect) > MAX_SHARED for o in kept):
                 kept.append(one)
         return [p for p in placed if any(p is k for k in kept)]
+
+    def _is_layer(self, placed: Placed) -> bool:
+        return placed.beside or self._is_soft(placed.item)
 
     def _is_soft(self, item: Item) -> bool:
         return self._profile["style"] == "soft" and item.patch is not None
@@ -144,7 +218,7 @@ class FullOverlay(QWidget):
         line = max(1.0, item.line_height * height)
         text = re.sub(r"(?<=\w)-(?=\w)", "‑", item.text)  # no line break inside a word
         wide = icon_shapes(item.icons)
-        size = min(line * SOFT_LETTERS, LARGEST * height)
+        size = min(line * SOFT_LETTERS, LARGEST * height) * self._profile["scale"]
         smallest = max(MIN_PIXELS, min(size, line) * SOFT_SMALLEST)
         while True:
             font = make_font(self._profile, max(MIN_PIXELS, size))
@@ -218,6 +292,39 @@ class FullOverlay(QWidget):
         painter.drawImage(QRectF(x * self.width(), y * self.height(), w * self.width(),
                                  h * self.height()), image)
 
+    def _paint_backdrop(self, painter: QPainter, placed: Placed) -> None:
+        item, line = placed.item, max(1.0, placed.item.line_height * self.height())
+        painter.setRenderHint(QPainter.SmoothPixmapTransform)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(Qt.NoPen)
+        if self._profile["style"] == "box":
+            painter.setBrush(self._box_colors(item).fill)
+            painter.drawRoundedRect(QRectF(placed.rect), 8, 8)
+            return
+        piece = None
+        if item.scene is not None:
+            x, y, w, h = item.scene_box
+            where = QRect(round(x * self.width()), round(y * self.height()),
+                          round(w * self.width()), round(h * self.height()))
+            piece = backdrop(item.scene, where, placed.rect, line)
+        if piece is None:
+            painter.setBrush(QColor(0, 0, 0, 120))
+            painter.drawRoundedRect(QRectF(placed.rect), 8, 8)
+            return
+        pixels, place = piece
+        tall, wide = pixels.shape[:2]
+        painter.drawImage(QRectF(place), QImage(pixels.data, wide, tall, wide * 4,
+                                                QImage.Format_ARGB32))
+
+    def _box_colors(self, item: Item) -> Colors:
+        return make_colors({**self._profile, "mode": "above"}, item.background)
+
+    def _beside_ink(self, item: Item) -> QColor:
+        if self._profile["style"] == "box":
+            return self._box_colors(item).text
+        chosen = self._profile["text_color"]
+        return QColor(*(BESIDE_INK if chosen == "auto" else parse_color(chosen)))
+
     def _soft_colors(self, item: Item) -> Colors:
         chosen = self._profile["text_color"]
         if chosen != "auto":
@@ -242,9 +349,17 @@ class FullOverlay(QWidget):
         # whole-screen boxes are always solid, like cover mode
         look = {**self._profile, "mode": "cover"}
         for placed in self._placed:
-            if self._is_soft(placed.item):
+            if placed.beside:
+                self._paint_backdrop(painter, placed)
+            elif self._is_soft(placed.item):
                 self._paint_patch(painter, placed.item)
         for placed in self._placed:
+            if placed.beside:
+                ink = self._beside_ink(placed.item)
+                draw_rich(painter, placed.rect, placed.rich, placed.font, ink,
+                          self._name_color(ink), self._profile, placed.align,
+                          placed.item.icons)
+                continue
             if self._is_soft(placed.item):
                 ink = self._soft_colors(placed.item).text
                 draw_rich(painter, placed.rect, placed.rich, placed.font, ink,

@@ -156,6 +156,45 @@
             "minItems": 2,
             "maxItems": 2
           }
+        },
+        "language": {
+          "enum": [
+            "both",
+            "tr",
+            "english_first"
+          ]
+        },
+        "menus": {
+          "enum": [
+            "tr",
+            "both",
+            "en"
+          ]
+        },
+        "place": {
+          "enum": [
+            "up",
+            "down",
+            "own"
+          ]
+        },
+        "own_place": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ratio"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "first_wait": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "scale": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 2
         }
       }
     }

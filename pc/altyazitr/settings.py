@@ -14,6 +14,12 @@ PRESET_REGIONS = {  # left, top, right, bottom (0-1)
 
 PROFILE_DEFAULTS = {
     "region": PRESET_REGIONS["Alt orta (çoğu oyun)"],
+    "language": "both",         # both | tr | english_first (talks in full mode)
+    "menus": "tr",              # tr | both | en
+    "place": "up",              # up | down | own: where the Turkish stands beside the English
+    "own_place": [0.5, 0.06],   # middle and fixed edge of the own place
+    "first_wait": 2.0,          # seconds the English is alone in english_first
+    "scale": 1.0,               # letter size in full mode
     "mode": "above",            # above | cover | full
     "style": "soft",            # soft: English is wiped away | box: filled box (full mode)
     "background": "auto",       # auto | siyah | koyu gri | lacivert | #rrggbb
