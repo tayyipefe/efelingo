@@ -13,6 +13,7 @@ from .area_picker import AreaPicker
 from .cache import TranslationCache
 from .full_overlay import FullOverlay
 from .hotkeys import Hotkeys
+from .intro import Intro
 from .local_model import LocalTranslator
 from .log import get_logger, log_uncaught, note_end, note_start, record_crashes
 from .overlay import Spot, SubtitleOverlay
@@ -80,6 +81,7 @@ class AltyaziApp(QObject):
         self.window = SettingsWindow(self.settings, self.book, self.history, self.saves)
         self._state = "Başlıyor"
         self._editor: PlaceEditor | None = None
+        self._intro: Intro | None = None
         self._hidden = False
         self._worker: SubtitleWorker | None = None
         self._picker: AreaPicker | None = None
@@ -89,6 +91,7 @@ class AltyaziApp(QObject):
         self.window.engine_changed.connect(self._apply_engine)
         self.window.place_requested.connect(self.edit_place)
         self.window.pack_file_requested.connect(self.add_pack_file)
+        self.window.intro_requested.connect(lambda: self.play_intro(self.open_settings))
         self._show_packs()
         self.window.area_requested.connect(self.pick_area)
         self.window.move_requested.connect(self.edit_position)
@@ -279,7 +282,22 @@ class AltyaziApp(QObject):
         self._show_packs()
         self.window.show_pack_end(new, message)
 
+    def play_intro(self, then) -> None:
+        if self._intro is not None:
+            return
+
+        def over() -> None:
+            self._intro.deleteLater()
+            self._intro = None
+            then()
+        self._intro = Intro(APP_DIR)
+        self._intro.finished.connect(over)
+        self._intro.start()
+
     def open_settings(self) -> None:
+        if self._intro is not None:
+            self._intro.finish()     # opens the window itself when it is over
+            return
         self.window.reload()
         self.window.show()
         self._refresh_window()
@@ -414,6 +432,17 @@ class AltyaziApp(QObject):
         self._cache.close()
 
 
+def begin(program: "AltyaziApp", arguments: list[str]) -> None:
+    def ready() -> None:
+        program.start()
+        if "--quiet" not in arguments:
+            program.open_settings()      # so the player sees that it is there
+    if program.settings.data["intro"] and "--quiet" not in arguments:
+        program.play_intro(ready)
+    else:
+        ready()
+
+
 def main() -> int:
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
@@ -429,9 +458,7 @@ def main() -> int:
     note_start(APP_DIR / "acik")
     altyazi = AltyaziApp(app, show_in_capture="--show-in-capture" in sys.argv)
     single.asked.connect(altyazi.open_settings)
-    altyazi.start()
-    if "--quiet" not in sys.argv:
-        altyazi.open_settings()    # so the player sees that it is there
+    begin(altyazi, sys.argv)
     code = app.exec()
     altyazi.close()
     note_end(APP_DIR / "acik")
