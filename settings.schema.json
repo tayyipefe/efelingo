@@ -79,6 +79,12 @@
             "full"
           ]
         },
+        "style": {
+          "enum": [
+            "soft",
+            "box"
+          ]
+        },
         "background": {
           "$ref": "#/$defs/color"
         },

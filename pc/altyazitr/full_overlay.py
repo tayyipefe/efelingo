@@ -1,18 +1,27 @@
 """Whole-screen mode: every translated block is drawn where its English was."""
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 
-from PySide6.QtCore import QRect, Qt
-from PySide6.QtGui import QFont, QFontMetrics, QGuiApplication, QPainter
+import numpy as np
+from PySide6.QtCore import QRect, QRectF, Qt
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
-from .overlay import (OFFLINE_LABEL, WDA_EXCLUDEFROMCAPTURE, draw_box, make_colors, make_font,
-                      wrap)
+from .looks import best_text_color, parse_color
+from .overlay import (OFFLINE_LABEL, WDA_EXCLUDEFROMCAPTURE, Colors, draw_box, draw_text,
+                      make_colors, make_font, wrap)
 from .window_finder import Rect, user32
 
 MARGIN = 4        # the box is larger than the English by this many pixels
 MIN_PIXELS = 12
 LETTER_SHARE = 0.95  # font size compared with the height of the English line
 SHRINK_LIMIT = 0.7
+SOFT_LETTERS = 1.2  # soft style: letter size compared with the English line
+SOFT_SMALLEST = 0.82
+LARGEST = 0.06       # no letters larger than this share of the picture height
+SOFT_TALL = 2.4      # text may be this many lines taller than the English, then it is cut
+SOFT_WIDE = 500      # pixels a label may grow to
+SOFT_EXTRA = 1.0     # room above and below the English, in line heights, both together
 
 
 @dataclass(frozen=True)
@@ -22,6 +31,10 @@ class Item:
     background: tuple[int, int, int]
     line_height: float                       # as a share of the picture height
     offline: bool
+    align: str = "center"
+    patch: object = field(default=None, compare=False)  # the game without the English, BGRA
+    patch_box: tuple | None = None
+    patch_number: int = 0                                # changes with every new patch
 
 
 @dataclass(frozen=True)
@@ -30,6 +43,7 @@ class Placed:
     font: QFont
     lines: list[str]
     item: Item
+    align: str = "center"
 
 
 def _text_size(lines: list[str], font: QFont) -> tuple[int, int]:
@@ -92,10 +106,44 @@ class FullOverlay(QWidget):
         placed: list[Placed] = []
         for number, item in enumerate(items):
             own = english[number]
+            if self._is_soft(item):
+                placed.append(self._fit_soft(item, width, height))
+                continue
             others = [r for i, r in enumerate(english) if i != number]
             others += [p.rect for p in placed]
             placed.append(self._fit(item, own, others, width, height))
         return placed
+
+    def _is_soft(self, item: Item) -> bool:
+        return self._profile["style"] == "soft" and item.patch is not None
+
+    def _fit_soft(self, item: Item, width: int, height: int) -> Placed:
+        """Letters of a steady size in the place of the English; smaller only when they must."""
+        x, y, w, h = (round(v * s) for v, s in zip(item.box, (width, height, width, height)))
+        line = max(1.0, item.line_height * height)
+        text = re.sub(r"(?<=\w)-(?=\w)", "‑", item.text)  # no line break inside a word
+        size = min(line * SOFT_LETTERS, LARGEST * height)
+        smallest = max(MIN_PIXELS, min(size, line) * SOFT_SMALLEST)
+        while True:
+            font = make_font(self._profile, max(MIN_PIXELS, size))
+            metrics = QFontMetrics(font)
+            room = max(w, 40) if w >= 6 * line else min(width, max(
+                w, min(SOFT_WIDE, metrics.horizontalAdvance(text) + 4)))
+            lines = wrap(text, font, room)
+            need = metrics.lineSpacing() * len(lines)
+            if need <= h + SOFT_EXTRA * line or size - 1 < smallest:
+                break
+            size -= 1
+        most = max(1, int((h + SOFT_TALL * line) // metrics.lineSpacing()))
+        if len(lines) > most:
+            rest = " ".join(lines[most - 1:])
+            lines = lines[:most - 1] + [metrics.elidedText(rest, Qt.ElideRight, room)]
+            need = metrics.lineSpacing() * len(lines)
+        tall = max(h, need)
+        left = x if item.align == "left" else x + (w - room) // 2
+        left = min(max(0, left), max(0, width - room))
+        top = min(max(0, y + (h - tall) // 2), max(0, height - tall))
+        return Placed(QRect(left, top, room, tall), font, lines, item, item.align)
 
     @staticmethod
     def _english(item: Item, width: int, height: int) -> QRect:
@@ -141,6 +189,24 @@ class FullOverlay(QWidget):
                                                            max(own.width() - 2 * MARGIN, 40))]
         return Placed(own, font, lines, item)
 
+    def _paint_patch(self, painter: QPainter, item: Item) -> None:
+        tall, wide = item.patch.shape[:2]
+        image = QImage(item.patch.data, wide, tall, wide * 4, QImage.Format_ARGB32)
+        x, y, w, h = item.patch_box
+        painter.setRenderHint(QPainter.SmoothPixmapTransform)
+        painter.drawImage(QRectF(x * self.width(), y * self.height(), w * self.width(),
+                                 h * self.height()), image)
+
+    def _soft_colors(self, item: Item) -> Colors:
+        chosen = self._profile["text_color"]
+        if chosen != "auto":
+            rgb = parse_color(chosen)
+        else:
+            blue, green, red = (int(v) for v in np.median(
+                item.patch[::4, ::4, :3].reshape(-1, 3), axis=0))
+            rgb = best_text_color((red, green, blue))
+        return Colors(QColor(0, 0, 0, 0), QColor(*rgb))
+
     def paintEvent(self, event):
         if self._hidden:
             return
@@ -148,6 +214,13 @@ class FullOverlay(QWidget):
         # whole-screen boxes are always solid, like cover mode
         look = {**self._profile, "mode": "cover"}
         for placed in self._placed:
+            if self._is_soft(placed.item):
+                self._paint_patch(painter, placed.item)
+        for placed in self._placed:
+            if self._is_soft(placed.item):
+                draw_text(painter, placed.rect, placed.lines, placed.font,
+                          self._soft_colors(placed.item), self._profile, placed.align)
+                continue
             draw_box(painter, placed.rect, placed.lines, placed.font,
                      make_colors(look, placed.item.background), look)
         if any(p.item.offline for p in self._placed):

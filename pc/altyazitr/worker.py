@@ -14,6 +14,8 @@ from .language import english_share, looks_turkish, repair_words
 from .log import get_logger
 from .full_overlay import Item
 from .looks import sample_background
+from .placement import Slots
+from .soft_patch import soft_patch
 from .ocr import find_segments, read_lines, screen_zoom, zoom_for
 from .overlay import Spot
 from .screen_text import (Block, GridWatch, KnownTexts, ScreenTracker, group_lines, has_odd_signs,
@@ -26,6 +28,7 @@ from .window_finder import GameWindow, find_game_window, is_in_view
 INTERVAL_MS = 250
 QUIET_MS = 350    # when no English was on the screen for a while
 QUIET_AFTER = 4.0  # seconds
+PATCH_MS = 110    # how often the background behind the Turkish is renewed
 HURRY_MS = 120  # when a new text only waits for its second reading
 PICTURES_AT_ONCE = 10    # questions are rationed, so one holds many texts
 QUESTIONS_AT_ONCE = 8
@@ -89,6 +92,9 @@ class SubtitleWorker(QThread):
         self._screen_ms = 0.0
         self._second_look = False
         self._size = (1, 1)
+        self._picture_now = None       # picture the patches are made from
+        self._newer_picture = None     # gives a newer one between two readings
+        self._slots, self._patches = Slots(), 0
         self.wake = threading.Event()  # a new answer waits to be shown
         self._english_at = time.monotonic()  # when clear English was last read
         self._doubt_gap = self._doubt_after = 0.0
@@ -153,6 +159,8 @@ class SubtitleWorker(QThread):
                         return
                     continue
                 self._picture = self._cut_picture(frame, window, by_monitor)
+                view, whole = window, by_monitor
+                self._newer_picture = lambda: self._cut_picture(capture.latest(), view, whole)
                 if self._profile["mode"] == "full":
                     if first_seen or text:
                         text, first_seen, tracker = "", 0.0, SubtitleTracker()
@@ -248,23 +256,45 @@ class SubtitleWorker(QThread):
             pictures = [cut_text(picture, p.block.box, p.block.line_height) for p in asking]
             self._pool.submit(self._read_places, asking, pictures, self._service, now,
                               self._screen_ms)
-        self._size = picture.shape[:2]
+        self._size, self._picture_now = picture.shape[:2], picture
         self.show_answers()
 
     def show_answers(self) -> None:
         self.wake.clear()
         shown = self._places.shown(time.monotonic())
         self._blocks = [p.block for p in shown]
-        height, width = self._size
-        self.screen.emit([self._item(p.block, p.answer.text, p.answer.offline, width, height)
-                          for p in shown])
+        picture, now = self._picture_now, time.monotonic()
+        if picture is None or self._profile["style"] != "soft":
+            height, width = self._size
+            self.screen.emit([self._item(p.block, p.answer.text, p.answer.offline, width, height)
+                              for p in shown])
+            return
+        self.screen.emit([self._soft_item(p, picture, now) for p in shown])
+
+    def _soft_item(self, caption: Caption, picture, now: float) -> Item:
+        """The Turkish on the game's own background, where the English was wiped away."""
+        height, width = picture.shape[:2]
+        block, line = caption.block, caption.block.line_height or caption.block.box[3]
+        rows = [x.block.box for x in caption.lines if x.missed < 2]
+        box, align = self._slots.place(block.box, line, now, rows)
+        patch, where = soft_patch(picture, box, line)
+        self._patches += 1
+        size = (width, height, width, height)
+        return Item(caption.answer.text, tuple(v / s for v, s in zip(box, size)),
+                    block.background, line / height, caption.answer.offline, align, patch,
+                    tuple(v / s for v, s in zip(where, size)), self._patches)
 
     def _rest(self, seconds: float) -> None:
         """Wait, but put a new answer on the screen as soon as it comes."""
         end = time.monotonic() + seconds
         while (left := end - time.monotonic()) > 0:
-            if self.wake.wait(left) and self._running:
+            if self.wake.wait(min(left, PATCH_MS / 1000)) and self._running:
                 self.show_answers()
+            elif self._running and self._blocks and self._newer_picture is not None:
+                picture = self._newer_picture()
+                if picture is not None and picture.shape[:2] == self._size:
+                    self._picture_now = picture  # the game moves on behind the text
+                    self.show_answers()
 
     def _may_be_rough(self, place: Caption) -> bool:
         """A rough translation of misread text is nonsense, so it needs a good reason."""
@@ -457,5 +487,6 @@ class SubtitleWorker(QThread):
         self._generation += 1
         self._blocks = []
         self._full, self._places = (GridWatch(), ScreenTracker()), CaptionTracker()
+        self._newer_picture = None
         self.screen.emit([])
         self.cleared.emit()

@@ -81,11 +81,19 @@ def draw_box(painter: QPainter, rect: QRect, lines: list[str], font: QFont, colo
         painter.drawRect(rect)
     else:
         painter.drawRoundedRect(QRectF(rect), 10, 10)
+    draw_text(painter, rect, lines, font, colors, profile)
+
+
+def draw_text(painter: QPainter, rect: QRect, lines: list[str], font: QFont, colors: Colors,
+              profile: dict, align: str = "center") -> None:
+    painter.setRenderHint(QPainter.Antialiasing)
     metrics = QFontMetrics(font)
     top = rect.top() + (rect.height() - metrics.lineSpacing() * len(lines)) / 2
     path = QPainterPath()
     for number, line in enumerate(lines):
-        x = rect.left() + (rect.width() - metrics.horizontalAdvance(line)) / 2
+        x = rect.left()
+        if align == "center":
+            x += (rect.width() - metrics.horizontalAdvance(line)) / 2
         path.addText(x, top + number * metrics.lineSpacing() + metrics.ascent(), font, line)
     edge = QColor(0, 0, 0) if colors.text.lightness() > 127 else QColor(255, 255, 255)
     if profile["shadow"]:

@@ -15,6 +15,7 @@ PRESET_REGIONS = {  # left, top, right, bottom (0-1)
 PROFILE_DEFAULTS = {
     "region": PRESET_REGIONS["Alt orta (çoğu oyun)"],
     "mode": "above",            # above | cover | full
+    "style": "soft",            # soft: English is wiped away | box: filled box (full mode)
     "background": "auto",       # auto | siyah | koyu gri | lacivert | #rrggbb
     "opacity": 0.80,
     "font_family": "Segoe UI",
