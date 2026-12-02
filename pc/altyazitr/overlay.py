@@ -109,7 +109,7 @@ class SubtitleOverlay(QWidget):
         self._font, self._lines = QFont(), []
         self._drag_from: QPoint | None = None
         self._dragged = (0.0, 0.0)
-        self.editing = False
+        self.editing = self._hidden = False
         self._set_flags()
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
@@ -146,6 +146,10 @@ class SubtitleOverlay(QWidget):
             return
         self._text = ""
         self._fade_to(0.0)
+
+    def set_hidden(self, hidden: bool) -> None:
+        self._hidden = hidden
+        self.update()
 
     def follow(self, picture: Rect) -> None:
         """Keep the box attached to the game window when it moves or resizes."""
@@ -237,7 +241,7 @@ class SubtitleOverlay(QWidget):
         self.setGeometry(*box)
 
     def paintEvent(self, event):
-        if not self._text:
+        if not self._text or self._hidden:
             return
         painter = QPainter(self)
         draw_box(painter, self.rect(), self._lines, self._font,

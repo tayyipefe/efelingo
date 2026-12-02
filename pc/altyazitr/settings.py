@@ -14,7 +14,7 @@ PRESET_REGIONS = {  # left, top, right, bottom (0-1)
 
 PROFILE_DEFAULTS = {
     "region": PRESET_REGIONS["Alt orta (çoğu oyun)"],
-    "mode": "above",            # above | cover
+    "mode": "above",            # above | cover | full
     "background": "auto",       # auto | siyah | koyu gri | lacivert | #rrggbb
     "opacity": 0.80,
     "font_family": "Segoe UI",
@@ -30,6 +30,8 @@ PROFILE_DEFAULTS = {
     "names": [],                # never translated
     "ocr_fixes": [],            # [pattern, replacement]
 }
+
+GENERAL = {"game": "Her oyun", "mode": "full", "region": [0.0, 0.0, 1.0, 1.0]}
 
 HOBBIT = {
     "game": "LEGO The Hobbit",
@@ -47,8 +49,8 @@ DEFAULTS = {
     "gemini_model": "gemini-3.5-flash-lite",
     "engine": "gemini",         # gemini | offline
     "window_title": "PS Remote Play",
-    "active_profile": HOBBIT["game"],
-    "profiles": [HOBBIT],
+    "active_profile": GENERAL["game"],
+    "profiles": [GENERAL, HOBBIT],
 }
 
 
@@ -60,6 +62,9 @@ class Settings:
     def __init__(self, path: Path, data: dict):
         self.path, self.data = path, data
         data["profiles"] = [complete_profile(p) for p in data["profiles"]]
+        if GENERAL["game"] not in self.profile_names:  # settings from an older version
+            data["profiles"].insert(0, complete_profile(GENERAL))
+            data["active_profile"] = GENERAL["game"]
 
     @classmethod
     def load(cls, path: Path | None = None) -> "Settings":
@@ -108,7 +113,7 @@ class Settings:
         return game
 
     def remove_profile(self, game: str) -> None:
-        if len(self.data["profiles"]) == 1:
+        if game == GENERAL["game"]:  # the profile that works in every game always stays
             return
         self.data["profiles"] = [p for p in self.data["profiles"] if p["game"] != game]
         if self.data["active_profile"] == game:

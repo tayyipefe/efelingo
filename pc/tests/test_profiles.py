@@ -41,19 +41,16 @@ def test_empty_name_is_refused(settings):
 def test_removing_the_active_profile_picks_another(settings):
     settings.add_profile("A")
     settings.remove_profile("A")
-    assert settings.profile["game"] == "LEGO The Hobbit"
-
-
-def test_last_profile_cannot_be_removed(settings):
-    settings.remove_profile("LEGO The Hobbit")
-    assert len(settings.data["profiles"]) == 1
+    assert settings.profile["game"] == "Her oyun"
 
 
 def test_old_profile_gets_the_new_options(tmp_path):
     path = tmp_path / "settings.json"
     path.write_text(json.dumps({"active_profile": "X", "profiles": [
         {"game": "X", "region": [0, 0.5, 1, 1], "font_size": 44}]}), encoding="utf-8")
-    profile = Settings.load(path).profile
+    settings = Settings.load(path)
+    settings.select_profile("X")
+    profile = settings.profile
     assert (profile["font_size"], profile["region"]) == (44, [0, 0.5, 1, 1])
     assert profile["mode"] == "above" and profile["background"] == "auto"
 
@@ -70,3 +67,24 @@ def test_switching_changes_region_and_look(settings):
 def test_preset_regions_are_valid():
     for left, top, right, bottom in PRESET_REGIONS.values():
         assert 0 <= left < right <= 1 and 0 <= top < bottom <= 1
+
+
+def test_general_profile_is_active_on_a_new_computer(settings):
+    assert settings.profile["game"] == "Her oyun"
+    assert settings.profile["mode"] == "full"
+
+
+def test_old_settings_get_the_general_profile_once(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"active_profile": "X", "profiles": [{"game": "X"}]}),
+                    encoding="utf-8")
+    settings = Settings.load(path)
+    assert settings.profile["game"] == "Her oyun"
+    settings.select_profile("X")
+    settings.save()
+    assert Settings.load(path).profile["game"] == "X"
+
+
+def test_general_profile_cannot_be_removed(settings):
+    settings.remove_profile("Her oyun")
+    assert "Her oyun" in settings.profile_names

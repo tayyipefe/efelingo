@@ -8,6 +8,8 @@ from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from .area_picker import AreaPicker
 from .cache import TranslationCache
+from .full_overlay import FullOverlay
+from .hotkeys import Hotkeys
 from .log import get_logger
 from .overlay import Spot, SubtitleOverlay
 from .settings import APP_DIR, Settings
@@ -47,7 +49,9 @@ class AltyaziApp(QObject):
         self._cache = TranslationCache(APP_DIR / "cache.db")
         self._argos = ArgosTranslator()
         self.overlay = SubtitleOverlay(self.settings.profile, not show_in_capture)
+        self.full = FullOverlay(self.settings.profile, not show_in_capture)
         self.window = SettingsWindow(self.settings)
+        self._hidden = False
         self._worker: SubtitleWorker | None = None
         self._picker: AreaPicker | None = None
         self._build_tray()
@@ -58,6 +62,8 @@ class AltyaziApp(QObject):
         self.window.move_requested.connect(self.edit_position)
         self.window.sample_requested.connect(self.show_sample)
         self.overlay.offset_saved.connect(self.window.set_offset)
+        self._hotkeys = Hotkeys(app, {
+            "T": self._pause.toggle, "M": self._next_mode, "H": self._toggle_hidden})
 
     def start(self) -> None:
         threading.Thread(target=self._prepare_offline, daemon=True).start()
@@ -78,13 +84,14 @@ class AltyaziApp(QObject):
         menu = QMenu()
         self._status = QAction("Başlıyor", menu)
         self._status.setEnabled(False)
-        self._pause = QAction("Çeviriyi duraklat", menu, checkable=True)
+        self._pause = QAction("Çeviriyi duraklat (Ctrl+Alt+T)", menu, checkable=True)
         self._pause.toggled.connect(self._toggle_pause)
         menu.addAction(self._status)
         menu.addAction(self._pause)
-        modes, group = menu.addMenu("Mod"), QActionGroup(menu)
+        modes, group = menu.addMenu("Mod (Ctrl+Alt+M)"), QActionGroup(menu)
         self._mode_actions = {}
-        for key, label in (("above", "Üstte"), ("cover", "Üstüne kapat")):
+        for key, label in (("full", "Tam ekran (her yazı)"), ("above", "Üstte (altyazı)"),
+                           ("cover", "Üstüne kapat (altyazı)")):
             action = QAction(label, group, checkable=True)
             action.triggered.connect(lambda _=False, k=key: self._choose_mode(k))
             modes.addAction(action)
@@ -116,6 +123,18 @@ class AltyaziApp(QObject):
         self.settings.save()
         self.window.reload()
         self._apply_look()
+
+    def _next_mode(self) -> None:
+        order = list(self._mode_actions)
+        mode = order[(order.index(self.settings.profile["mode"]) + 1) % len(order)]
+        self._choose_mode(mode)
+        self.tray.showMessage("Altyazı TR", f"Mod: {self._mode_actions[mode].text()}",
+                              make_icon(), 1500)
+
+    def _toggle_hidden(self) -> None:
+        self._hidden = not self._hidden
+        self.full.set_hidden(self._hidden)
+        self.overlay.set_hidden(self._hidden)
 
     def _fill_profiles(self) -> None:
         self._profile_menu.clear()
@@ -151,16 +170,20 @@ class AltyaziApp(QObject):
                                 self.settings.data["window_title"])
         worker.translated.connect(self.overlay.show_text)
         worker.cleared.connect(self.overlay.hide_text)
+        worker.hide_subtitle.connect(self.overlay.hide_text)
+        worker.screen.connect(self.full.show_items)
         worker.moved.connect(self.overlay.follow)
+        worker.moved.connect(self.full.follow)
         worker.status.connect(self._set_status)
         self._worker = worker
         worker.start()
 
     def _apply_look(self) -> None:
         self.overlay.apply(self.settings.profile)
+        self.full.apply(self.settings.profile)
 
     def _apply_engine(self) -> None:
-        self.overlay.apply(self.settings.profile)
+        self._apply_look()
         if self._worker:
             self._worker.configure(self._make_service(), self.settings.profile)
 
@@ -214,6 +237,7 @@ class AltyaziApp(QObject):
         self._picker.activateWindow()
 
     def close(self) -> None:
+        self._hotkeys.close()
         self.window.save_now()
         if self._worker:
             self._worker.stop()

@@ -81,6 +81,24 @@ def _geometry(hwnd: int) -> tuple[Rect, Rect]:
     return frame, client
 
 
+user32.WindowFromPoint.argtypes = [wintypes.POINT]
+user32.WindowFromPoint.restype = wintypes.HWND
+user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+user32.GetAncestor.restype = wintypes.HWND
+_GA_ROOT = 2
+
+
+def is_in_view(window: "GameWindow") -> bool:
+    """False when other programs cover most of the game (our own box lets clicks through)."""
+    pic, game = window.client, _process_name(window.hwnd)
+    seen = 0
+    for fx, fy in ((0.5, 0.5), (0.2, 0.3), (0.8, 0.3), (0.2, 0.8), (0.8, 0.8)):
+        point = wintypes.POINT(int(pic.left + fx * pic.width), int(pic.top + fy * pic.height))
+        top = user32.GetAncestor(user32.WindowFromPoint(point), _GA_ROOT)
+        seen += bool(top) and _process_name(top) == game
+    return seen >= 3
+
+
 MIN_GAME_HEIGHT = 480  # the connect screen is a fixed 864x432 window
 
 

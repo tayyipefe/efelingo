@@ -64,6 +64,7 @@ def test_escape_saves_nothing(picker):
 @pytest.fixture
 def window(app, tmp_path):
     settings = Settings.load(tmp_path / "settings.json")
+    settings.select_profile("LEGO The Hobbit")
     win = SettingsWindow(settings)
     yield win
     win.close()

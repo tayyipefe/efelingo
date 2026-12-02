@@ -1,6 +1,6 @@
 import pytest
 
-from altyazitr.language import looks_turkish, repair_words
+from altyazitr.language import english_share, looks_turkish, repair_words
 
 
 @pytest.mark.parametrize("text", [
@@ -31,3 +31,15 @@ def test_english_subtitles_are_kept(text):
 ])
 def test_misread_letters_are_repaired_only_in_unknown_words(read, meant):
     assert repair_words(read) == meant
+
+
+@pytest.mark.parametrize("read, meant", [
+    ("Coulö you help", "Could you help"), ("anö GOOÖNESS", "and GOODNESS"),
+    ("Elnonö", "Elnonö"), ("forz gooöness", "for goodness"), ("w1ll you he1p", "will you help"),
+])
+def test_decorative_letters_are_repaired_in_every_game(read, meant):
+    assert repair_words(read) == meant
+
+
+def test_reading_with_more_real_words_scores_higher():
+    assert english_share("could you help me") > english_share("coulx yvu help me")

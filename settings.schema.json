@@ -68,7 +68,8 @@
         "mode": {
           "enum": [
             "above",
-            "cover"
+            "cover",
+            "full"
           ]
         },
         "background": {

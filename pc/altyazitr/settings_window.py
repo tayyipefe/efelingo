@@ -81,6 +81,7 @@ class SettingsWindow(QWidget):
         self.profile_box = QComboBox()
         self.profile_box.currentTextChanged.connect(self._select_profile)
         self.mode = QComboBox()
+        self.mode.addItem("Tam ekran (bütün yazılar çevrilir)", "full")
         self.mode.addItem("Üstte (iki dil birden görünür)", "above")
         self.mode.addItem("Üstüne kapat (sadece Türkçe)", "cover")
         self.mode.currentIndexChanged.connect(
@@ -126,7 +127,7 @@ class SettingsWindow(QWidget):
                           ("outline", self.outline), ("shadow", self.shadow)):
             box.toggled.connect(lambda on, key=name: self._set(key, on))
             checks.addWidget(box)
-        self.cover_note = QLabel("Üstüne kapat modunda kutu hep dolu çizilir; "
+        self.cover_note = QLabel("Üstüne kapat ve Tam ekran modlarında kutu dolu çizilir; "
                                  "yoksa alttaki İngilizce görünürdü.")
         self.cover_note.setWordWrap(True)
         form.addRow("Arka plan rengi", self.background)
@@ -241,7 +242,7 @@ class SettingsWindow(QWidget):
 
     def _refresh(self) -> None:
         profile = self.settings.profile
-        cover = profile["mode"] == "cover"
+        cover = profile["mode"] in ("cover", "full")
         self.opacity.setEnabled(not cover)
         self.cover_note.setVisible(cover)
         self.opacity_label.setText(f"%{round(profile['opacity'] * 100)}")

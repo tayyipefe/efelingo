@@ -93,3 +93,14 @@ def test_error_description_has_the_reason(server):
         engine(server).translate("Come here.")
     text = describe_error(caught.value)
     assert "400" in text and "too short" in text
+
+
+def test_list_is_sent_and_read_back_in_order(server):
+    server.body = {"candidates": [{"content": {"role": "model", "parts": [
+        {"text": '["Yeni Oyun", "Ayarlar"]'}]}, "finishReason": "STOP"}]}
+    assert engine(server).translate_many(["New Game", "Options"]) == ["Yeni Oyun", "Ayarlar"]
+
+
+def test_unreadable_list_is_an_error(server):
+    with pytest.raises(ValueError):
+        engine(server).translate_many(["New Game", "Options"])

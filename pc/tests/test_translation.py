@@ -133,7 +133,7 @@ def test_prompt_names_the_game_and_the_protected_names():
 
 def test_missing_settings_file_gives_defaults(tmp_path):
     settings = Settings.load(tmp_path / "settings.json")
-    assert settings.profile["region"] == [0.10, 0.75, 0.90, 0.96]
+    assert settings.profile["region"] == [0.0, 0.0, 1.0, 1.0]
     assert settings.gemini_key == ""
 
 
@@ -185,3 +185,70 @@ def test_busy_server_is_tried_again_soon(cache):
     clock.now = 6
     service.translate("Two lines.")
     assert len(online.calls) == 2
+
+
+class ManyEngine(FakeEngine):
+    def translate_many(self, texts):
+        self.calls.append(list(texts))
+        if self.error:
+            raise self.error
+        return [self.prefix + t for t in texts]
+
+
+def test_many_texts_go_in_one_request(cache):
+    online = ManyEngine("G ")
+    results = TranslationService(online, FakeEngine(), cache).translate_many(["One.", "Two."])
+    assert [r.text for r in results] == ["G One.", "G Two."]
+    assert online.calls == [["One.", "Two."]]
+
+
+def test_only_unknown_texts_are_sent(cache):
+    cache.put("", "One.", "Bir.")
+    online = ManyEngine("G ")
+    results = TranslationService(online, FakeEngine(), cache).translate_many(["One.", "Two."])
+    assert [r.text for r in results] == ["Bir.", "G Two."]
+    assert online.calls == [["Two."]]
+
+
+def test_wrong_number_of_answers_falls_back(cache):
+    online = ManyEngine("G ")
+    online.translate_many = lambda texts: ["tek cevap"]
+    results = TranslationService(online, FakeEngine("A "), cache).translate_many(["One.", "Two."])
+    assert [r.text for r in results] == ["A One.", "A Two."]
+    assert cache.get("", "One.") is None
+
+
+def test_many_texts_use_the_offline_engine_on_error(cache):
+    service = TranslationService(ManyEngine(error=OSError()), FakeEngine("A "), cache)
+    results = service.translate_many(["One.", "Two."])
+    assert [(r.text, r.offline) for r in results] == [("A One.", True), ("A Two.", True)]
+
+
+def test_no_texts_send_nothing(cache):
+    online = ManyEngine()
+    assert TranslationService(online, FakeEngine(), cache).translate_many([]) == []
+    assert online.calls == []
+
+
+def test_bad_answer_does_not_pause_the_main_engine(cache):
+    online = ManyEngine("G ")
+    online.translate_many = lambda texts: ["tek"] if len(texts) > 1 else ["G " + texts[0]]
+    service = TranslationService(online, FakeEngine("A "), cache)
+    assert service.translate_many(["One.", "Two."])[0].offline is True
+    assert service.translate_many(["Three."])[0].text == "G Three."
+
+
+def test_slow_answer_pauses_only_shortly(cache):
+    clock, online = Clock(), FakeEngine(error=TimeoutError())
+    service = TranslationService(online, FakeEngine("A "), cache, clock=clock)
+    service.translate("One line.")
+    assert service.online_ready() is False
+    clock.now = 6
+    assert service.online_ready() is True
+
+
+@pytest.mark.parametrize("answer", ["Con Con Con Con", "ha ha ha ha ha"])
+def test_stuttering_offline_answer_is_dropped(cache, answer):
+    offline = FakeEngine()
+    offline.translate = lambda text: answer
+    assert TranslationService(None, offline, cache).translate("Con").text == ""

@@ -18,18 +18,30 @@ def looks_turkish(text: str) -> bool:
 
 KNOWN = 3.0  # words at least this common count as real English
 # letter groups Windows OCR mixes up, tried alone and then together
-_MIXUPS = (("rn", "m"), ("Ch", "th"), ("vv", "w"), ("I", "l"))
+_MIXUPS = (("rn", "m"), ("Ch", "th"), ("vv", "w"), ("I", "l"), ("ö", "d"), ("Ö", "D"),
+           ("rz", "r"), ("1", "l"), ("1", "i"), ("0", "o"))
+_TOKEN = re.compile(r"[^\W_]{2,}")
 
 
 def _repair(word: str) -> str:
-    if zipf_frequency(word, "en") >= KNOWN:
+    digits = any(c.isdigit() for c in word)  # wordfreq scores mixed words like "w1ll" too high
+    if not any(c.isalpha() for c in word):
+        return word
+    if not digits and zipf_frequency(word, "en") >= KNOWN:
         return word
     tries = [word]
     for wrong, right in _MIXUPS:
         tries += [t.replace(wrong, right) for t in tries if wrong in t]
-    best = max(tries, key=lambda t: zipf_frequency(t, "en"))
-    return best if zipf_frequency(best, "en") >= KNOWN else word
+    tries = [t for t in tries if t.isalpha()]
+    best = max(tries, key=lambda t: zipf_frequency(t, "en"), default=word)
+    return best if best.isalpha() and zipf_frequency(best, "en") >= KNOWN else word
+
+
+def english_share(text: str) -> float:
+    """Share of the words that are real English; used to pick the better reading."""
+    words = _WORD.findall(text)
+    return sum(zipf_frequency(w, "en") >= KNOWN for w in words) / len(words) if words else 0.0
 
 
 def repair_words(text: str) -> str:
-    return _WORD.sub(lambda match: _repair(match.group()), text)
+    return _TOKEN.sub(lambda match: _repair(match.group()), text)
