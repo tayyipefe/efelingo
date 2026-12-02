@@ -19,6 +19,7 @@ from .log import get_logger
 from .full_overlay import Item
 from .looks import sample_background
 from .packs import squeeze
+from .private import KEEP, SAME_PLACE, paint_over
 from .placement import Slots
 from .reading import reread, steady_picture
 from .soft_patch import soft_patch
@@ -27,7 +28,8 @@ from .talk import TalkPlaces
 from .ocr import find_segments, read_lines, screen_zoom, zoom_for
 from .overlay import Spot
 from .screen_text import (Block, GridWatch, group_lines, KnownTexts,
-                          looks_like_text, reads_clean, ScreenTracker, _union, worth_translating)
+                          looks_like_text, overlap, reads_clean, ScreenTracker, _union,
+                          worth_translating)
 from .text_logic import (ChangeDetector, SubtitleTracker, apply_ocr_fixes, compose_subtitle,
                          fix_speaker, is_subtitle_line, split_speaker)
 from .translation import TranslationService
@@ -144,6 +146,7 @@ class SubtitleWorker(QThread):
         self._newer_picture = None     # gives a newer one between two readings
         self._slots, self._patches = Slots(), 0
         self._talks, self._told = TalkPlaces(), {}
+        self._hidden: list[tuple] = []  # boxes of names that are kept, and when they were read
         self.wake = threading.Event()  # a new answer waits to be shown
         self._english_at = time.monotonic()  # when clear English was last read
         self._doubt_gap = self._doubt_after = 0.0
@@ -348,7 +351,8 @@ class SubtitleWorker(QThread):
                 for place in group:
                     place.repeats += place.answer is not None
                     place.asked, place.asked_text = True, place.reading or place.block.text
-                pictures = [cut_text(steady, p.block.box, p.block.line_height) for p in group]
+                clean = paint_over(steady, [b for b, _ in self._hidden])
+                pictures = [cut_text(clean, p.block.box, p.block.line_height) for p in group]
                 self._pool.submit(self._read_places, group, pictures, self._service, now,
                                   self._screen_ms)
         self._size, self._picture_now = picture.shape[:2], picture
@@ -580,6 +584,7 @@ class SubtitleWorker(QThread):
                                    icons=tuple((x + x0, y + y0, w, h)
                                                for x, y, w, h in line.icons)))
         names, blocks = self._profile["names"], []
+        lines = self._without_names(lines)
         found = lines if self._service.reads_pictures else group_lines(lines)
         for block in found:
             text = repair_words(apply_ocr_fixes(block.text, self._profile["ocr_fixes"]))
@@ -591,6 +596,16 @@ class SubtitleWorker(QThread):
                 blocks.append(Block(text, block.box, color, block.line_height or block.box[3],
                                     sure, block.icons))
         return blocks
+
+    def _without_names(self, lines: list[Block]) -> list[Block]:
+        """Texts that must not leave this computer are not even followed."""
+        private, now = self._service.private, time.monotonic()
+        if not private:
+            return lines
+        self._hidden = [(b, t) for b, t in self._hidden if now - t <= KEEP]
+        self._hidden += [(x.box, now) for x in lines if private.found_in(x.text)]
+        return [x for x in lines
+                if not any(overlap(x.box, b) > SAME_PLACE for b, _ in self._hidden)]
 
     def _translate_screen(self, sources: dict[str, str], known: KnownTexts, asked: set,
                           service: TranslationService, asked_at: float, read_ms: float) -> None:
@@ -670,6 +685,8 @@ class SubtitleWorker(QThread):
             height, width = self._picture.shape[:2]
             x, y, w, h = spot.box
             box = (x * width, y * height, w * width, h * height)
+            if service.private.found_in(text):
+                return
             piece = cut_text(self._picture, box, min(box[3], LINE_HEIGHT * height))
 
         def job():

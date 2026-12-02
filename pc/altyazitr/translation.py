@@ -14,6 +14,7 @@ from .common_words import common_translation, turkish_upper
 from .language import looks_turkish
 from .packs import GamePack, squeeze
 from .phrases import common_phrase
+from .private import PrivateWords
 from .log import get_logger
 from .screen_text import reads_clean, worth_translating
 from .text_logic import split_speaker
@@ -289,7 +290,8 @@ class TranslationService:
     def __init__(self, online, offline, cache: TranslationCache, game: str = "",
                  clock=time.monotonic, on_problem=lambda message: None,
                  pictures: bool = False, per_minute: int = 15, pack: GamePack | None = None,
-                 local=None):
+                 local=None, private: PrivateWords | None = None):
+        self.private = private or PrivateWords()
         self._online, self._offline = online, offline
         self._cache, self._game, self._clock = cache, game, clock
         self._on_problem = on_problem
@@ -306,6 +308,8 @@ class TranslationService:
             online.may_repeat = self._take_if_ready
 
     def translate(self, text: str) -> Translation:
+        if self.private.found_in(text):
+            return Translation("", offline=False)
         cached = self.known(text) or self._cache.get(self._game, text)
         if cached:
             return Translation(cached, offline=False, cached=True)
@@ -329,6 +333,9 @@ class TranslationService:
     def translate_many(self, texts: list[str]) -> list[Translation]:
         results: dict[str, Translation] = {}
         for text in texts:
+            if self.private.found_in(text):
+                results[text] = Translation("", offline=False)
+                continue
             cached = self.known(text) or self._cache.get(self._game, text)
             if cached:
                 results[text] = Translation(cached, offline=False, cached=True)
@@ -359,6 +366,9 @@ class TranslationService:
         shelf = f"{self._game}#resim"
         results: list[Reading | None] = []
         for text in rough:
+            if self.private.found_in(text):
+                results.append(Reading("", False, True, text))
+                continue
             cached = self.known(text) or (
                 self._cache.get(shelf, text) if _is_long(text) else None)
             results.append(Reading(cached, False, True, text) if cached else None)
