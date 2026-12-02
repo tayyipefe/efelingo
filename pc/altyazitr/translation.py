@@ -13,12 +13,14 @@ from .common_words import common_translation, turkish_upper
 from .language import looks_turkish
 from .packs import GamePack
 from .log import get_logger
+from .screen_text import reads_clean, worth_translating
 from .text_logic import split_speaker
 
 PICTURE_TIMEOUT = 10.0  # seconds; a late answer is still useful for a menu
 PATIENCE = 2.5  # seconds before a stuck question is asked once more
 TIMEOUT = 3.0  # seconds; kept on our side, Google refuses deadlines under 10 s
 ERROR_PAUSE = 15.0  # seconds without Gemini after a network error
+WAKE_LOCAL = 30.0   # seconds without Gemini that are worth loading the local model
 QUOTA_PAUSE = 60.0  # seconds without Gemini after a quota error
 DAILY_PAUSES = (0.0, 60.0, 180.0, 900.0)  # seconds, when the day seems used up again
 BUSY_PAUSE = 5.0    # seconds without Gemini when Google is overloaded
@@ -52,6 +54,7 @@ class Translation:
 @dataclass(frozen=True)
 class Reading(Translation):
     source: str = ""  # English as read from the picture
+    engine: str = "Gemini"
 
 
 def describe_error(error: Exception) -> str:
@@ -274,14 +277,16 @@ class TranslationService:
 
     def __init__(self, online, offline, cache: TranslationCache, game: str = "",
                  clock=time.monotonic, on_problem=lambda message: None,
-                 pictures: bool = False, per_minute: int = 15, pack: GamePack | None = None):
+                 pictures: bool = False, per_minute: int = 15, pack: GamePack | None = None,
+                 local=None):
         self._online, self._offline = online, offline
         self._cache, self._game, self._clock = cache, game, clock
         self._on_problem = on_problem
         self._paused_until = 0.0
         self._budget = Budget(per_minute, clock)
         self._pack = pack or GamePack()
-        self.reads_pictures = pictures and online is not None
+        self._local = local
+        self.reads_pictures = pictures and (online is not None or local is not None)
         self._slow = 0  # answers in a row that came too late
         self._daily, self._told = 0, False  # answers in a row that say the day is used up
         if online is not None:
@@ -291,7 +296,7 @@ class TranslationService:
         cached = self.known(text) or self._cache.get(self._game, text)
         if cached:
             return Translation(cached, offline=False, cached=True)
-        if self.may_ask():
+        if self._may_ask_gemini():
             try:
                 self._budget.take()
                 answer = self._online.translate(text).strip()
@@ -302,6 +307,10 @@ class TranslationService:
                 return Translation(answer, offline=False)
             except Exception as error:
                 self._pause(error)
+        if self._local_ready():
+            answer = tidy(self._local.translate(text))
+            if answer:
+                return Translation(answer, offline=False)
         return self.translate_offline(text)
 
     def translate_many(self, texts: list[str]) -> list[Translation]:
@@ -311,7 +320,7 @@ class TranslationService:
             if cached:
                 results[text] = Translation(cached, offline=False, cached=True)
         unknown = [t for t in dict.fromkeys(texts) if t not in results]
-        if unknown and self.may_ask():
+        if unknown and self._may_ask_gemini():
             try:
                 self._budget.take()
                 answers = self._online.translate_many(unknown)
@@ -326,7 +335,9 @@ class TranslationService:
                 self._pause(error)
         for text in unknown:
             if text not in results:
-                results[text] = self.translate_offline(text)
+                answer = tidy(self._local.translate(text)) if self._local_ready() else ""
+                results[text] = (Translation(answer, offline=False) if answer
+                                 else self.translate_offline(text))
         return [results[t] for t in texts]
 
     def read_many(self, pictures: list[bytes], rough: list[str]) -> list[Reading | None]:
@@ -339,8 +350,10 @@ class TranslationService:
                 self._cache.get(shelf, text) if _is_long(text) else None)
             results.append(Reading(cached, False, True, text) if cached else None)
         wanted = [i for i, result in enumerate(results) if result is None]
-        if not wanted or not self.may_ask():
+        if not wanted:
             return results
+        if not self._may_ask_gemini():
+            return self._read_locally(pictures, rough, results)
         try:
             self._budget.take()
             answers = self._online.read_many([pictures[i] for i in wanted])
@@ -348,7 +361,7 @@ class TranslationService:
                 raise ValueError("cevap sayısı tutmuyor")
         except Exception as error:
             self._pause(error)
-            return results
+            return self._read_locally(pictures, rough, results)
         self._slow = self._daily = 0
         for i, (source, turkish) in zip(wanted, answers):
             source, turkish = tidy(source), tidy(turkish)
@@ -362,6 +375,31 @@ class TranslationService:
             results[i] = Reading(turkish, False, False, source)
         return results
 
+    def _read_locally(self, pictures: list[bytes], rough: list[str],
+                      results: list[Reading | None]) -> list[Reading | None]:
+        """The player's own graphics card reads what Gemini cannot read now."""
+        shelf = f"{self._game}#yerel"
+        for i, text in enumerate(rough):
+            if results[i] is not None or not self._local_ready():
+                continue
+            cached = self._cache.get(shelf, text) if _is_long(text) else None
+            if cached:
+                results[i] = Reading(cached, False, True, text, "Qwen")
+                continue
+            source = text if reads_clean(plain(text)) else tidy(self._local.read(pictures[i]))
+            if not worth_translating(plain(source), []) or looks_turkish(source):
+                results[i] = Reading("", False, False, source, "Qwen")
+                continue
+            turkish = tidy(self._local.translate(source))
+            if not turkish:
+                continue
+            if turkish.lower() == source.lower():
+                turkish = ""
+            elif _is_long(text):
+                self._cache.put(shelf, text, turkish)
+            results[i] = Reading(turkish, False, False, source, "Qwen")
+        return results
+
     def known(self, text: str) -> str | None:
         """Turkish that needs no question: a common game word or a line of the game pack."""
         found = self._pack.find(text) or common_translation(text)
@@ -370,7 +408,9 @@ class TranslationService:
 
     def prepare(self, texts: list[str]) -> list[str] | None:
         """Translations for a pack; None when Google gives no answer now."""
-        if not self.may_ask():
+        if self._online is None and self._local_ready():
+            return [tidy(self._local.translate(text)) for text in texts]
+        if not self._may_ask_gemini():
             return None
         try:
             self._budget.take()
@@ -383,7 +423,22 @@ class TranslationService:
             return None
 
     def online_ready(self) -> bool:
+        """Gemini or the local model can give a good translation now."""
+        return self._gemini_ready() or self._local_ready()
+
+    @property
+    def one_by_one(self) -> bool:
+        """The local model answers text by text, so none waits for another."""
+        return self._local_ready() and not self._may_ask_gemini()
+
+    def _local_ready(self) -> bool:
+        return self._local is not None and self._local.ready
+
+    def _gemini_ready(self) -> bool:
         return self._online is not None and self._clock() >= self._paused_until
+
+    def _may_ask_gemini(self, urgent: bool = True) -> bool:
+        return self._gemini_ready() and self._budget.ready(urgent)
 
     def _take_if_ready(self) -> bool:
         if not self._budget.ready():
@@ -393,10 +448,12 @@ class TranslationService:
 
     def offline_for(self) -> float:
         """Seconds until Gemini may be asked again."""
+        if self._local_ready():
+            return 0.0
         return math.inf if self._online is None else max(0.0, self._paused_until - self._clock())
 
     def may_ask(self, urgent: bool = True) -> bool:
-        return self.online_ready() and self._budget.ready(urgent)
+        return self._may_ask_gemini(urgent) or self._local_ready() and self._local.free
 
     def _pause(self, error: Exception) -> None:
         if isinstance(error, ValueError):  # one odd answer says nothing about the next one
@@ -422,6 +479,8 @@ class TranslationService:
             pause = math.inf  # only a new key can help
             self._on_problem("Gemini anahtarı kabul edilmedi")
         self._paused_until = self._clock() + pause
+        if pause > WAKE_LOCAL and self._local is not None:
+            self._local.wake()
         log.warning("Gemini çalışmadı (%s), %s sn çevrimdışı.", describe_error(error), pause)
 
     def translate_offline(self, text: str) -> Translation:

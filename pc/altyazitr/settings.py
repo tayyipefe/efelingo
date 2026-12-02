@@ -49,7 +49,8 @@ HOBBIT = {
 DEFAULTS = {
     "gemini_key": "",
     "gemini_model": "gemini-3.5-flash-lite",
-    "engine": "gemini",         # gemini | offline
+    "engine": "gemini",         # gemini | local | offline
+    "local_model": "qwen3.5:9b",  # Ollama model that helps out; "" for none
     "read_pictures": True,      # Gemini reads small pictures of the texts itself
     "pack": "",                 # game pack in use, "" for none
     "requests_per_minute": 15,  # the limit of free Gemini keys

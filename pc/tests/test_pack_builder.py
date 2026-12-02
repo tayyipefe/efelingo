@@ -144,3 +144,13 @@ def test_style_can_be_changed(window):
     assert window.style_box.currentData() == "soft"
     window.style_box.setCurrentIndex(window.style_box.findData("box"))
     assert window.settings.profile["style"] == "box"
+
+
+def test_engine_can_be_the_local_model_only(window):
+    window.engine.setCurrentIndex(window.engine.findData("local"))
+    assert window.settings.data["engine"] == "local"
+    assert window.pictures.isEnabled()
+
+
+def test_local_model_has_a_default(tmp_path):
+    assert Settings.load(tmp_path / "settings.json").data["local_model"] == "qwen3.5:9b"

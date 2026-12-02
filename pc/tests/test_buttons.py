@@ -193,3 +193,10 @@ def test_pack_line_without_the_button_is_not_used_for_a_text_with_one(tmp_path):
     assert service.known("Press [*] to jump over it") is None
     assert service.known("Press [*] to climb the wall") == "Tırmanmak için [✕] düğmesine bas"
     cache.close()
+
+
+def test_unread_letters_between_words_are_no_button():
+    picture, line = sentence("Press", "some", "to", "jump")
+    words = tuple(w for w in line.words if w[0] != "some")  # OCR did not read this word
+    missing = OcrLine("Press to jump", line.x, line.y, line.width, line.height, words)
+    assert find_icons(picture, missing) == ("Press to jump", ())

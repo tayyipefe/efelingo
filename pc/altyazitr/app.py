@@ -11,6 +11,7 @@ from .area_picker import AreaPicker
 from .cache import TranslationCache
 from .full_overlay import FullOverlay
 from .hotkeys import Hotkeys
+from .local_model import LocalTranslator
 from .log import get_logger
 from .overlay import Spot, SubtitleOverlay
 from .pack_builder import PackBuilder
@@ -54,6 +55,7 @@ class AltyaziApp(QObject):
         self._pack = GamePack()
         self._service: TranslationService | None = None
         self._builder: PackBuilder | None = None
+        self._local: LocalTranslator | None = None
         self._argos = ArgosTranslator()
         self.overlay = SubtitleOverlay(self.settings.profile, not show_in_capture)
         self.full = FullOverlay(self.settings.profile, not show_in_capture)
@@ -223,13 +225,24 @@ class AltyaziApp(QObject):
                                  profile["tone"], pack.terms, pack.notes))
             except Exception:
                 log.exception("Gemini başlatılamadı")
+        names = list(dict.fromkeys(profile["names"] + pack.names))
+        engine, model = self.settings.data["engine"], self.settings.data["local_model"]
+        if engine != "offline" and model:
+            if self._local is None:
+                self._local = LocalTranslator(model, pack, names, profile["tone"])
+            self._local.set_game(pack, names, profile["tone"])
+            if engine == "local":
+                self._local.wake()
+        local = self._local if engine != "offline" and model else None
         pictures = self.settings.data["read_pictures"]
-        log.info("Çeviri motoru: %s%s%s", "Gemini" if online else "Argos (çevrimdışı)",
+        log.info("Çeviri motoru: %s%s%s",
+                 "Gemini" if online else "Qwen" if local else "Argos (çevrimdışı)",
                  ", resimden okuma" if online and pictures else "",
                  f", paket: {pack.game} ({len(pack)} yazı)" if pack.game else "")
         self._service = TranslationService(
             online, self._argos, self._cache, game, on_problem=self.problem.emit,
-            pictures=pictures, per_minute=self.settings.data["requests_per_minute"], pack=pack)
+            pictures=pictures, per_minute=self.settings.data["requests_per_minute"], pack=pack,
+            local=local)
         return self._service
 
     def _start_worker(self) -> None:
@@ -311,6 +324,8 @@ class AltyaziApp(QObject):
             self._builder.wait(5000)
         if self._worker:
             self._worker.stop()
+        if self._local is not None:
+            self._local.close()
         self._cache.close()
 
 

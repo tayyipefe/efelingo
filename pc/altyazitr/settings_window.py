@@ -187,7 +187,8 @@ class SettingsWindow(QWidget):
     def _translation_page(self) -> QWidget:
         page, form = QWidget(), QFormLayout()
         self.engine = QComboBox()
-        self.engine.addItem("Gemini (doğal), sorun olursa çevrimdışı", "gemini")
+        self.engine.addItem("Gemini (doğal), hakkı bitince bu bilgisayar (Qwen)", "gemini")
+        self.engine.addItem("Yalnız bu bilgisayar (Qwen, sınırsız)", "local")
         self.engine.addItem("Sadece çevrimdışı (Argos)", "offline")
         self.engine.currentIndexChanged.connect(self._set_engine)
         self.pictures = QCheckBox("Yazıları Gemini resimden okusun")
@@ -314,7 +315,7 @@ class SettingsWindow(QWidget):
         self.gap.setValue(profile["gap"])
         self.engine.setCurrentIndex(self.engine.findData(self.settings.data["engine"]))
         self.pictures.setChecked(self.settings.data["read_pictures"])
-        self.pictures.setEnabled(self.settings.data["engine"] == "gemini")
+        self.pictures.setEnabled(self.settings.data["engine"] != "offline")
         self.tone.setCurrentText(profile["tone"])
         self.names.setPlainText("\n".join(profile["names"]))
         self.key_state.setText("Kayıtlı" if self.settings.gemini_key else "Girilmedi")
@@ -374,7 +375,7 @@ class SettingsWindow(QWidget):
     def _set_engine(self) -> None:
         if not self._loading:
             self.settings.data["engine"] = self.engine.currentData()
-            self.pictures.setEnabled(self.engine.currentData() == "gemini")
+            self.pictures.setEnabled(self.engine.currentData() != "offline")
             self._changed(engine=True)
 
     def _set_pictures(self, on: bool) -> None:

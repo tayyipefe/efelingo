@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 from wordfreq import zipf_frequency
 
-from .language import KNOWN, looks_turkish
+from .language import KNOWN, english_share, looks_turkish
 from .text_logic import SIMILAR, similarity, split_speaker
 
 Box = tuple[float, float, float, float]
@@ -24,6 +24,7 @@ REUSE_SIMILAR = 0.82      # long texts this alike share one translation
 REUSE_MIN_LENGTH = 25     # short texts must match exactly: one letter changes them
 _WORD = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)?")
 _ODD_SIGNS = re.compile(r"[^\w\s.,!?'’\":;()…&/%+\-]")
+CLEAN = 0.85              # share of real English words in a cleanly read text
 CLEAR_WORDS = 3           # texts with fewer real words must not contain odd signs
 _SENTENCE_END = re.compile(r"[.!?…][\"'”’)]*$")
 
@@ -94,6 +95,14 @@ def group_lines(lines: list[Block]) -> list[Block]:
         blocks.append(Block(" ".join(x.text for x in group), box,
                             line_height=sum(x.box[3] for x in group) / len(group)))
     return blocks
+
+
+def reads_clean(text: str) -> bool:
+    """OCR read this so well that it needs no second look at the picture."""
+    lone = re.findall(r"(?<![\w'’])[^\W\d_](?![\w'’])", text)
+    return (english_share(text) >= CLEAN and not has_odd_signs(text)
+            and text.replace("’", "'").replace("—", "-").replace("…", "...").isascii()
+            and not re.match(r"\d{3,}\b", text) and all(x in "aAI" for x in lone))
 
 
 def has_odd_signs(text: str) -> bool:

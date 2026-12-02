@@ -400,3 +400,46 @@ def test_pack_is_not_searched_again_for_the_same_reading(make):
     worker._read_screen = lambda p: [Block("Xeqt Vrobl", (495, 660, 320, 50), line_height=40, sure=False)]
     watch(worker, screen("Xeqt Vrobl"), times=10)
     assert len(asked) <= 2
+
+
+class LocalModel:
+    ready, free = True, True
+
+    def __init__(self):
+        self.texts = []
+
+    def read(self, picture):
+        return "Find the hidden map"
+
+    def translate(self, text):
+        self.texts.append(text)
+        time.sleep(0.15)
+        return "TR " + text
+
+    def wake(self):
+        pass
+
+
+def test_local_model_answers_each_text_on_its_own_as_soon_as_it_can(make):
+    worker = make(Engine(error=QuotaError("dolu", seconds=600.0)))
+    worker._service._local = LocalModel()
+    worker._service._paused_until = 10 ** 9
+    picture = screen("Find the hidden map")
+    cv2.putText(picture, "Open the old door", (500, 300), cv2.FONT_HERSHEY_DUPLEX, 1.4, (255, 255, 255),
+                2, cv2.LINE_AA)
+    sizes, read = [], worker._read_places
+    worker._read_places = lambda places, *a: (sizes.append(len(places)), read(places, *a))
+    shown = watch(worker, picture, times=14)
+    assert sorted(t for t, _ in shown) == ["TR Find the hidden map", "TR Open the old door"]
+    assert sizes[-2:] == [1, 1]
+
+
+def test_lower_text_is_translated_first_by_the_local_model(make):
+    worker = make(Engine(error=QuotaError("dolu", seconds=600.0)))
+    local = worker._service._local = LocalModel()
+    worker._service._paused_until = 10 ** 9
+    picture = screen("Find the hidden map")
+    cv2.putText(picture, "Open the old door", (500, 300), cv2.FONT_HERSHEY_DUPLEX, 1.4, (255, 255, 255),
+                2, cv2.LINE_AA)
+    watch(worker, picture, times=14)
+    assert local.texts[0] == "Find the hidden map"

@@ -93,7 +93,11 @@ def find_icons(picture: np.ndarray, line) -> tuple[str, tuple]:
             if GAP * line.height <= gap <= MAX_GAP * line.height:
                 inner = _gray(picture, last + 0.3 * line.height, line.y, box[0] - 0.3 * line.height,
                               line.y + line.height)
-                if float(inner.std()) > GAP_STROKES:
+                # a button is taller than the letters, unread letters are not
+                middle = (last + gap / 2 - 0.3 * line.height, line.y, 0.6 * line.height,
+                          line.height)
+                if float(inner.std()) > GAP_STROKES and _has_body(picture, middle, line,
+                                                                  background):
                     parts.append(MARK)
                     boxes.append((last + gap / 2 - 0.75 * line.height, line.y - 0.25 * line.height,
                                   1.5 * line.height, 1.5 * line.height))

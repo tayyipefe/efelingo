@@ -17,6 +17,7 @@
     "engine": {
       "enum": [
         "gemini",
+        "local",
         "offline"
       ]
     },
@@ -29,6 +30,9 @@
     "requests_per_minute": {
       "type": "integer",
       "minimum": 1
+    },
+    "local_model": {
+      "type": "string"
     },
     "window_title": {
       "type": "string"

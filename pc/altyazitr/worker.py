@@ -21,8 +21,8 @@ from .placement import Slots
 from .soft_patch import soft_patch
 from .ocr import find_segments, read_lines, screen_zoom, zoom_for
 from .overlay import Spot
-from .screen_text import (Block, GridWatch, group_lines, has_odd_signs, KnownTexts,
-                          looks_like_text, ScreenTracker, _union, worth_translating)
+from .screen_text import (Block, GridWatch, group_lines, KnownTexts,
+                          looks_like_text, reads_clean, ScreenTracker, _union, worth_translating)
 from .text_logic import (ChangeDetector, SubtitleTracker, apply_ocr_fixes, compose_subtitle,
                          fix_speaker, is_subtitle_line, split_speaker)
 from .translation import TranslationService
@@ -35,8 +35,8 @@ PATCH_MS = 110    # how often the background behind the Turkish is renewed
 HURRY_MS = 120  # when a new text only waits for its second reading
 PICTURES_AT_ONCE = 10    # questions are rationed, so one holds many texts
 QUESTIONS_AT_ONCE = 8
+LOCAL_AT_ONCE = 2        # texts given to the local model in one round
 LINE_HEIGHT = 0.04       # usual height of one subtitle line, as a share of the picture
-CLEAN = 0.85             # share of real English words in a cleanly read text
 RETRY = 1.0              # seconds before a text without an answer is asked again
 QUIET_REST = 1.4         # rest after a reading, compared with the reading itself
 LIVELY_REST = 0.4        # the same while texts are on the screen
@@ -287,11 +287,17 @@ class SubtitleWorker(QThread):
         if late:
             self._pool.submit(self._translate_roughly, late, self._service)
         if asking and (not online or self._service.may_ask(urgent=clear)):
-            for place in asking:
-                place.asked = True
-            pictures = [cut_text(picture, p.block.box, p.block.line_height) for p in asking]
-            self._pool.submit(self._read_places, asking, pictures, self._service, now,
-                              self._screen_ms)
+            groups = [asking]
+            if self._service.one_by_one:
+                # the talk is at the bottom; the rest follows in the next rounds
+                asking.sort(key=lambda p: -p.block.box[1])
+                groups = [[p] for p in asking[:LOCAL_AT_ONCE]]
+            for group in groups:
+                for place in group:
+                    place.asked = True
+                pictures = [cut_text(picture, p.block.box, p.block.line_height) for p in group]
+                self._pool.submit(self._read_places, group, pictures, self._service, now,
+                                  self._screen_ms)
         self._size, self._picture_now = picture.shape[:2], picture
         self.show_answers()
 
@@ -342,9 +348,7 @@ class SubtitleWorker(QThread):
     def _may_be_rough(self, place: Caption) -> bool:
         """A rough translation of misread text is nonsense, so it needs a good reason."""
         text = plain(split_speaker(place.block.text)[1])
-        lone = re.findall(r"(?<![\w'’])[^\W\d_](?![\w'’])", text)
-        clean = (english_share(text) >= CLEAN and not has_odd_signs(text) and text.isascii()
-                 and not re.match(r"\d{3,}\b", text) and all(x in "aAI" for x in lone))
+        clean = reads_clean(text)
         words = re.findall(r"[^\W\d_]{2,}", text)
         clean = clean and len(words) >= 2 and english_share(words[-1]) == 1.0
         # without any Gemini a doubtful translation is better than none
@@ -372,7 +376,7 @@ class SubtitleWorker(QThread):
                     if differs(rough.text, place.block.text):
                         place.answer = Answer(rough.text, True, now)
                 engine = ("cevap yok" if place.answer is None else "Argos" if result is None
-                          else "önbellek" if result.cached else "Gemini")
+                          else "önbellek" if result.cached else result.engine)
                 log.info("RESİM %s | OCR %.0f ms, cevap %.2f sn | %s => %s => %s", engine, read_ms,
                          now - asked_at, place.block.text, result.source if result else "-",
                          place.answer.text if place.answer else "-")
