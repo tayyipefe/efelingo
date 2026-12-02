@@ -268,3 +268,20 @@ def test_question_for_the_key_waits_until_the_film_is_over():
     program = Program(True, key="")
     begin(program, [])
     assert program.calls == ["film", "end", "start", "window"]
+
+
+def test_the_offline_engine_is_loaded_after_gemini(monkeypatch):
+    """Both load the same library; at the same time one of them failed now and then."""
+    from types import SimpleNamespace
+
+    from altyazitr import app as program
+    order = []
+
+    class Now:
+        def __init__(self, target, daemon):
+            self.start = target
+    monkeypatch.setattr(program, "threading", SimpleNamespace(Thread=Now))
+    program.AltyaziApp.start(SimpleNamespace(
+        settings=SimpleNamespace(gemini_key="x"), _start_worker=lambda: order.append("gemini"),
+        _prepare_offline=lambda: order.append("offline")))
+    assert order == ["gemini", "offline"]

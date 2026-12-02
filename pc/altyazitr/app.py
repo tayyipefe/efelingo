@@ -105,10 +105,11 @@ class AltyaziApp(QObject):
         self._status_timer.start()
 
     def start(self) -> None:
-        threading.Thread(target=self._prepare_offline, daemon=True).start()
         if not self.settings.gemini_key:
             self.window.ask_key()
         self._start_worker()
+        # after Gemini: both load the same library, at the same time that can fail
+        threading.Thread(target=self._prepare_offline, daemon=True).start()
 
     def _prepare_offline(self) -> None:
         try:
