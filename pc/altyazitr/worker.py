@@ -5,6 +5,7 @@ import threading
 import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 
 import cv2
 import numpy as np
@@ -21,6 +22,8 @@ from .packs import squeeze
 from .placement import Slots
 from .reading import reread, steady_picture
 from .soft_patch import soft_patch
+from .beside import scene_around
+from .talk import TalkPlaces
 from .ocr import find_segments, read_lines, screen_zoom, zoom_for
 from .overlay import Spot
 from .screen_text import (Block, GridWatch, group_lines, KnownTexts,
@@ -52,6 +55,7 @@ MAX_LEFT_ENGLISH = 0.34  # share of words a translation may leave in English
 QUICK_AFTER = 0.7        # the same when the local model can translate it
 NO_CHANGE_AFTER = 1.2    # seconds of reading after which a text is not replaced any more
 ROUGH_AFTER = 1.5        # seconds a clear text waits before a rough translation shows
+TOLD = 200               # talks that are remembered as told
 SMALL_TEXT = 60          # lower pictures are enlarged before they are sent
 BLACK_FRAMES_BEFORE_FALLBACK = 10
 log = get_logger()
@@ -114,6 +118,7 @@ class SubtitleWorker(QThread):
     cleared = Signal()
     hide_subtitle = Signal()
     moved = Signal(object)      # picture Rect
+    talked = Signal(str, str, str)  # key, English and Turkish of something that was said
     status = Signal(str)
 
     def __init__(self, service: TranslationService, profile: dict, window_title: str):
@@ -138,6 +143,7 @@ class SubtitleWorker(QThread):
         self._picture_now = None       # picture the patches are made from
         self._newer_picture = None     # gives a newer one between two readings
         self._slots, self._patches = Slots(), 0
+        self._talks, self._told = TalkPlaces(), {}
         self.wake = threading.Event()  # a new answer waits to be shown
         self._english_at = time.monotonic()  # when clear English was last read
         self._doubt_gap = self._doubt_after = 0.0
@@ -299,8 +305,10 @@ class SubtitleWorker(QThread):
                 place.icons = tuple(cut_icon(picture, box) for box in place.block.icons)
                 place.answer = Answer(known, False, now)
         for place in sorted(places.coming(), key=lambda p: -p.block.box[1]):
-            self._service.prefetch(place.block.text)
-        asking = places.to_ask(now, online)[:PICTURES_AT_ONCE]
+            if self._wanted(place, picture, now):
+                self._service.prefetch(place.block.text)
+        asking = [p for p in places.to_ask(now, online)
+                  if self._wanted(p, picture, now)][:PICTURES_AT_ONCE]
         steady = steady_picture(list(self._recent)[-2:] or [picture])
         looks = CLOSER_LOOKS
         for place in asking:
@@ -348,15 +356,86 @@ class SubtitleWorker(QThread):
 
     def show_answers(self) -> None:
         self.wake.clear()
-        shown = self._places.shown(time.monotonic())
+        now, picture = time.monotonic(), self._picture_now
+        shown = self._places.shown(now)
         self._blocks = [p.block for p in shown]
-        picture, now = self._picture_now, time.monotonic()
-        if picture is None or self._profile["style"] != "soft":
-            height, width = self._size
-            self.screen.emit([self._item(p.block, p.answer.text, p.answer.offline, width, height)
-                              for p in shown])
-            return
-        self.screen.emit([self._soft_item(p, picture, now) for p in shown])
+        items = []
+        for caption in shown:
+            how = self._how(caption, now)
+            if how == "wait":
+                caption.shown_at = None  # its time to be read has not begun
+            elif how:
+                items.append(self._caption_item(caption, shown, how == "beside", picture, now))
+        self.screen.emit(items)
+
+    def _is_talk(self, text: str, box, now: float) -> bool:
+        return self._talks.decide(text, box, (self._size[1], self._size[0]), now)
+
+    def _wanted(self, caption: Caption, picture, now: float) -> bool:
+        """Menus that stay English need no question."""
+        self._size = picture.shape[:2]
+        return self._profile["menus"] != "en" or self._is_talk(
+            caption.block.text, caption.block.box, now)
+
+    def _how(self, caption: Caption, now: float) -> str:
+        """over: instead of the English | beside | wait | nothing for texts left alone."""
+        if caption.talk is None:
+            caption.talk = self._is_talk(caption.source or caption.block.text,
+                                         caption.block.box, now)
+        if not caption.talk:
+            return {"tr": "over", "both": "beside", "en": ""}[self._profile["menus"]]
+        self._tell(caption)
+        language = self._profile["language"]
+        if language == "tr":
+            return "over"
+        waits = (language == "english_first" and caption.gone_at is None
+                 and now - caption.born < self._profile["first_wait"])
+        return "wait" if waits else "beside"
+
+    def _tell(self, caption: Caption) -> None:
+        both = caption.source or caption.block.text, caption.answer.text
+        if self._told.get(caption.key) != both:
+            self._told[caption.key] = both
+            for old in list(self._told)[:-TOLD]:
+                del self._told[old]
+            self.talked.emit("-".join(map(str, caption.key)), *both)
+
+    def _caption_item(self, caption: Caption, shown: list[Caption], beside: bool, picture,
+                      now: float) -> Item:
+        soft = picture is not None and self._profile["style"] == "soft"
+        if beside:
+            return self._beside_item(caption, shown, picture if soft else None, now)
+        if soft:
+            return self._soft_item(caption, picture, now)
+        height, width = self._size
+        return self._item(caption.block, caption.answer.text, caption.answer.offline, width, height)
+
+    def _beside_item(self, caption: Caption, shown: list[Caption], picture, now: float) -> Item:
+        """The Turkish next to the English, on the blurred game."""
+        height, width = self._size
+        block, line = caption.block, caption.block.line_height or caption.block.box[3]
+        box = block.box
+        for other in self._places.loose_lines(box, line, shown):
+            box = _union(box, other)
+        rows = [x.block.box for x in caption.lines if x.missed < 2]
+        box, align = self._slots.place(box, line, now, rows, width)
+        size, scene, scene_box = (width, height, width, height), None, None
+        patch, patch_box = None, None
+        if picture is not None:
+            around = box
+            if self._profile["place"] == "own":
+                x, y = self._profile["own_place"]
+                around = (x * width, y * height, 1, 1)
+            scene, where = scene_around(picture, around, line)
+            scene_box = tuple(v / s for v, s in zip(where, size))
+            if not caption.talk:  # a menu without room for both is covered as before
+                patch, where = soft_patch(picture, box, line)
+                patch_box = tuple(v / s for v, s in zip(where, size))
+        self._patches += 1
+        return Item(caption.answer.text, tuple(v / s for v, s in zip(box, size)),
+                    block.background, line / height, caption.answer.offline, align, patch,
+                    patch_box, self._patches, caption.icons, caption.answer.at, True, scene,
+                    scene_box)
 
     def _soft_item(self, caption: Caption, picture, now: float) -> Item:
         """The Turkish on the game's own background, where the English was wiped away."""
@@ -418,6 +497,8 @@ class SubtitleWorker(QThread):
                 now = time.monotonic()
                 place.not_before = now + RETRY
                 if result is not None:
+                    if plain(result.source) and not result.cached:
+                        place.source = result.source
                     # a translation made from OCR text may rest on a wrong reading
                     final = result.engine != "Qwen" or result.source != place.asked_text
                     old = place.answer
@@ -529,12 +610,18 @@ class SubtitleWorker(QThread):
                          time.monotonic() - asked_at, text, result.text)
 
     def _emit_screen(self, shape) -> None:
-        height, width = shape[:2]
+        height, width = self._size = shape[:2]
         items = []
         for block in self._blocks:
             found = self._known.get(block.text)
             if found and found[0] and found[0].strip().lower() != block.text.strip().lower():
-                items.append(self._item(block, found[0], found[1], width, height))
+                item = self._item(block, found[0], found[1], width, height)
+                talk = self._is_talk(block.text, block.box, time.monotonic())
+                if talk and self._profile["language"] != "tr" or (
+                        not talk and self._profile["menus"] == "both"):
+                    item = replace(item, beside=True)
+                if talk or self._profile["menus"] != "en":
+                    items.append(item)
         self.screen.emit(items)
 
     @staticmethod

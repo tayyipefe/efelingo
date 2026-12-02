@@ -35,6 +35,7 @@ LATE_ANSWER = 2.5         # seconds an answer may come after its text went
 ASK_AGAIN = 5.0           # seconds before a rough offline translation is asked online again
 MAX_PAST, PAST_CHECKED = 40, 10
 MAX_CAPTIONS = 300
+LOOSE = 0.9               # line heights between a text and a name above it
 SIZE_PLAY = 14            # pixels two boxes around the same text may differ
 
 
@@ -86,6 +87,9 @@ class Caption:
     asked_text: str = ""           # reading that was asked
     quick_text: str = ""           # reading that got a quick translation
     repeats: int = 0               # how often it was asked again
+    born: float = 0.0              # when the English was first seen
+    source: str = ""               # English as the engine read it
+    talk: bool | None = None       # said in the game, not a part of a menu
 
     @property
     def clear(self) -> bool:
@@ -317,7 +321,7 @@ class CaptionTracker:
             key = tuple(x.id for x in lines)
             block, own = _whole(lines), self._captions.get(key)
             if own is None or own.answer is None and not own.asked:
-                own = None if self._covered(set(key)) else own or Caption(key, block)
+                own = None if self._covered(set(key)) else own or Caption(key, block, born=now)
             if own is not None:
                 self._captions[key] = own
             family = set(key).union(*(x.ancestors for x in lines))
@@ -439,6 +443,14 @@ class CaptionTracker:
     def lines_at(self, box: Box) -> list[Box]:
         """Where English lines are visible now at this place."""
         return [x.block.box for x in self._lines if not x.missed and overlap(x.block.box, box) > 0]
+
+    def loose_lines(self, box: Box, line: float, captions: list[Caption]) -> list[Box]:
+        """English right above or below a text that belongs to no shown caption."""
+        own = {x.id for c in captions for x in c.lines}
+        x, y, w, h = box
+        return [b for b in (x.block.box for x in self._lines if not x.missed and x.id not in own)
+                if b[0] < x + w and x < b[0] + b[2]
+                and b[1] < y + h + LOOSE * line and y - LOOSE * line < b[1] + b[3]]
 
     @staticmethod
     def _lingers(caption: Caption, now: float) -> bool:
