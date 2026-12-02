@@ -191,3 +191,21 @@ def test_old_entries_are_forgotten():
         known.put(text, text)
     assert known.get("One small step") is None
     assert known.get("Three small steps") == "Three small steps"
+
+
+@pytest.mark.parametrize("above, below", [
+    ("I was there. Really?", "And then it happened"), ("a hem,", "MOther LIne"),
+    ("xx yy.", "Zz Qq")])
+def test_long_lines_under_each_other_belong_together_whatever_ocr_read(above, below):
+    blocks = group_lines([line(above, 100, 100, 700), line(below, 100, 132, 720)])
+    assert len(blocks) == 1
+
+
+def test_short_menu_items_still_stay_apart():
+    blocks = group_lines([line("Continue.", 100, 100, 150), line("Options", 100, 130, 120)])
+    assert len(blocks) == 2
+
+
+def test_long_lines_far_apart_stay_apart():
+    assert len(group_lines([line("One long line here", 100, 100, 700),
+                            line("Another one here", 100, 180, 700)])) == 2

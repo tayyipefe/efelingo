@@ -14,6 +14,7 @@ GRID = (8, 6)             # columns, rows
 CELL_PIXELS = 8           # each grid cell is shrunk to 8x8 before comparing
 CHANGE = 12.0             # brightness change that counts as new content
 LINE_GAP = 0.8            # largest space between lines of one block, in line heights
+LONG_LINE = 10            # lines this long (in line heights) are no menu items
 HEIGHT_DIFFERENCE = 0.35  # lines of one block have about the same height
 MIN_KNOWN_SHARE = 0.5     # at least half the words must be real English
 KEEP_MISSED_READS = 2
@@ -66,19 +67,26 @@ def _same_block(above: Block, last: Block, below: Block) -> bool:
         return False
     left = abs(last.box[0] - below.box[0]) <= height
     center = abs(last.box[0] + last.box[2] / 2 - below.box[0] - below.box[2] / 2) <= height
-    return (left or center) and _continues(last.text, below.text)
+    long = min(last.box[2], below.box[2]) >= LONG_LINE * max(height, other)
+    return (left or center) and (long or _continues(last.text, below.text))
+
+
+def group_indexes(lines: list[Block]) -> list[list[int]]:
+    """Which lines belong together, from top to bottom."""
+    groups: list[list[int]] = []
+    for i in sorted(range(len(lines)), key=lambda k: (lines[k].box[1], lines[k].box[0])):
+        home = next((g for g in groups if _same_block(lines[g[0]], lines[g[-1]], lines[i])), None)
+        if home is not None:
+            home.append(i)
+        else:
+            groups.append([i])
+    return groups
 
 
 def group_lines(lines: list[Block]) -> list[Block]:
-    groups: list[list[Block]] = []
-    for line in sorted(lines, key=lambda b: (b.box[1], b.box[0])):
-        home = next((g for g in groups if _same_block(g[0], g[-1], line)), None)
-        if home is not None:
-            home.append(line)
-        else:
-            groups.append([line])
     blocks = []
-    for group in groups:
+    for indexes in group_indexes(lines):
+        group = [lines[i] for i in indexes]
         box = group[0].box
         for line in group[1:]:
             box = _union(box, line.box)

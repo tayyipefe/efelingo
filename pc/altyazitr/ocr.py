@@ -14,6 +14,9 @@ Box = tuple[float, float, float, float]
 MIN_ANGLE = 0.5     # degrees; smaller turns do not move a box visibly
 MAX_ANGLE = 30.0    # steeper turns make the size formula useless
 cv2.setNumThreads(2)  # more threads only burn the processor on pictures this small
+LETTER_STROKE = 40  # stroke brightness that belongs to a letter
+WORD_GAP = 1.6      # widest space between two words, in line heights
+MAX_PIECE_GAP = 15  # widest unread part of one line, in line heights
 FULLER_STEP = 60    # pixels of text that make one reading the fuller one
 
 
@@ -55,8 +58,11 @@ def strokes(bgr: np.ndarray, light: bool, size: int) -> np.ndarray:
 
 def light_strokes(bgr: np.ndarray, size: int = 21) -> np.ndarray:
     """Dark letters on white, made from light text over a busy picture."""
-    found = strokes(bgr, True, size)
-    found = cv2.normalize(found, None, 0, 255, cv2.NORM_MINMAX)
+    return _as_print(strokes(bgr, True, size))
+
+
+def _as_print(lines: np.ndarray) -> np.ndarray:
+    found = cv2.normalize(lines, None, 0, 255, cv2.NORM_MINMAX)
     return cv2.cvtColor(255 - found, cv2.COLOR_GRAY2BGR)
 
 
@@ -108,7 +114,7 @@ def read_lines(bgr: np.ndarray, scale: float = 2.0) -> list[OcrLine]:
             for text, words in _read_words(bgr, scale) if words]
 
 
-def read_segments(bgr: np.ndarray, zoom: float, gap: float = 1.6) -> list[OcrLine]:
+def read_segments(bgr: np.ndarray, zoom: float, gap: float = WORD_GAP) -> list[OcrLine]:
     """Like read_lines, but a line is cut where a wide space separates two columns."""
     segments = []
     for _, line in _read_words(bgr, zoom):
@@ -154,15 +160,47 @@ def _worth(lines: list[OcrLine]) -> tuple[float, float]:
         round(width / FULLER_STEP), english_share(" ".join(x.text for x in lines)))
 
 
+def join_pieces(segments: list[OcrLine], lines: np.ndarray) -> list[OcrLine]:
+    """Two pieces in one row belong together when the gap between them also holds letters."""
+    result: list[OcrLine] = []
+    for piece in sorted(segments, key=lambda s: s.x):
+        home = next((i for i, x in enumerate(result) if _one_row(x, piece, lines)), None)
+        if home is None:
+            result.append(piece)
+            continue
+        left = result[home]
+        x1, y1 = max(left.x + left.width, piece.x + piece.width), max(
+            left.y + left.height, piece.y + piece.height)
+        y0 = min(left.y, piece.y)
+        result[home] = OcrLine(f"{left.text} {piece.text}", left.x, y0, x1 - left.x, y1 - y0)
+    return result
+
+
+def _one_row(left: OcrLine, right: OcrLine, lines: np.ndarray) -> bool:
+    height, other = left.height, right.height
+    gap = right.x - left.x - left.width
+    center = abs(left.y + height / 2 - right.y - other / 2)
+    if (center > 0.35 * max(height, other) or max(height, other) > 1.6 * min(height, other)
+            or not 0 <= gap <= MAX_PIECE_GAP * max(height, other)):
+        return False
+    top, bottom = int(max(0, min(left.y, right.y))), int(max(left.y + height, right.y + other))
+
+    def filled(x: float, width: float) -> float:
+        part = lines[top:bottom, int(max(0, x)):int(x + width)]
+        return float((part > LETTER_STROKE).mean()) if part.size else 0.0
+    letters = min(filled(left.x, left.width), filled(right.x, right.width))
+    return gap < WORD_GAP * max(height, other) or filled(left.x + left.width, gap) > 0.6 * letters > 0
+
+
 _readers = ThreadPoolExecutor(max_workers=2)
 
 
 def find_segments(bgr: np.ndarray, zoom: float) -> list[OcrLine]:
     """Finds more text than one reading: also over bright, busy scenery."""
     plain = _readers.submit(read_segments, bgr, zoom)
-    thin = _readers.submit(
-        lambda: read_segments(light_strokes(bgr, stroke_size(bgr.shape[0])), zoom))
-    return merge_segments(plain.result(), thin.result())
+    lines = strokes(bgr, True, stroke_size(bgr.shape[0]))
+    thin = _readers.submit(read_segments, _as_print(lines), zoom)
+    return join_pieces(merge_segments(plain.result(), thin.result()), lines)
 
 
 def screen_zoom(picture_height: int) -> float:

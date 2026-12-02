@@ -3,8 +3,9 @@ import cv2
 import numpy as np
 import pytest
 
+from altyazitr.captions import Answer, CaptionTracker as PictureTracker
 from altyazitr.screen_text import Block, looks_like_text
-from altyazitr.text_looks import Answer, PictureTracker, find_look, take_look
+from altyazitr.text_looks import find_look, take_look
 
 BOX = (100, 180, 430, 44)
 LINE = "Find the hidden map now"
@@ -84,8 +85,8 @@ def test_clear_text_is_asked_after_two_readings():
 
 def test_unclear_text_waits_for_one_more_reading():
     tracker, picture = PictureTracker(), write(scene())
-    unclear = [block("Fmd Che h1ddem mep", sure=False)]
-    assert ready(tracker, picture, unclear, times=2) == []
+    unclear = [block("Fmd h1ddem", sure=False)]
+    assert ready(tracker, picture, unclear, times=3) == []
     assert len(ready(tracker, picture, unclear, times=1)) == 1
 
 
@@ -126,13 +127,14 @@ def test_translation_goes_when_the_text_goes():
     assert tracker.shown(9.6) == []
 
 
-def test_new_text_at_the_place_replaces_the_old_one_at_once():
+def test_new_text_at_the_place_replaces_the_old_one():
     tracker, picture = PictureTracker(), write(scene())
     answer(ready(tracker, picture)[0])
+    tracker.shown(0.0)
     other = write(scene(), "Open the rusty old door")
-    tracker.feed(other, [block("Open the rusty old door")])
-    assert tracker.shown() == []
-    tracker.feed(other, [block("Open the rusty old door")])
+    tracker.feed(other, [block("Open the rusty old door")], 9.0)
+    assert tracker.shown(9.0) == []
+    tracker.feed(other, [block("Open the rusty old door")], 9.2)
     assert [p.block.text for p in tracker.to_ask(0.0, True)] == ["Open the rusty old door"]
 
 
@@ -189,7 +191,7 @@ def test_rough_answer_is_asked_again_later_when_online():
 
 def test_unclear_text_is_not_asked_while_offline():
     tracker, picture = PictureTracker(), write(scene())
-    ready(tracker, picture, [block("Fmd Che h1ddem mep", sure=False)], times=4)
+    ready(tracker, picture, [block("Fmd h1ddem", sure=False)], times=4)
     assert tracker.to_ask(0.0, online=False) == []
 
 
@@ -233,7 +235,7 @@ def test_tracker_tells_when_a_text_waits_for_another_reading():
 
 def test_unclear_text_is_never_a_hurry():
     tracker = PictureTracker()
-    tracker.feed(write(scene()), [block("Fmd Che h1ddem mep", sure=False)])
+    tracker.feed(write(scene()), [block("Fmd h1ddem", sure=False)])
     assert tracker.in_a_hurry(0.0, True) is False
     assert tracker.in_a_hurry(0.0, False) is False
 
@@ -288,12 +290,17 @@ def test_answer_that_comes_much_too_late_is_not_shown():
     assert not shown_texts(tracker, 6.2)
 
 
-def test_lingering_text_makes_room_for_a_new_one():
+def test_lingering_text_makes_room_for_a_new_translation():
     tracker, picture = PictureTracker(), write(scene())
     answer(ready(tracker, picture)[0])
     tracker.shown(1.0)
-    tracker.feed(write(scene(), "Open the rusty old door"), [block("Open the rusty old door")], 1.2)
-    assert not shown_texts(tracker, 1.2)
+    other = write(scene(), "Open the rusty old door")
+    for now in (1.2, 1.4):
+        tracker.feed(other, [block("Open the rusty old door")], now)
+    assert shown_texts(tracker, 1.4) == ["Gizli haritayı bul"]  # still being read
+    answer(tracker.to_ask(1.4, True)[0], "Kapıyı aç")
+    tracker.feed(other, [], 1.6)
+    assert shown_texts(tracker, 1.6) == ["Kapıyı aç"]
 
 
 def test_lingering_text_is_not_asked():
@@ -327,8 +334,8 @@ def test_wider_reading_of_the_same_letters_is_not_asked_again():
 
 def test_two_more_letters_are_a_new_text():
     tracker = PictureTracker()
-    answer(ready(tracker, write(scene(), LINE[:-2]), [block(LINE[:-2], (100, 180, 385, 44))])[0])
-    assert len(ready(tracker, write(scene()), times=3)) == 1
+    answer(ready(tracker, write(scene(), LINE[:-2]), [block(LINE[:-2], (100, 180, 334, 44))])[0])
+    assert len(ready(tracker, write(scene()), [block(LINE, (100, 180, 377, 44))], times=3)) == 1
 
 
 def test_slowly_typed_text_is_asked_once_at_its_end():
@@ -374,5 +381,5 @@ def test_texts_with_nothing_to_show_and_doubtful_ones_are_not_lively():
     answer(ready(tracker, picture)[0], "")
     assert tracker.lively() is False
     other = PictureTracker()
-    other.feed(picture, [block("Fmd Che h1ddem mep", sure=False)])
+    other.feed(picture, [block("Fmd h1ddem", sure=False)])
     assert other.lively() is False

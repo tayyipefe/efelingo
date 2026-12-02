@@ -329,7 +329,7 @@ def test_failed_picture_reading_gives_no_answer_and_pauses(cache):
 
 def test_missing_picture_answers_give_no_answer(cache):
     online = PictureEngine({})
-    online.read_many = lambda pictures: [RIGHT]
+    online.read_many = lambda pictures, *_: [RIGHT]
     service = TranslationService(online, FakeEngine(), cache)
     assert service.read_many([b"p", b"q"], ["a", "b"]) == [None, None]
 
@@ -398,20 +398,32 @@ def test_no_minute_ever_holds_more_questions_than_allowed():
     done = count_allowed(Budget(15, clock), clock, 300)
     for start in done:
         assert sum(start <= t < start + 60 for t in done) <= 15
-    assert len(done) >= 45  # and most of the allowance is used
+    assert len(done) >= 60  # and most of the allowance is used
+
+
+def test_a_talk_with_a_new_line_every_five_seconds_never_waits():
+    clock = Clock()
+    budget, waits = Budget(15, clock), []
+    for i in range(40):
+        clock.now = max(clock.now, i * 5.0)
+        asked = clock.now
+        while not budget.ready():
+            clock.now += 0.1
+        budget.take()
+        waits.append(clock.now - asked)
+    assert max(waits) < 0.2
 
 
 def test_a_few_questions_may_follow_each_other_at_once():
     clock = Clock()
-    budget = Budget(15, clock)
-    assert len(count_allowed(budget, clock, 1.0)) >= 4
+    assert len(count_allowed(Budget(15, clock), clock, 2.0)) >= 6
 
 
 def test_last_places_are_kept_for_clear_texts():
-    budget = Budget(15, Clock())
-    budget.take()
-    budget.take()
-    budget.take()
+    clock = Clock()
+    budget = Budget(15, clock)
+    count_allowed(budget, clock, 2.0)
+    clock.now += 10
     assert budget.ready() is True
     assert budget.ready(urgent=False) is False
 
@@ -420,9 +432,9 @@ def test_line_over_the_budget_is_translated_offline_without_a_pause():
     clock = Clock()
     online = FakeEngine("G ")
     service = TranslationService(online, FakeEngine("A "), NoCache(), clock=clock, per_minute=15)
-    texts = [service.translate(f"Line {i}").text[:1] for i in range(8)]
+    texts = [service.translate(f"Line {i}").text[:1] for i in range(20)]
     assert texts[0] == "G" and texts[-1] == "A"
-    clock.now += 8
+    clock.now += 70
     assert service.translate("One more").text[:1] == "G"
 
 
@@ -430,7 +442,7 @@ def test_budget_is_shared_by_every_kind_of_question(cache):
     online = PictureEngine({b"p": RIGHT})
     online.translate_many = lambda texts: ["G" for _ in texts]
     service = TranslationService(online, FakeEngine("A "), cache, clock=Clock(), per_minute=15)
-    for i in range(6):
+    for i in range(16):
         service.translate_many([f"Text {i}"])
     assert service.read_many([b"p"], ["Old road"]) == [None]
     assert service.online_ready() is True and service.may_ask() is False
@@ -462,7 +474,7 @@ def test_normal_repetition_is_kept(cache):
 def test_repeated_question_uses_the_budget(cache):
     online = PictureEngine({})
     service = TranslationService(online, FakeEngine(), cache, clock=Clock(), per_minute=15)
-    allowed = [online.may_repeat() for _ in range(7)]
+    allowed = [online.may_repeat() for _ in range(20)]
     assert allowed[0] is True and allowed[-1] is False
     assert service.may_ask() is False
 

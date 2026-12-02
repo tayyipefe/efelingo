@@ -6,12 +6,12 @@ import numpy as np
 import pytest
 from PySide6.QtCore import Qt
 
+from altyazitr.captions import Caption, Line
 from altyazitr.cache import TranslationCache
 from altyazitr.overlay import Spot
 from altyazitr.screen_text import Block
 from altyazitr.settings import GENERAL, complete_profile
 from altyazitr.translation import QuotaError, ServerBusyError, TranslationService
-from altyazitr.text_looks import Place
 from altyazitr.worker import SubtitleWorker, cut_text, rest_after
 
 
@@ -106,7 +106,7 @@ def test_box_goes_when_the_text_goes(make):
 def test_text_waiting_for_the_first_answer_is_sent_once(make):
     engine = Engine()
     slow = engine.read_many
-    engine.read_many = lambda pictures: (time.sleep(0.6), slow(pictures))[1]
+    engine.read_many = lambda pictures, *_: (time.sleep(0.6), slow(pictures))[1]
     watch(make(engine), screen(), times=10)
     assert len(engine.pictures) == 1
 
@@ -135,7 +135,7 @@ def test_subtitle_mode_falls_back_to_the_ocr_text(make):
 
 def test_subtitle_mode_shows_nothing_for_turkish(make):
     engine = Engine()
-    engine.read_many = lambda pictures: [("Gizli haritayı bul", "")]
+    engine.read_many = lambda pictures, *_: [("Gizli haritayı bul", "")]
     assert subtitle(make(engine), screen()) == []
 
 
@@ -150,7 +150,7 @@ def test_doubtful_text_does_not_wait_because_of_a_clear_one(make):
 def test_slow_answers_do_not_hold_up_each_other(make):
     engine = Engine()
     fast = engine.read_many
-    engine.read_many = lambda pictures: (time.sleep(1.0), fast(pictures))[1]
+    engine.read_many = lambda pictures, *_: (time.sleep(1.0), fast(pictures))[1]
     worker, started = make(engine), time.monotonic()
     for text in ("Find the hidden map", "Open the old door", "Talk to the king", "Run away now"):
         watch(worker, screen(text), times=2)
@@ -198,10 +198,13 @@ def test_misread_text_is_not_translated_roughly_for_a_short_problem(make):
 
 @pytest.mark.parametrize("text, good", [("Collect 12 golden bricks", True), ("• all to the blacksmith", False),
                                         ("70114 to the blacksmith", False), ("Elrond: The map is old", True),
-                                        ("Ganoalv Fora goodness sake show Che map", False)])
+                                        ("Ganoalv Fora goodness sake show Che map", False),
+                                        ("guests V nom earlier mention a Cooö called 'chips' and I was "
+                                         "curious Co C n cy them", False),
+                                        ("I want a map", True)])
 def test_only_cleanly_read_text_gets_a_rough_translation(make, text, good):
     worker = make(Engine())
-    place = Place(Block(text, (0, 0, 100, 30), line_height=30), None)
+    place = caption(Block(text, (0, 0, 100, 30), line_height=30))
     assert worker._may_be_rough(place) is good
 
 
@@ -214,7 +217,7 @@ def test_cut_picture_has_room_for_letters_ocr_missed():
 def test_rough_translation_shows_while_google_is_slow(make):
     engine = Engine()
     fast = engine.read_many
-    engine.read_many = lambda pictures: (time.sleep(4.5), fast(pictures))[1]
+    engine.read_many = lambda pictures, *_: (time.sleep(4.5), fast(pictures))[1]
     worker = make(engine)
     assert watch(worker, screen(), times=32) == [("ÇEVRİMDIŞI", True)]
     assert watch(worker, screen(), times=20) == [("Gizli haritayı bul", False)]
@@ -232,22 +235,26 @@ def test_misread_text_is_left_alone_while_gemini_is_paused(make):
     assert len(tries) == 1
 
 
+def caption(block):
+    return Caption((1,), block, [Line(1, block, None)])
+
+
 def doubtful(worker, name):
     """One place with doubtful text, ready to be asked."""
-    place = Place(Block(name, (0, 0, 100, 30), line_height=30, sure=False), None)
+    place = caption(Block(name, (0, 0, 100, 30), line_height=30, sure=False))
     place.ready_at = 0.0
     return place
 
 
 def test_empty_answers_make_doubtful_questions_rare(make):
     engine = Engine()
-    engine.read_many = lambda pictures: [("", "") for _ in pictures]
+    engine.read_many = lambda pictures, *_: [("", "") for _ in pictures]
     worker, gaps = make(engine), []
     for i in range(7):
         worker._service._budget.ready = lambda urgent=True: True
         worker._read_places([doubtful(worker, f"noi{i}")], [b"x"], worker._service, 0.0, 0.0)
         gaps.append(worker._doubt_gap)
-    assert gaps[0] >= 3 and gaps == sorted(gaps) and gaps[-1] == 60
+    assert gaps[0] >= 3 and gaps == sorted(gaps) and gaps[-1] == 20
 
 
 def test_one_real_doubtful_text_makes_questions_normal_again(make):
@@ -259,9 +266,9 @@ def test_one_real_doubtful_text_makes_questions_normal_again(make):
 
 def test_empty_answer_for_clear_text_changes_nothing(make):
     engine = Engine()
-    engine.read_many = lambda pictures: [("", "") for _ in pictures]
+    engine.read_many = lambda pictures, *_: [("", "") for _ in pictures]
     worker = make(engine)
-    place = Place(Block("Find the map", (0, 0, 100, 30), line_height=30), None)
+    place = caption(Block("Find the map", (0, 0, 100, 30), line_height=30))
     worker._read_places([place], [b"x"], worker._service, 0.0, 0.0)
     assert worker._doubt_gap == 0.0
 
@@ -285,8 +292,8 @@ def test_doubtful_text_is_not_asked_during_the_gap(make):
 
 @pytest.mark.parametrize("took, hurry, low, high", [
     (0.02, False, 0.2, 0.26),   # a still picture: the usual pace
-    (0.20, False, 0.2, 0.40),   # a long reading: at least as long a rest
-    (0.50, False, 0.45, 0.80),  # a busy computer gets more air
+    (0.20, False, 0.05, 0.15),  # a talk is on: keep up with it
+    (0.50, False, 0.15, 0.50),  # a busy computer gets more air
     (0.10, True, 0.0, 0.05),    # a new clear text: at once
 ])
 def test_rest_between_readings(took, hurry, low, high):
@@ -294,7 +301,7 @@ def test_rest_between_readings(took, hurry, low, high):
 
 
 def test_rest_is_longer_when_nothing_was_read_for_a_while():
-    assert 0.4 <= rest_after(0.1, False, quiet=True) <= 0.6
+    assert rest_after(0.05, False, quiet=True) > rest_after(0.05, False)
     assert rest_after(0.1, True, quiet=True) < 0.05
 
 
@@ -312,3 +319,43 @@ def test_screen_without_english_becomes_quiet_and_english_ends_it(make):
 
 def test_image_library_does_not_wake_every_core():
     assert cv2.getNumThreads() <= 2
+
+
+def test_answer_is_put_on_the_screen_at_once(make):
+    engine = Engine()
+    fast = engine.read_many
+    engine.read_many = lambda pictures, *_: (time.sleep(0.8), fast(pictures))[1]
+    worker = make(engine)
+    shown = []
+    worker.screen.connect(lambda items: shown.append([i.text for i in items]), Qt.DirectConnection)
+    watch(worker, screen(), times=3)
+    shown.clear()
+    end = time.monotonic() + 2
+    while time.monotonic() < end and not worker.wake.is_set():
+        time.sleep(0.01)                   # nothing is read in the meantime
+    worker.show_answers()
+    assert shown[-1] == ["Gizli haritayı bul"]
+
+
+def test_second_look_does_not_read_the_screen_again(make):
+    worker, reads = make(Engine()), []
+    read = worker._read_screen
+    worker._read_screen = lambda p: (reads.append(1), read(p))[1]
+    worker._watch_screen(screen())
+    other = screen()
+    other[100:300, 100:300] = 90           # the picture moved on
+    worker._watch_screen(other)
+    assert len(reads) == 1
+    other[100:300, 100:300] = 160
+    worker._watch_screen(other.copy())
+    assert len(reads) == 2
+
+
+
+def test_cut_picture_leaves_out_the_next_line():
+    picture = np.zeros((400, 900, 3), np.uint8)
+    picture[100:123, 100:800] = 200      # the line
+    picture[132:155, 100:800] = (0, 0, 255)  # the next line, nine pixels below
+    piece = cv2.imdecode(np.frombuffer(cut_text(picture, (100, 100, 700, 23), 23), np.uint8), 1)
+    red = (piece[:, :, 2].astype(int) - piece[:, :, 0] > 120).any(axis=1).sum()
+    assert red <= 4

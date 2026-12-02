@@ -69,7 +69,9 @@ PICTURE_RULE = ("\n- Sana oyun ekranından kesilmiş numaralı küçük resimler
                 "yazıyı kendin oku ve Türkçeye çevir. Her resim için sırayla bir kayıt döndür: "
                 '"source" resimde okuduğun yazı, "turkish" Türkçesi. Resimde okunur bir yazı '
                 "yoksa, yazı zaten Türkçeyse veya yalnız sayı ve simgeyse ikisini de boş bırak. "
-                "Kenarda yarım kalmış harfleri yok say; düğme simgelerini yazma.")
+                "Kenarda yarım kalmış harfleri yok say; düğme simgelerini yazma. Yazı bir cümlenin "
+                "ortasından başlayıp yarıda kalabilir; yalnız resimdeki sözleri çevir, eksik "
+                "kalanı kendin tamamlama.")
 
 
 def build_prompt(game: str, names: list[str], tone: str) -> str:
@@ -107,24 +109,28 @@ def _quota_facts(error) -> tuple[float | None, bool]:
 class Budget:
     """Spreads questions so that no minute holds more than Google allows."""
 
-    BURST = 5        # questions that may follow each other at once
-    KEPT = 2         # of these, only for clear texts
+    WINDOW = 61.0
+    # share of the allowance used so far -> seconds to leave between two questions
+    GAPS = ((0.55, 0.0), (0.75, 2.0), (1.0, 4.0))
+    UNCLEAR_SHARE = 0.4  # doubtful texts may use only this much
 
     def __init__(self, per_minute: int, clock):
         self._clock, self._lock = clock, threading.Lock()
-        self._burst = min(self.BURST, per_minute)
-        self._every = 60.0 / max(1, per_minute - self._burst)  # seconds for one more question
-        self._left, self._seen = float(self._burst), clock()
-
-    def _now_left(self) -> float:
-        return min(self._burst, self._left + (self._clock() - self._seen) / self._every)
+        self._limit, self._taken = max(1, per_minute - 1), []
 
     def ready(self, urgent: bool = True) -> bool:
-        return self._now_left() >= (1 if urgent else 1 + self.KEPT)
+        now = self._clock()
+        with self._lock:
+            self._taken = [t for t in self._taken if now - t < self.WINDOW]
+            used, last = len(self._taken), self._taken[-1] if self._taken else -self.WINDOW
+        if used >= (self._limit if urgent else self.UNCLEAR_SHARE * self._limit):
+            return False
+        gap = next(gap for share, gap in self.GAPS if used < share * self._limit)
+        return now - last >= gap
 
     def take(self) -> None:
         with self._lock:
-            self._left, self._seen = max(0.0, self._now_left() - 1), self._clock()
+            self._taken.append(self._clock())
 
 
 def _is_long(text: str) -> bool:
@@ -153,6 +159,7 @@ class GeminiTranslator:
             "response_json_schema": {"type": "array", "items": {"type": "string"}}})
         self._picture_config = self._list_config.model_copy(update={
             "media_resolution": types.MediaResolution.MEDIA_RESOLUTION_MEDIUM,
+            "temperature": 0.0,
             "response_json_schema": {"type": "array", "items": {
                 "type": "object", "required": ["source", "turkish"],
                 "properties": {"source": {"type": "string"}, "turkish": {"type": "string"}}}}})
