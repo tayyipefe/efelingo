@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+logs/
+out/
+build/
+dist/
+local.properties
+settings.json
+*.key
