@@ -6,8 +6,10 @@ from PySide6.QtWidgets import (QFrame, QHBoxLayout, QInputDialog, QLabel, QLineE
 from .page_games import GamesPage
 from .page_notebook import NotebookPage
 from .page_place import PlacePage
+from .page_saves import SavesPage
 from .page_subtitle import SubtitlePage
 from .page_translation import TranslationPage
+from .saves import Saves
 from .settings import Settings
 from .talks import History, Notebook
 from .window_parts import STYLE
@@ -21,8 +23,9 @@ class SettingsWindow(QWidget):
     area_requested = Signal()
     move_requested = Signal()
     sample_requested = Signal()
+    intro_requested = Signal()
 
-    def __init__(self, settings: Settings, book: Notebook, history: History):
+    def __init__(self, settings: Settings, book: Notebook, history: History, saves: Saves):
         super().__init__()
         self.settings, self.book, self.history = settings, book, history
         self.setWindowTitle("Altyazı TR")
@@ -36,12 +39,13 @@ class SettingsWindow(QWidget):
         self.place = PlacePage(settings)
         self.notebook = NotebookPage(settings, book, history)
         self.translation = TranslationPage(settings)
+        self.saves = SavesPage(settings, saves)
         self._menu, self._pages = QListWidget(), QStackedWidget()
         self._menu.setObjectName("menu")
         self._menu.setFixedWidth(170)
         for title, page in (("Oyunlar", self.games), ("Altyazı", self.subtitle),
                             ("Yer", self.place), ("Defter", self.notebook),
-                            ("Çeviri", self.translation)):
+                            ("Çeviri", self.translation), ("Kayıt", self.saves)):
             self._menu.addItem(title)
             self._pages.addWidget(page)
         self._menu.currentRowChanged.connect(self._open_page)
@@ -59,6 +63,9 @@ class SettingsWindow(QWidget):
         self.place.move_requested.connect(self.move_requested)
         self.place.sample_requested.connect(self.sample_requested)
         self.translation.key_requested.connect(self.ask_key)
+        self.saves.replaced.connect(self._settings_replaced)
+        self.saves.changed.connect(self._save_timer.start)
+        self.saves.intro_requested.connect(self.intro_requested)
 
     def _build_layout(self) -> None:
         bar, row = QFrame(), QHBoxLayout()
@@ -88,8 +95,13 @@ class SettingsWindow(QWidget):
     def reload(self) -> None:
         self.games.reload()
         self.notebook.reload()
+        self.saves.reload()
         for page in (self.subtitle, self.place, self.translation):
             page.reload()
+
+    def _settings_replaced(self) -> None:
+        self.reload()
+        self._game_opened()
 
     def save_now(self) -> None:
         self._save_timer.stop()

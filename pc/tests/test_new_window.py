@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QPlainTextEdit
 
 from altyazitr.place_editor import PlaceEditor
 from altyazitr.settings import PRESET_REGIONS, Settings
+from altyazitr.saves import Saves
 from altyazitr.settings_window import SettingsWindow
 from altyazitr.talks import History, Notebook
 from altyazitr.window_finder import Rect
@@ -22,7 +23,8 @@ def app():
 @pytest.fixture
 def window(app, tmp_path):
     win = SettingsWindow(Settings.load(tmp_path / "settings.json"),
-                         Notebook(tmp_path / "defter.json"), History())
+                         Notebook(tmp_path / "defter.json"), History(),
+                         Saves(tmp_path / "kayitlar.json"))
     win.show_packs({JEDI: "357 hazır yazı", HOBBIT: "119 hazır yazı"})
     yield win
     win.close()
@@ -326,7 +328,8 @@ def test_picture_option_is_grey_without_gemini(window):
 def test_saved_choice_is_shown(app, tmp_path):
     settings = Settings.load(tmp_path / "settings.json")
     settings.data["read_pictures"], settings.data["engine"] = False, "local"
-    win = SettingsWindow(settings, Notebook(tmp_path / "d.json"), History())
+    win = SettingsWindow(settings, Notebook(tmp_path / "d.json"), History(),
+                         Saves(tmp_path / "k.json"))
     assert not win.translation.pictures.isChecked()
     assert win.translation.engine.value() == "local"
     win.close()

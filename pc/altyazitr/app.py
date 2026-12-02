@@ -20,6 +20,7 @@ from .packs import SHIPPED, GamePack, PackLibrary, read_text_file
 from .patch_file import PatchError, read_patch
 from .place_editor import PlaceEditor
 from .private import PrivateWords
+from .saves import Saves
 from .settings import APP_DIR, GENERAL, Settings
 from .settings_window import SettingsWindow
 from .single_instance import SingleInstance
@@ -71,7 +72,8 @@ class AltyaziApp(QObject):
         self.full = FullOverlay(self.settings.profile, not show_in_capture)
         self.history, self.book = History(), Notebook(APP_DIR / "defter.json")
         self._usage = Usage(APP_DIR / "usage.json")
-        self.window = SettingsWindow(self.settings, self.book, self.history)
+        self.saves = Saves(APP_DIR / "kayitlar.json")
+        self.window = SettingsWindow(self.settings, self.book, self.history, self.saves)
         self._state = "Başlıyor"
         self._editor: PlaceEditor | None = None
         self._hidden = False

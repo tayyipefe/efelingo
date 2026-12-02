@@ -61,6 +61,7 @@ DEFAULTS = {
     "private": [],              # texts with these names are never sent or translated
     "requests_per_minute": 15,  # the limit of free Gemini keys
     "window_title": "PS Remote Play",
+    "intro": True,              # the opening film
     "active_profile": GENERAL["game"],
     "profiles": [GENERAL, HOBBIT],
 }
@@ -154,6 +155,26 @@ class Settings:
             {**look, "game": game, "mode": "full", "region": list(GENERAL["region"])}))
         self.data["active_profile"] = game
         return game
+
+    def reset_game(self) -> None:
+        """The open game as it was at first; words the player wrote stay."""
+        old = self.profile
+        known = {p["game"]: p for p in (GENERAL, HOBBIT)}
+        start = known.get(old["game"]) or {
+            "game": old["game"], "mode": "full", "region": list(GENERAL["region"]),
+            "names": old["names"], "ocr_fixes": old["ocr_fixes"]}
+        fresh = complete_profile(start)
+        old.clear()
+        old.update(fresh)
+
+    def reset_all(self) -> None:
+        game = self.profile["game"]
+        for name in self.profile_names:
+            self.select_profile(name)
+            self.reset_game()
+        self.select_profile(game)
+        for key in ("engine", "local_model", "read_pictures"):
+            self.data[key] = DEFAULTS[key]
 
     def remove_profile(self, game: str) -> None:
         if game == GENERAL["game"]:  # the profile that works in every game always stays

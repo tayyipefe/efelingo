@@ -31,6 +31,9 @@
     "local_model": {
       "type": "string"
     },
+    "intro": {
+      "type": "boolean"
+    },
     "window_title": {
       "type": "string"
     },

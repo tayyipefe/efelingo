@@ -140,6 +140,30 @@ def test_a_small_file_cannot_fill_the_memory(tmp_path, monkeypatch):
         read_patch(path)
 
 
+@pytest.mark.parametrize("compress", [True, False])
+def test_many_texts_files_cannot_fill_the_memory_together(tmp_path, monkeypatch, compress):
+    one = locres(ROWS)
+    monkeypatch.setattr(patch_file, "BIGGEST", 3 * len(one))
+    path = tmp_path / "many.pak"
+    path.write_bytes(pak({f"x/{i}/Game.locres": one for i in range(3)}, compress))
+    assert len(read_patch(path)) == USABLE
+    path.write_bytes(pak({f"x/{i}/Game.locres": one for i in range(4)}, compress))
+    with pytest.raises(PatchError):
+        read_patch(path)
+
+
+def test_one_part_cannot_be_unpacked_again_and_again(tmp_path):
+    one = pak({NAME: locres(ROWS)})
+    start = struct.unpack_from("<Q", one, len(one) - 36)[0]
+    entry = one[start + 18:-44]
+    index = text("../../../") + struct.pack("<i", 500) + entry * 500
+    path = tmp_path / "again.pak"
+    path.write_bytes(one[:start] + index + struct.pack(
+        "<IIQQ", 0x5A6F12E1, 3, start, len(index)) + bytes(20))
+    with pytest.raises(PatchError):
+        read_patch(path)
+
+
 # finding -----------------------------------------------------------------------
 @pytest.fixture
 def texts():

@@ -8,7 +8,8 @@ from pathlib import Path
 
 from .patch_texts import fingerprint
 
-BIGGEST = 300_000_000        # bytes of one unpacked text file
+BIGGEST = 200_000_000        # bytes of all unpacked text files together
+MOST_FILES = 60              # text files in one patch, at most one for each language and part
 PAK_MAGIC = struct.pack("<I", 0x5A6F12E1)
 PAK_VERSIONS = range(3, 8)   # later versions keep their index in another form
 LOCRES_MAGIC = bytes.fromhex("0e147475674a03fc4a15909dc3377f1b")
@@ -87,7 +88,7 @@ def _text_files(data: bytes) -> list[bytes]:
         raise PatchError("Dosya yarım ya da bozuk")
     index = _Reader(data, start, start + size)
     index.text()
-    files = []
+    files, left = [], BIGGEST
     for _ in range(index.count(60)):
         name = index.text()
         offset, stored, full, method = index.unpack("<QQQI")
@@ -100,13 +101,14 @@ def _text_files(data: bytes) -> list[bytes]:
             raise PatchError("Bu yama şifreli")
         if method not in (PLAIN, ZLIB):
             raise PatchError("Bu yamanın sıkıştırması okunamıyor")
-        if full > BIGGEST:
+        if len(files) == MOST_FILES or max(full, 0 if method else stored) > left:
             raise PatchError("Bu yama çok büyük")
         head = 53 + (4 + 16 * len(blocks) if method else 0)
         if version >= 5:             # from here on the blocks count from the entry itself
             blocks = [(offset + a, offset + b) for a, b in blocks]
         files.append(_unpack(data, blocks, full) if method
                      else _Reader(data, offset + head).take(stored))
+        left -= len(files[-1])
     return files
 
 
