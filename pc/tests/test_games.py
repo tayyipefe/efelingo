@@ -100,3 +100,7 @@ def test_hobbit_profile_the_player_changed_stays(tmp_path):
 
 def test_hidden_names_start_empty(settings):
     assert settings.data["private"] == []
+
+
+def test_local_model_has_a_default(settings):
+    assert settings.data["local_model"] == "qwen3.5:9b"

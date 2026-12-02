@@ -16,15 +16,22 @@ from .log import get_logger
 from .overlay import Spot, SubtitleOverlay
 from .pack_builder import PackBuilder
 from .packs import SHIPPED, GamePack, PackLibrary, read_text_file
-from .settings import APP_DIR, Settings
+from .place_editor import PlaceEditor
+from .private import PrivateWords
+from .settings import APP_DIR, GENERAL, Settings
 from .settings_window import SettingsWindow
+from .talks import History, Notebook
 from .translation import ArgosTranslator, GeminiTranslator, TranslationService, build_prompt
+from .usage import Usage
 from .window_finder import Rect, find_game_window
 from .worker import SubtitleWorker
 
 SAMPLE = "Gandalf: Tanrı aşkına! Thorin, ona haritayı göster!"
 SAMPLE_SPOT = Spot((0.25, 0.82, 0.5, 0.045), (30, 26, 22))
 SAMPLE_MS = 5000
+STATUS_MS = 1500     # how often the open window shows the newest state
+LANGUAGES = (("both", "İkisi birden"), ("tr", "Yalnız Türkçe"),
+             ("english_first", "Önce İngilizce"))
 log = get_logger()
 
 
@@ -59,7 +66,11 @@ class AltyaziApp(QObject):
         self._argos = ArgosTranslator()
         self.overlay = SubtitleOverlay(self.settings.profile, not show_in_capture)
         self.full = FullOverlay(self.settings.profile, not show_in_capture)
-        self.window = SettingsWindow(self.settings)
+        self.history, self.book = History(), Notebook(APP_DIR / "defter.json")
+        self._usage = Usage(APP_DIR / "usage.json")
+        self.window = SettingsWindow(self.settings, self.book, self.history)
+        self._state = "Başlıyor"
+        self._editor: PlaceEditor | None = None
         self._hidden = False
         self._worker: SubtitleWorker | None = None
         self._picker: AreaPicker | None = None
@@ -67,7 +78,7 @@ class AltyaziApp(QObject):
         self.problem.connect(self._show_problem)
         self.window.look_changed.connect(self._apply_look)
         self.window.engine_changed.connect(self._apply_engine)
-        self.window.pack_changed.connect(self._apply_engine)
+        self.window.place_requested.connect(self.edit_place)
         self.window.pack_file_requested.connect(self.add_pack_file)
         self._show_packs()
         self.window.area_requested.connect(self.pick_area)
@@ -75,7 +86,11 @@ class AltyaziApp(QObject):
         self.window.sample_requested.connect(self.show_sample)
         self.overlay.offset_saved.connect(self.window.set_offset)
         self._hotkeys = Hotkeys(app, {
-            "T": self._pause.toggle, "M": self._next_mode, "H": self._toggle_hidden})
+            "T": self._pause.toggle, "M": self._next_mode, "H": self._toggle_hidden,
+            "L": self.next_language, "K": self.keep_sentence})
+        self._status_timer = QTimer(self, interval=STATUS_MS)
+        self._status_timer.timeout.connect(self._refresh_window)
+        self._status_timer.start()
 
     def start(self) -> None:
         threading.Thread(target=self._prepare_offline, daemon=True).start()
@@ -100,23 +115,29 @@ class AltyaziApp(QObject):
         self._pause.toggled.connect(self._toggle_pause)
         menu.addAction(self._status)
         menu.addAction(self._pause)
-        modes, group = menu.addMenu("Mod (Ctrl+Alt+M)"), QActionGroup(menu)
+        self._game_menu = menu.addMenu("Oyun")
+        self._game_menu.aboutToShow.connect(self._fill_games)
+        languages, group = menu.addMenu("Altyazı dili (Ctrl+Alt+L)"), QActionGroup(menu)
+        self._language_actions = {}
+        for key, label in LANGUAGES:
+            action = QAction(label, group, checkable=True)
+            action.triggered.connect(lambda _=False, k=key: self.choose_language(k))
+            languages.addAction(action)
+            self._language_actions[key] = action
+        keep = QAction("Son konuşmayı deftere kaydet (Ctrl+Alt+K)", menu)
+        keep.triggered.connect(self.keep_sentence)
+        menu.addAction(keep)
+        modes, group = menu.addMenu("Okunan yazılar (Ctrl+Alt+M)"), QActionGroup(menu)
         self._mode_actions = {}
-        for key, label in (("full", "Tam ekran (her yazı)"), ("above", "Üstte (altyazı)"),
-                           ("cover", "Üstüne kapat (altyazı)")):
+        for key, label in (("full", "Bütün yazılar"), ("above", "Yalnız altyazı, Türkçe üstte"),
+                           ("cover", "Yalnız altyazı, İngilizcenin üstüne")):
             action = QAction(label, group, checkable=True)
             action.triggered.connect(lambda _=False, k=key: self._choose_mode(k))
             modes.addAction(action)
             self._mode_actions[key] = action
-        self._pack_menu = menu.addMenu("Oyun paketi")
-        self._pack_menu.aboutToShow.connect(self._fill_packs)
-        self._profile_menu = menu.addMenu("Oyun profili")
-        self._profile_menu.aboutToShow.connect(self._fill_profiles)
-        for label, slot in (("Örnek altyazı göster", self.show_sample),
-                            ("Ayarlar...", self.open_settings)):
-            action = QAction(label, menu)
-            action.triggered.connect(slot)
-            menu.addAction(action)
+        action = QAction("Pencereyi aç...", menu)
+        action.triggered.connect(self.open_settings)
+        menu.addAction(action)
         menu.addSeparator()
         leave = QAction("Çıkış", menu)
         leave.triggered.connect(self._app.quit)
@@ -131,6 +152,7 @@ class AltyaziApp(QObject):
 
     def _check_mode(self) -> None:
         self._mode_actions[self.settings.profile["mode"]].setChecked(True)
+        self._language_actions[self.settings.profile["language"]].setChecked(True)
 
     def _choose_mode(self, mode: str) -> None:
         self.settings.profile["mode"] = mode
@@ -145,25 +167,53 @@ class AltyaziApp(QObject):
         self.tray.showMessage("Altyazı TR", f"Mod: {self._mode_actions[mode].text()}",
                               make_icon(), 1500)
 
+    # languages and notebook ------------------------------------------------------
+    def choose_language(self, language: str) -> None:
+        self.settings.profile["language"] = language
+        self.settings.save()
+        self.window.reload()
+        self._apply_look()
+
+    def next_language(self) -> None:
+        order = [key for key, _ in LANGUAGES]
+        language = order[(order.index(self.settings.profile["language"]) + 1) % len(order)]
+        self.choose_language(language)
+        self._say(f"Altyazı dili: {dict(LANGUAGES)[language]}")
+
+    def keep_sentence(self) -> None:
+        talk = self.history.last()
+        if talk is None:
+            self._say("Henüz kaydedilecek bir konuşma yok")
+            return
+        new = self.book.add(talk.english, talk.turkish, self.settings.profile["game"])
+        self._say("Deftere kaydedildi: " if new else "Zaten defterinde: ", talk.english)
+        self.window.notebook.reload()
+
+    def _say(self, text: str, more: str = "") -> None:
+        self.tray.showMessage("Altyazı TR", text + more, make_icon(), 1500)
+
+    def _refresh_window(self) -> None:
+        if not self.window.isVisible() or self._service is None:
+            return
+        gemini = bool(self.settings.gemini_key) and self.settings.data["engine"] == "gemini"
+        self.window.show_status(self.settings.profile["game"], self._service.engine_now,
+                                self._usage.left() if gemini else None, self._state)
+        if self.window.notebook.isVisible():
+            self.window.notebook.reload()
+
     def _toggle_hidden(self) -> None:
         self._hidden = not self._hidden
         self.full.set_hidden(self._hidden)
         self.overlay.set_hidden(self._hidden)
 
     # game packs ----------------------------------------------------------------
-    def _fill_packs(self) -> None:
-        self._pack_menu.clear()
-        for game in ["", *self._library.games]:
-            action = QAction(game or "Paket kullanma", self._pack_menu, checkable=True)
-            action.setChecked(game == self.settings.data["pack"])
-            action.triggered.connect(lambda _=False, g=game: self._choose_pack(g))
-            self._pack_menu.addAction(action)
-
-    def _choose_pack(self, game: str) -> None:
-        self.settings.data["pack"] = game
-        self.settings.save()
-        self._show_packs()
-        self._apply_engine()
+    def _fill_games(self) -> None:
+        self._game_menu.clear()
+        for game in self.window.games.names():
+            action = QAction(game, self._game_menu, checkable=True)
+            action.setChecked(game == self.settings.profile["game"])
+            action.triggered.connect(lambda _=False, g=game: self.window.games.choose(g))
+            self._game_menu.addAction(action)
 
     def _show_packs(self) -> None:
         about = {}
@@ -197,25 +247,18 @@ class AltyaziApp(QObject):
         self._show_packs()
         self.window.show_pack_end(new, message)
 
-    def _fill_profiles(self) -> None:
-        self._profile_menu.clear()
-        for game in self.settings.profile_names:
-            action = self._profile_menu.addAction(game)
-            action.setCheckable(True)
-            action.setChecked(game == self.settings.profile["game"])
-            action.triggered.connect(
-                lambda _=False, g=game: self.window.profile_box.setCurrentText(g))
-
     def open_settings(self) -> None:
         self.window.reload()
         self.window.show()
+        self._refresh_window()
         self.window.raise_()
         self.window.activateWindow()
 
     # engine and worker ---------------------------------------------------------
     def _make_service(self) -> TranslationService:
         profile, online = self.settings.profile, None
-        pack = self._pack = self._library.load(self.settings.data["pack"])
+        general = profile["game"] == GENERAL["game"]
+        pack = self._pack = self._library.load("" if general else profile["game"])
         game = pack.game or profile["game"]
         if self.settings.gemini_key and self.settings.data["engine"] == "gemini":
             try:
@@ -242,7 +285,7 @@ class AltyaziApp(QObject):
         self._service = TranslationService(
             online, self._argos, self._cache, game, on_problem=self.problem.emit,
             pictures=pictures, per_minute=self.settings.data["requests_per_minute"], pack=pack,
-            local=local)
+            local=local, private=PrivateWords(self.settings.data["private"]), usage=self._usage)
         return self._service
 
     def _start_worker(self) -> None:
@@ -254,6 +297,7 @@ class AltyaziApp(QObject):
         worker.screen.connect(self.full.show_items)
         worker.moved.connect(self.overlay.follow)
         worker.moved.connect(self.full.follow)
+        worker.talked.connect(self.history.add)
         worker.status.connect(self._set_status)
         self._worker = worker
         worker.start()
@@ -268,6 +312,7 @@ class AltyaziApp(QObject):
             self._worker.configure(self._make_service(), self.settings.profile)
 
     def _set_status(self, text: str) -> None:
+        self._state = text
         self._status.setText(text)
         self.tray.setToolTip(f"Altyazı TR: {text}")
 
@@ -296,6 +341,14 @@ class AltyaziApp(QObject):
         self.overlay.follow(self._game_rect())
         self.overlay.show_text(SAMPLE, False, SAMPLE_SPOT)
         QTimer.singleShot(SAMPLE_MS, self.overlay.hide_text)
+
+    def edit_place(self) -> None:
+        if self._editor is not None:
+            self._editor.close()
+        self._editor = PlaceEditor(self._game_rect(), self.settings.profile["own_place"])
+        self._editor.placed.connect(self.window.set_own_place)
+        self._editor.show()
+        self._editor.raise_()
 
     def edit_position(self) -> None:
         if not self.overlay.text:
