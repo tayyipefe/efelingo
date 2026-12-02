@@ -7,11 +7,12 @@ import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 
-from .buttons import has_token, offline_with_buttons, plain, tidy
+from .buttons import fill_tokens, has_token, offline_with_buttons, plain, tidy
 from .cache import TranslationCache
 from .common_words import common_translation, turkish_upper
 from .language import looks_turkish
 from .packs import GamePack
+from .phrases import common_phrase
 from .log import get_logger
 from .screen_text import reads_clean, worth_translating
 from .text_logic import split_speaker
@@ -406,7 +407,7 @@ class TranslationService:
 
     def prefetch(self, text: str) -> None:
         """Let the local model translate a cleanly read text before it is asked."""
-        if (text in self._early or not self.one_by_one or not self._local.free
+        if (text in self._early or not self._local_ready() or not self._local.free
                 or not reads_clean(plain(text)) or not worth_translating(plain(text), [])
                 or _is_long(text) and self._cache.get(f"{self._game}#yerel", text)
                 or self.known(text)):
@@ -414,6 +415,22 @@ class TranslationService:
         for old in list(self._early)[:max(0, len(self._early) - MAX_EARLY)]:
             del self._early[old]
         self._early[text] = self._early_pool.submit(self._local.translate, text)
+
+    def quick(self, text: str) -> Translation:
+        """Something good enough to read until the real answer comes."""
+        if self._local_ready():
+            answer = tidy(self._local_answer(text))
+            if answer:
+                return Translation(answer, offline=False)
+        return self.translate_offline(text)
+
+    def game_started(self) -> None:
+        if self._local is not None:
+            self._local.wake()
+
+    def game_ended(self) -> None:
+        if self._local is not None:
+            self._local.rest()
 
     def _local_answer(self, text: str) -> str:
         early = self._early.get(text)
@@ -426,9 +443,19 @@ class TranslationService:
 
     def known(self, text: str) -> str | None:
         """Turkish that needs no question: a common game word or a line of the game pack."""
-        found = self._pack.find(text) or common_translation(text)
+        found = self._look_up(text)
+        if found is None:
+            speaker, body = split_speaker(text)
+            found = self._look_up(body) if speaker is not None else None
+            return f"{speaker}: {found}" if found else None
+        return found
+
+    def _look_up(self, text: str) -> str | None:
+        found = self._pack.find(text) or common_phrase(text) or common_translation(text)
         # a line without its buttons would hide what to press
-        return None if found and has_token(text) and not has_token(found) else found
+        if not found or has_token(text) and not has_token(found):
+            return None
+        return fill_tokens(found, text)
 
     def prepare(self, texts: list[str]) -> list[str] | None:
         """Translations for a pack; None when Google gives no answer now."""
@@ -454,6 +481,10 @@ class TranslationService:
     def one_by_one(self) -> bool:
         """The local model answers text by text, so none waits for another."""
         return self._local_ready() and not self._may_ask_gemini()
+
+    @property
+    def local_ready(self) -> bool:
+        return self._local_ready()
 
     def _local_ready(self) -> bool:
         return self._local is not None and self._local.ready

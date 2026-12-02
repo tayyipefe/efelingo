@@ -37,16 +37,16 @@ def cache(tmp_path):
 
 def test_main_engine_is_used_first(cache):
     online, offline = FakeEngine("G "), FakeEngine("A ")
-    result = TranslationService(online, offline, cache).translate("Hello there.")
-    assert (result.text, result.offline) == ("G Hello there.", False)
+    result = TranslationService(online, offline, cache).translate("Grab the crate.")
+    assert (result.text, result.offline) == ("G Grab the crate.", False)
     assert offline.calls == []
 
 
 def test_repeated_line_comes_from_the_cache(cache):
     online = FakeEngine("G ")
     service = TranslationService(online, FakeEngine(), cache)
-    service.translate("Hello there.")
-    result = service.translate("hello  there.")
+    service.translate("Grab the crate.")
+    result = service.translate("grab  the crate.")
     assert result.cached is True
     assert len(online.calls) == 1
 
@@ -68,14 +68,14 @@ def test_games_do_not_share_cached_lines(cache):
 
 def test_offline_engine_takes_over_on_error(cache):
     service = TranslationService(FakeEngine(error=OSError("no net")), FakeEngine("A "), cache)
-    result = service.translate("Hello there.")
-    assert (result.text, result.offline) == ("A Hello there.", True)
+    result = service.translate("Grab the crate.")
+    assert (result.text, result.offline) == ("A Grab the crate.", True)
 
 
 def test_offline_result_is_not_cached(cache):
     service = TranslationService(FakeEngine(error=OSError()), FakeEngine("A "), cache)
-    service.translate("Hello there.")
-    assert cache.get("", "Hello there.") is None
+    service.translate("Grab the crate.")
+    assert cache.get("", "Grab the crate.") is None
 
 
 def test_failing_engine_is_not_retried_during_the_pause(cache):
@@ -102,8 +102,8 @@ def test_quota_error_pauses_longer(cache):
 
 
 def test_without_a_key_the_offline_engine_is_used(cache):
-    result = TranslationService(None, FakeEngine("A "), cache).translate("Hello there.")
-    assert (result.text, result.offline) == ("A Hello there.", True)
+    result = TranslationService(None, FakeEngine("A "), cache).translate("Grab the crate.")
+    assert (result.text, result.offline) == ("A Grab the crate.", True)
 
 
 def test_offline_engine_never_translates_the_speaker_name(cache):
@@ -121,7 +121,7 @@ def test_no_engine_at_all_gives_no_text(cache):
 def test_empty_answer_counts_as_failure(cache):
     online = FakeEngine()
     online.translate = lambda text: "  "
-    result = TranslationService(online, FakeEngine("A "), cache).translate("Hello there.")
+    result = TranslationService(online, FakeEngine("A "), cache).translate("Grab the crate.")
     assert result.offline is True
 
 
@@ -358,7 +358,7 @@ def paused_for(error, problems=None):
     clock = Clock()
     service = TranslationService(FakeEngine(error=error), FakeEngine(), NoCache(), clock=clock,
                                  on_problem=(problems if problems is not None else []).append)
-    service.translate("Hello there.")
+    service.translate("Grab the crate.")
     while not service.online_ready() and clock.now < 10_000:
         clock.now += 1
     return clock.now
@@ -488,7 +488,7 @@ def test_known_game_words_need_no_question(cache):
 def test_stuck_offline_answer_is_dropped(cache, answer):
     stuck = FakeEngine()
     stuck.translate = lambda text: answer
-    assert TranslationService(None, stuck, cache).translate("Hello there.").text == ""
+    assert TranslationService(None, stuck, cache).translate("Grab the crate.").text == ""
 
 
 def test_normal_repetition_is_kept(cache):

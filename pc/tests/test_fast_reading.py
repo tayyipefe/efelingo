@@ -166,18 +166,18 @@ def early(tmp_path):
 
 def test_clean_text_is_translated_before_it_is_asked(early):
     service, local = early
-    service.prefetch("Stay close to me!")
+    service.prefetch("Stay close to the wall!")
     time.sleep(0.35)
     started = time.perf_counter()
-    assert service.read_many([b"p"], ["Stay close to me!"])[0].text == "TR"
-    assert time.perf_counter() - started < 0.1 and local.texts == ["Stay close to me!"]
+    assert service.read_many([b"p"], ["Stay close to the wall!"])[0].text == "TR"
+    assert time.perf_counter() - started < 0.1 and local.texts == ["Stay close to the wall!"]
 
 
 def test_question_waits_for_the_one_that_is_already_running(early):
     service, local = early
-    service.prefetch("Stay close to me!")
-    assert service.read_many([b"p"], ["Stay close to me!"])[0].text == "TR"
-    assert local.texts == ["Stay close to me!"]
+    service.prefetch("Stay close to the wall!")
+    assert service.read_many([b"p"], ["Stay close to the wall!"])[0].text == "TR"
+    assert local.texts == ["Stay close to the wall!"]
 
 
 @pytest.mark.parametrize("text", ["Sfay clcse ta mc", "R2", "Uzaktan Oynama bağlandı."])
@@ -186,14 +186,6 @@ def test_unclear_text_is_not_translated_early(early, text):
     service.prefetch(text)
     time.sleep(0.1)
     assert local.texts == []
-
-
-def test_no_early_questions_while_gemini_answers(tmp_path):
-    cache, local = TranslationCache(tmp_path / "c.db"), Local()
-    TranslationService(Engine(), Engine(), cache, "x", pictures=True, local=local).prefetch("Stay close to me!")
-    time.sleep(0.1)
-    assert local.texts == []
-    cache.close()
 
 
 def test_text_above_the_band_is_found_when_the_picture_stands_still(worker):

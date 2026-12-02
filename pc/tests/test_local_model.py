@@ -139,7 +139,7 @@ def test_model_leaves_the_graphics_memory_at_the_end(server, local):
 class Local:
     ready, free = True, True
 
-    def __init__(self, read="Hurry! End it!", turkish="Çabuk! Bitir şunu!"):
+    def __init__(self, read="Grab the crate now!", turkish="Çabuk! Bitir şunu!"):
         self._read, self._turkish, self.pictures, self.texts, self.woken = read, turkish, [], [], 0
 
     def read(self, picture):
@@ -162,7 +162,7 @@ class Gemini:
         self.asked += 1
         if self.error:
             raise self.error
-        return [("Hurry! End it!", "Acele et!") for _ in pictures]
+        return [("Grab the crate now!", "Acele et!") for _ in pictures]
 
     def translate(self, text):
         self.asked += 1
@@ -189,14 +189,14 @@ def service(cache, online, local, **more):
 
 def test_gemini_comes_first(cache):
     local = Local()
-    result = service(cache, Gemini(), local).read_many([b"p"], ["Hurry! End it!"])[0]
+    result = service(cache, Gemini(), local).read_many([b"p"], ["Grab the crate now!"])[0]
     assert (result.text, result.engine) == ("Acele et!", "Gemini") and local.texts == []
 
 
 def test_local_model_takes_over_at_once_when_gemini_refuses(cache):
     local = Local()
     s = service(cache, Gemini(QuotaError("dolu", seconds=600.0)), local)
-    result = s.read_many([b"p"], ["Hurry! End it!"])[0]
+    result = s.read_many([b"p"], ["Grab the crate now!"])[0]
     assert (result.text, result.engine, result.offline) == ("Çabuk! Bitir şunu!", "Qwen", False)
     assert s.online_ready() and s.may_ask() and s.reads_pictures and s.one_by_one
 
@@ -218,8 +218,8 @@ def test_cleanly_read_text_needs_no_picture(cache):
 def test_misread_text_is_read_from_its_picture(cache):
     local = Local()
     result = service(cache, None, local).read_many([b"p"], ["Hunny! Eno ic!"])[0]
-    assert local.pictures == [b"p"] and local.texts == ["Hurry! End it!"]
-    assert result.source == "Hurry! End it!"
+    assert local.pictures == [b"p"] and local.texts == ["Grab the crate now!"]
+    assert result.source == "Grab the crate now!"
 
 
 @pytest.mark.parametrize("read", ["", "xq zzt", "Uzaktan Oynama bağlandı.", "12 / 30"])
@@ -258,10 +258,10 @@ def test_without_answer_from_the_local_model_there_is_no_reading(cache):
 
 
 def test_subtitle_modes_use_the_local_model_before_argos(cache):
-    assert service(cache, None, Local()).translate("Hurry!").text == "Çabuk! Bitir şunu!"
+    assert service(cache, None, Local()).translate("Grab the other crate!").text == "Çabuk! Bitir şunu!"
     sleeping = Local()
     sleeping.ready = False
-    assert service(cache, None, sleeping).translate("Hurry!").text == "argos"
+    assert service(cache, None, sleeping).translate("Grab the other crate!").text == "argos"
 
 
 def test_local_model_is_woken_when_gemini_stays_away_for_long(cache):
@@ -274,3 +274,41 @@ def test_local_model_is_woken_when_gemini_stays_away_for_long(cache):
 
 def test_packs_can_be_filled_by_the_local_model(cache):
     assert service(cache, None, Local()).prepare(["a", "b"]) == ["Çabuk! Bitir şunu!"] * 2
+
+
+def test_quick_translation_comes_from_the_local_model_when_it_is_there(cache):
+    local = Local()
+    s = service(cache, Gemini(), local)
+    assert (s.quick("Grab the other crate!").text, s.quick("Grab the other crate!").offline) == ("Çabuk! Bitir şunu!", False)
+    local.ready = False
+    assert service(cache, Gemini(), local).quick("Grab the third crate!").offline is True
+
+
+def test_early_work_is_done_beside_gemini_too(cache):
+    local = Local()
+    s = service(cache, Gemini(), local)
+    s.prefetch("Grab the other crate!")
+    s._early["Grab the other crate!"].result(timeout=2)
+    assert local.texts == ["Grab the other crate!"]
+
+
+def test_game_wakes_the_model_and_its_end_lets_it_rest(cache):
+    class Sleeper(Local):
+        rested = 0
+
+        def rest(self):
+            self.rested += 1
+    local = Sleeper()
+    s = service(cache, Gemini(), local)
+    s.game_started()
+    s.game_ended()
+    assert (local.woken, local.rested) == (1, 1)
+    service(cache, Gemini(), None).game_started()  # works without a local model
+    service(cache, Gemini(), None).game_ended()
+
+
+def test_resting_model_leaves_the_graphics_memory_and_can_come_back(server, local):
+    local.rest()
+    assert server.asked[-1][1]["keep_alive"] == 0 and local.ready is False
+    local.prepare()
+    assert local.ready is True

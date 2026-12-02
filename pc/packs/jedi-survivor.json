@@ -1,61 +1,1568 @@
 {
   "game": "Star Wars Jedi: Survivor",
-  "notes": "Yıldız Savaşları evreninde geçen aksiyon macera oyunu. Cal Kestis adında bir Jedi ve droidi BD-1 İmparatorluk'tan kaçar. Konuşmalar doğal, kısa ve yer yer esprili. Türkçe Yıldız Savaşları terimlerini kullan.",
+  "notes": "Yıldız Savaşları evreninde geçen aksiyon macera oyunu. Jedi Cal Kestis ve küçük droidi BD-1 İmparatorluk'tan kaçar; ekip arkadaşı Bode ile şakalaşır, birbirlerine 'sen' derler. İmparatorluk askerleri sert ve kısa konuşur, senatör ve subaylar resmî konuşur. Türkçe Yıldız Savaşları terimlerini kullan.",
   "names": [
-    "Cal", "Cal Kestis", "Kestis", "BD-1", "BD", "Bode", "Bode Akuna", "Merrin", "Greez", "Greez Dritus", "Cere",
-    "Cere Junda", "Cordova", "Eno Cordova", "Dagan", "Dagan Gera", "Santari Khri", "Rayvis", "Zee", "Turgle",
-    "Skoova", "Skoova Stev", "Doma", "Doma Dendra", "Caij", "Caij Vanda", "Mosey", "Pili", "Pili Walde", "Toa",
-    "Moran", "Monk", "Ashe", "Gabs", "Bravo", "Lizz", "K60", "Koob", "Daho Sejan", "Denvik", "Kata", "Vader",
-    "Darth Vader", "Mantis", "Stinger Mantis", "Coruscant", "Koboh", "Jedha", "Tanalorr", "Nova Garon", "Carida",
-    "Rambler's Reach", "Pyloon's Saloon", "Shattered Moon", "Nekko", "Gen'Dai", "Jedi", "Sith", "Padawan", "Star Wars"
+    "Cal",
+    "Cal Kestis",
+    "Kestis",
+    "BD-1",
+    "BD",
+    "Bode",
+    "Bode Akuna",
+    "Merrin",
+    "Greez",
+    "Greez Dritus",
+    "Cere",
+    "Cere Junda",
+    "Cordova",
+    "Eno Cordova",
+    "Dagan",
+    "Dagan Gera",
+    "Santari Khri",
+    "Rayvis",
+    "Zee",
+    "Turgle",
+    "Skoova",
+    "Skoova Stev",
+    "Doma",
+    "Doma Dendra",
+    "Caij",
+    "Caij Vanda",
+    "Mosey",
+    "Pili",
+    "Pili Walde",
+    "Toa",
+    "Moran",
+    "Monk",
+    "Ashe",
+    "Gabs",
+    "Bravo",
+    "Lizz",
+    "K60",
+    "Koob",
+    "Daho Sejan",
+    "Denvik",
+    "Kata",
+    "Vader",
+    "Darth Vader",
+    "Mantis",
+    "Stinger Mantis",
+    "Coruscant",
+    "Koboh",
+    "Jedha",
+    "Tanalorr",
+    "Nova Garon",
+    "Carida",
+    "Rambler's Reach",
+    "Pyloon's Saloon",
+    "Shattered Moon",
+    "Nekko",
+    "Gen'Dai",
+    "Jedi",
+    "Sith",
+    "Padawan",
+    "Star Wars",
+    "Sejan",
+    "Senator Sejan",
+    "Saw Gerrera",
+    "Saw",
+    "Jaro Tapal",
+    "Utapau",
+    "Norsid",
+    "Desi",
+    "CSF"
   ],
   "terms": {
-    "Force": "Güç", "the Force": "Güç", "Lightsaber": "Işın kılıcı", "Blaster": "Blaster", "Droid": "Droid",
-    "Empire": "İmparatorluk", "Imperial": "İmparatorluk", "Stormtrooper": "Stormtrooper", "Scout Trooper": "Keşif askeri",
-    "Purge Trooper": "Tasfiye askeri", "Senator": "Senatör", "Yacht": "Yat", "Heist": "Soygun", "Crew": "Ekip",
-    "Holomap": "Holoharita", "Databank": "Veri bankası", "Stance": "Duruş", "Single": "Tek", "Double-Bladed": "Çift taraflı",
-    "Dual Wield": "Çift kılıç", "Crossguard": "Kabzalı", "Stim": "Şifa iğnesi", "Stims": "Şifa iğneleri",
-    "Stim Canister": "Şifa iğnesi", "Meditation Point": "Meditasyon noktası", "Skill Point": "Yetenek puanı", "Perk": "Avantaj",
-    "Force Echo": "Güç yankısı", "Force Push": "Güç itişi", "Force Pull": "Güç çekişi", "Force Tear": "Güç yarığı",
-    "Parry": "Savuşturma", "Block Meter": "Blok göstergesi", "Wall Run": "Duvar koşusu", "Ascension Cable": "Tırmanma halatı",
-    "High Republic": "Yüce Cumhuriyet", "Bedlam Raiders": "Bedlam Yağmacıları", "Priorite Shard": "Priorite parçası",
-    "Jedi Chamber": "Jedi odası", "Rumor": "Söylenti", "Bounty": "Ödül avı", "Bounty Hunter": "Ödül avcısı", "Cantina": "Kantina",
-    "Chest": "Sandık", "Treasure": "Hazine", "Essence": "Öz", "Objective": "Hedef", "Fast Travel": "Hızlı yolculuk", "Workbench": "Tezgâh"
+    "Force": "Güç",
+    "the Force": "Güç",
+    "Lightsaber": "Işın kılıcı",
+    "Blaster": "Blaster",
+    "Droid": "Droid",
+    "Empire": "İmparatorluk",
+    "Imperial": "İmparatorluk",
+    "Stormtrooper": "Stormtrooper",
+    "Scout Trooper": "Keşif askeri",
+    "Purge Trooper": "Tasfiye askeri",
+    "Senator": "Senatör",
+    "Yacht": "Yat",
+    "Heist": "Soygun",
+    "Crew": "Ekip",
+    "Holomap": "Holoharita",
+    "Databank": "Veri bankası",
+    "Stance": "Duruş",
+    "Single": "Tek",
+    "Double-Bladed": "Çift taraflı",
+    "Dual Wield": "Çift kılıç",
+    "Crossguard": "Kabzalı",
+    "Stim": "Şifa iğnesi",
+    "Stims": "Şifa iğneleri",
+    "Stim Canister": "Şifa iğnesi",
+    "Meditation Point": "Meditasyon noktası",
+    "Skill Point": "Yetenek puanı",
+    "Perk": "Avantaj",
+    "Force Echo": "Güç yankısı",
+    "Force Push": "Güç itişi",
+    "Force Pull": "Güç çekişi",
+    "Force Tear": "Güç yarığı",
+    "Parry": "Savuşturma",
+    "Block Meter": "Blok göstergesi",
+    "Wall Run": "Duvar koşusu",
+    "Ascension Cable": "Tırmanma halatı",
+    "High Republic": "Yüce Cumhuriyet",
+    "Bedlam Raiders": "Bedlam Yağmacıları",
+    "Priorite Shard": "Priorite parçası",
+    "Jedi Chamber": "Jedi odası",
+    "Rumor": "Söylenti",
+    "Bounty": "Ödül avı",
+    "Bounty Hunter": "Ödül avcısı",
+    "Cantina": "Kantina",
+    "Chest": "Sandık",
+    "Treasure": "Hazine",
+    "Essence": "Öz",
+    "Objective": "Hedef",
+    "Fast Travel": "Hızlı yolculuk",
+    "Workbench": "Tezgâh",
+    "comms": "telsiz",
+    "intel": "istihbarat",
+    "blaster bolt": "lazer",
+    "underworld": "yeraltı dünyası",
+    "platoon": "müfreze",
+    "dock": "iskele",
+    "curfew": "sokağa çıkma yasağı",
+    "noodle shop": "erişteci",
+    "grapple": "kanca",
+    "Master": "Usta",
+    "lift": "asansör",
+    "credits": "kredi"
   },
   "lines": [
-    ["JOURNEY", "YOLCULUK"], ["CUSTOMIZATION", "ÖZELLEŞTİRME"], ["ABILITIES", "YETENEKLER"], ["DATABANK", "VERİ BANKASI"],
-    ["TACTICAL GUIDE", "TAKTİK REHBERİ"], ["MAIN OBJECTIVE", "ANA HEDEF"], ["OBJECTIVE", "HEDEF"], ["NEW OBJECTIVE", "YENİ HEDEF"],
-    ["OBJECTIVE UPDATED", "HEDEF GÜNCELLENDİ"], ["OBJECTIVE COMPLETE", "HEDEF TAMAMLANDI"], ["RECENT", "SON OLANLAR"],
-    ["RECENT CONVERSATIONS", "SON KONUŞMALAR"], ["UNDISCOVERED", "KEŞFEDİLMEDİ"], ["SHOW ON HOLOMAP", "HOLOHARİTADA GÖSTER"],
-    ["HOLOMAP", "HOLOHARİTA"], ["ACTIVATE PHOTO MODE", "FOTOĞRAF MODUNU AÇ"], ["PHOTO MODE", "FOTOĞRAF MODU"],
-    ["CLOSE", "KAPAT"], ["SELECT", "SEÇ"], ["BACK", "GERİ"], ["CONTINUE", "DEVAM ET"], ["VIEW", "GÖRÜNTÜLE"], ["DETAILS", "AYRINTILAR"],
-    ["SEE ALL STANCES", "TÜM DURUŞLARI GÖR"], ["STANCES", "DURUŞLAR"], ["STANCE", "DURUŞ"], ["CUSTOMIZE CAL", "CAL'I ÖZELLEŞTİR"],
-    ["CUSTOMIZE BD-1", "BD-1'İ ÖZELLEŞTİR"], ["CUSTOMIZE LIGHTSABER", "IŞIN KILICINI ÖZELLEŞTİR"],
-    ["LIGHTSABER CUSTOMIZATION", "IŞIN KILICI ÖZELLEŞTİRME"], ["SKILL POINT ACQUIRED", "YETENEK PUANI KAZANILDI"],
-    ["SKILL POINTS", "YETENEK PUANLARI"], ["SKILL LEARNED", "YETENEK ÖĞRENİLDİ"], ["SKILL LEARNED: LUNGING STRIKE", "YETENEK ÖĞRENİLDİ: HAMLELİ VURUŞ"],
-    ["SKILL TREE", "YETENEK AĞACI"], ["LEARN SKILL", "YETENEĞİ ÖĞREN"], ["HOLD TO LEARN", "ÖĞRENMEK İÇİN BASILI TUT"],
-    ["NEW PATHWAY", "YENİ YOL"], ["NEW PATHWAY AVAILABLE", "YENİ YOL AÇILDI"], ["SHORTCUT UNLOCKED", "KESTİRME AÇILDI"],
-    ["DATABANK UPDATED", "VERİ BANKASI GÜNCELLENDİ"], ["DATABANK UPDATED CHARACTERS", "VERİ BANKASI GÜNCELLENDİ: KARAKTERLER"],
-    ["CHARACTERS", "KARAKTERLER"], ["ENEMIES", "DÜŞMANLAR"], ["LOCATIONS", "YERLER"], ["COLLECTIBLES", "TOPLANABİLİRLER"],
-    ["CHESTS", "SANDIKLAR"], ["TREASURES", "HAZİNELER"], ["UPGRADES", "GELİŞTİRMELER"], ["ESSENCES", "ÖZLER"],
-    ["FORCE ECHO", "GÜÇ YANKISI"], ["MEDITATE", "MEDİTASYON YAP"], ["REST", "DİNLEN"], ["REST HERE", "BURADA DİNLEN"],
-    ["RESTING WILL RESPAWN ENEMIES", "DİNLENİRSEN DÜŞMANLAR GERİ GELİR"], ["FAST TRAVEL", "HIZLI YOLCULUK"], ["PERKS", "AVANTAJLAR"],
-    ["EQUIP", "KUŞAN"], ["EQUIPPED", "KUŞANILDI"], ["UNLOCKED", "AÇILDI"], ["LOCKED", "KİLİTLİ"], ["NEW", "YENİ"], ["LIVE", "CANLI"],
-    ["RUMORS", "SÖYLENTİLER"], ["RUMOR", "SÖYLENTİ"], ["RUMOR ADDED", "SÖYLENTİ EKLENDİ"], ["BOUNTIES", "ÖDÜL AVLARI"],
-    ["CHECKPOINT", "KAYIT NOKTASI"], ["SAVING", "KAYDEDİLİYOR"], ["LOADING", "YÜKLENİYOR"], ["RESPAWN", "YENİDEN DOĞ"],
-    ["RESTART FROM CHECKPOINT", "KAYIT NOKTASINDAN BAŞLA"], ["EXIT TO MAIN MENU", "ANA MENÜYE ÇIK"], ["EXIT GAME", "OYUNDAN ÇIK"],
-    ["NEW GAME", "YENİ OYUN"], ["NEW JOURNEY", "YENİ YOLCULUK"], ["LOAD GAME", "OYUN YÜKLE"], ["SETTINGS", "AYARLAR"], ["OPTIONS", "SEÇENEKLER"],
-    ["GAMEPLAY", "OYNANIŞ"], ["CONTROLS", "KONTROLLER"], ["VISUALS", "GÖRÜNTÜ"], ["AUDIO", "SES"], ["ACCESSIBILITY", "ERİŞİLEBİLİRLİK"],
-    ["DIFFICULTY", "ZORLUK"], ["STORY MODE", "HİKÂYE MODU"], ["JEDI PADAWAN", "JEDI PADAWAN"], ["JEDI KNIGHT", "JEDI ŞÖVALYESİ"],
-    ["JEDI MASTER", "JEDI USTASI"], ["JEDI GRAND MASTER", "JEDI BÜYÜK USTASI"], ["SKIP", "GEÇ"], ["HOLD TO SKIP", "GEÇMEK İÇİN BASILI TUT"],
-    ["OPEN", "AÇ"], ["TALK", "KONUŞ"], ["PICK UP", "AL"], ["CLIMB", "TIRMAN"], ["SQUEEZE", "SIKIŞARAK GEÇ"], ["SCAN", "TARA"], ["SLICE", "HACKLE"],
-    ["WORKBENCH", "TEZGÂH"], ["SHOP", "MAĞAZA"], ["PURCHASE", "SATIN AL"], ["PURSUE THE SENATOR'S YACHT", "SENATÖRÜN YATINI TAKİP ET"],
-    ["REUNITE WITH YOUR CREW AT THE YACHT", "YATTA EKİBİNLE BULUŞ"],
-    ["Cal and Bode head to join the rest of the crew, already en route to the senator's yacht.", "Cal ve Bode, senatörün yatına doğru yola çıkmış olan ekibin geri kalanına katılmaya gidiyor."],
-    ["There's valuable military intel on the senator's yacht, if Cal and BD-1 can intercept it before the Empire.", "Senatörün yatında değerli askerî bilgiler var. Cal ve BD-1 bunları İmparatorluk'tan önce ele geçirmeli."],
-    ["The holomap shows Cal's current location and the location of the Main Objective.", "Holoharita, Cal'ın bulunduğu yeri ve Ana Hedef'in yerini gösterir."],
-    ["The legend shows icons for other points of interest with filters that can be turned on and off.", "Açıklama bölümü diğer önemli yerlerin simgelerini gösterir; filtreler açılıp kapatılabilir."],
-    ["Collectibles shows your progress for the current area.", "Toplanabilirler, bu bölgedeki ilerlemeni gösterir."],
-    ["Thanks, Bode.", "Sağ ol, Bode."], ["Part of the job, Kestis.", "İşimin parçası, Kestis."], ["You won't stop us!", "Bizi durduramazsınız!"]
+    [
+      "JOURNEY",
+      "YOLCULUK"
+    ],
+    [
+      "CUSTOMIZATION",
+      "ÖZELLEŞTİRME"
+    ],
+    [
+      "ABILITIES",
+      "YETENEKLER"
+    ],
+    [
+      "DATABANK",
+      "VERİ BANKASI"
+    ],
+    [
+      "TACTICAL GUIDE",
+      "TAKTİK REHBERİ"
+    ],
+    [
+      "MAIN OBJECTIVE",
+      "ANA HEDEF"
+    ],
+    [
+      "OBJECTIVE",
+      "HEDEF"
+    ],
+    [
+      "NEW OBJECTIVE",
+      "YENİ HEDEF"
+    ],
+    [
+      "OBJECTIVE UPDATED",
+      "HEDEF GÜNCELLENDİ"
+    ],
+    [
+      "OBJECTIVE COMPLETE",
+      "HEDEF TAMAMLANDI"
+    ],
+    [
+      "RECENT",
+      "SON OLANLAR"
+    ],
+    [
+      "RECENT CONVERSATIONS",
+      "SON KONUŞMALAR"
+    ],
+    [
+      "UNDISCOVERED",
+      "KEŞFEDİLMEDİ"
+    ],
+    [
+      "SHOW ON HOLOMAP",
+      "HOLOHARİTADA GÖSTER"
+    ],
+    [
+      "HOLOMAP",
+      "HOLOHARİTA"
+    ],
+    [
+      "ACTIVATE PHOTO MODE",
+      "FOTOĞRAF MODUNU AÇ"
+    ],
+    [
+      "PHOTO MODE",
+      "FOTOĞRAF MODU"
+    ],
+    [
+      "CLOSE",
+      "KAPAT"
+    ],
+    [
+      "SELECT",
+      "SEÇ"
+    ],
+    [
+      "BACK",
+      "GERİ"
+    ],
+    [
+      "CONTINUE",
+      "DEVAM ET"
+    ],
+    [
+      "VIEW",
+      "GÖRÜNTÜLE"
+    ],
+    [
+      "DETAILS",
+      "AYRINTILAR"
+    ],
+    [
+      "SEE ALL STANCES",
+      "TÜM DURUŞLARI GÖR"
+    ],
+    [
+      "STANCES",
+      "DURUŞLAR"
+    ],
+    [
+      "STANCE",
+      "DURUŞ"
+    ],
+    [
+      "CUSTOMIZE CAL",
+      "CAL'I ÖZELLEŞTİR"
+    ],
+    [
+      "CUSTOMIZE BD-1",
+      "BD-1'İ ÖZELLEŞTİR"
+    ],
+    [
+      "CUSTOMIZE LIGHTSABER",
+      "IŞIN KILICINI ÖZELLEŞTİR"
+    ],
+    [
+      "LIGHTSABER CUSTOMIZATION",
+      "IŞIN KILICI ÖZELLEŞTİRME"
+    ],
+    [
+      "SKILL POINT ACQUIRED",
+      "YETENEK PUANI KAZANILDI"
+    ],
+    [
+      "SKILL POINTS",
+      "YETENEK PUANLARI"
+    ],
+    [
+      "SKILL LEARNED",
+      "YETENEK ÖĞRENİLDİ"
+    ],
+    [
+      "SKILL LEARNED: LUNGING STRIKE",
+      "YETENEK ÖĞRENİLDİ: HAMLELİ VURUŞ"
+    ],
+    [
+      "SKILL TREE",
+      "YETENEK AĞACI"
+    ],
+    [
+      "LEARN SKILL",
+      "YETENEĞİ ÖĞREN"
+    ],
+    [
+      "HOLD TO LEARN",
+      "ÖĞRENMEK İÇİN BASILI TUT"
+    ],
+    [
+      "NEW PATHWAY",
+      "YENİ YOL"
+    ],
+    [
+      "NEW PATHWAY AVAILABLE",
+      "YENİ YOL AÇILDI"
+    ],
+    [
+      "SHORTCUT UNLOCKED",
+      "KESTİRME AÇILDI"
+    ],
+    [
+      "DATABANK UPDATED",
+      "VERİ BANKASI GÜNCELLENDİ"
+    ],
+    [
+      "DATABANK UPDATED CHARACTERS",
+      "VERİ BANKASI GÜNCELLENDİ: KARAKTERLER"
+    ],
+    [
+      "CHARACTERS",
+      "KARAKTERLER"
+    ],
+    [
+      "ENEMIES",
+      "DÜŞMANLAR"
+    ],
+    [
+      "LOCATIONS",
+      "YERLER"
+    ],
+    [
+      "COLLECTIBLES",
+      "TOPLANABİLİRLER"
+    ],
+    [
+      "CHESTS",
+      "SANDIKLAR"
+    ],
+    [
+      "TREASURES",
+      "HAZİNELER"
+    ],
+    [
+      "UPGRADES",
+      "GELİŞTİRMELER"
+    ],
+    [
+      "ESSENCES",
+      "ÖZLER"
+    ],
+    [
+      "FORCE ECHO",
+      "GÜÇ YANKISI"
+    ],
+    [
+      "MEDITATE",
+      "MEDİTASYON YAP"
+    ],
+    [
+      "REST",
+      "DİNLEN"
+    ],
+    [
+      "REST HERE",
+      "BURADA DİNLEN"
+    ],
+    [
+      "RESTING WILL RESPAWN ENEMIES",
+      "DİNLENİRSEN DÜŞMANLAR GERİ GELİR"
+    ],
+    [
+      "FAST TRAVEL",
+      "HIZLI YOLCULUK"
+    ],
+    [
+      "PERKS",
+      "AVANTAJLAR"
+    ],
+    [
+      "EQUIP",
+      "KUŞAN"
+    ],
+    [
+      "EQUIPPED",
+      "KUŞANILDI"
+    ],
+    [
+      "UNLOCKED",
+      "AÇILDI"
+    ],
+    [
+      "LOCKED",
+      "KİLİTLİ"
+    ],
+    [
+      "NEW",
+      "YENİ"
+    ],
+    [
+      "LIVE",
+      "CANLI"
+    ],
+    [
+      "RUMORS",
+      "SÖYLENTİLER"
+    ],
+    [
+      "RUMOR",
+      "SÖYLENTİ"
+    ],
+    [
+      "RUMOR ADDED",
+      "SÖYLENTİ EKLENDİ"
+    ],
+    [
+      "BOUNTIES",
+      "ÖDÜL AVLARI"
+    ],
+    [
+      "CHECKPOINT",
+      "KAYIT NOKTASI"
+    ],
+    [
+      "SAVING",
+      "KAYDEDİLİYOR"
+    ],
+    [
+      "LOADING",
+      "YÜKLENİYOR"
+    ],
+    [
+      "RESPAWN",
+      "YENİDEN DOĞ"
+    ],
+    [
+      "RESTART FROM CHECKPOINT",
+      "KAYIT NOKTASINDAN BAŞLA"
+    ],
+    [
+      "EXIT TO MAIN MENU",
+      "ANA MENÜYE ÇIK"
+    ],
+    [
+      "EXIT GAME",
+      "OYUNDAN ÇIK"
+    ],
+    [
+      "NEW GAME",
+      "YENİ OYUN"
+    ],
+    [
+      "NEW JOURNEY",
+      "YENİ YOLCULUK"
+    ],
+    [
+      "LOAD GAME",
+      "OYUN YÜKLE"
+    ],
+    [
+      "SETTINGS",
+      "AYARLAR"
+    ],
+    [
+      "OPTIONS",
+      "SEÇENEKLER"
+    ],
+    [
+      "GAMEPLAY",
+      "OYNANIŞ"
+    ],
+    [
+      "CONTROLS",
+      "KONTROLLER"
+    ],
+    [
+      "VISUALS",
+      "GÖRÜNTÜ"
+    ],
+    [
+      "AUDIO",
+      "SES"
+    ],
+    [
+      "ACCESSIBILITY",
+      "ERİŞİLEBİLİRLİK"
+    ],
+    [
+      "DIFFICULTY",
+      "ZORLUK"
+    ],
+    [
+      "STORY MODE",
+      "HİKÂYE MODU"
+    ],
+    [
+      "JEDI PADAWAN",
+      "JEDI PADAWAN"
+    ],
+    [
+      "JEDI KNIGHT",
+      "JEDI ŞÖVALYESİ"
+    ],
+    [
+      "JEDI MASTER",
+      "JEDI USTASI"
+    ],
+    [
+      "JEDI GRAND MASTER",
+      "JEDI BÜYÜK USTASI"
+    ],
+    [
+      "SKIP",
+      "GEÇ"
+    ],
+    [
+      "HOLD TO SKIP",
+      "GEÇMEK İÇİN BASILI TUT"
+    ],
+    [
+      "OPEN",
+      "AÇ"
+    ],
+    [
+      "TALK",
+      "KONUŞ"
+    ],
+    [
+      "PICK UP",
+      "AL"
+    ],
+    [
+      "CLIMB",
+      "TIRMAN"
+    ],
+    [
+      "SQUEEZE",
+      "SIKIŞARAK GEÇ"
+    ],
+    [
+      "SCAN",
+      "TARA"
+    ],
+    [
+      "SLICE",
+      "HACKLE"
+    ],
+    [
+      "WORKBENCH",
+      "TEZGÂH"
+    ],
+    [
+      "SHOP",
+      "MAĞAZA"
+    ],
+    [
+      "PURCHASE",
+      "SATIN AL"
+    ],
+    [
+      "PURSUE THE SENATOR'S YACHT",
+      "SENATÖRÜN YATINI TAKİP ET"
+    ],
+    [
+      "REUNITE WITH YOUR CREW AT THE YACHT",
+      "YATTA EKİBİNLE BULUŞ"
+    ],
+    [
+      "Cal and Bode head to join the rest of the crew, already en route to the senator's yacht.",
+      "Cal ve Bode, senatörün yatına doğru yola çıkmış olan ekibin geri kalanına katılmaya gidiyor."
+    ],
+    [
+      "There's valuable military intel on the senator's yacht, if Cal and BD-1 can intercept it before the Empire.",
+      "Senatörün yatında değerli askerî bilgiler var. Cal ve BD-1 bunları İmparatorluk'tan önce ele geçirmeli."
+    ],
+    [
+      "The holomap shows Cal's current location and the location of the Main Objective.",
+      "Holoharita, Cal'ın bulunduğu yeri ve Ana Hedef'in yerini gösterir."
+    ],
+    [
+      "The legend shows icons for other points of interest with filters that can be turned on and off.",
+      "Açıklama bölümü diğer önemli yerlerin simgelerini gösterir; filtreler açılıp kapatılabilir."
+    ],
+    [
+      "Collectibles shows your progress for the current area.",
+      "Toplanabilirler, bu bölgedeki ilerlemeni gösterir."
+    ],
+    [
+      "Thanks, Bode.",
+      "Sağ ol, Bode."
+    ],
+    [
+      "Part of the job, Kestis.",
+      "İşimin parçası, Kestis."
+    ],
+    [
+      "You won't stop us!",
+      "Bizi durduramazsınız!"
+    ],
+    [
+      "Tap [*] to Push single enemies.",
+      "Tek düşmanı itmek için [*] düğmesine dokun."
+    ],
+    [
+      "Press and hold [*] to Push groups",
+      "Grupları itmek için [*] basılı tut"
+    ],
+    [
+      "Press [*] to use the Force Attack",
+      "Güç Saldırısı için [*] düğmesine bas"
+    ],
+    [
+      "Press [*] to attack with lightsaber",
+      "Işın kılıcıyla saldırmak için [*] düğmesine bas"
+    ],
+    [
+      "Attack with lightsaber",
+      "Işın kılıcıyla saldır"
+    ],
+    [
+      "Hold [*] to block most enemy attacks",
+      "Düşman saldırılarının çoğunu engellemek için [*] basılı tut"
+    ],
+    [
+      "Use [*] and Press [*] to evade enemy attacks",
+      "Düşman saldırılarından kaçınmak için [*] ile yönelip [*] düğmesine bas"
+    ],
+    [
+      "Use [*] to switch between targets",
+      "Hedefler arasında geçmek için [*] kullan"
+    ],
+    [
+      "Press [*] while in the air to Jedi Flip",
+      "Jedi taklası için havadayken [*] düğmesine bas"
+    ],
+    [
+      "Your Force Meter is empty. Damage enemies to regain Force",
+      "Güç göstergen boş. Güç kazanmak için düşmanlara hasar ver"
+    ],
+    [
+      "Use the Force on highlighted objects",
+      "Parlayan nesnelerde Güç'ü kullan"
+    ],
+    [
+      "Interacting with a Meditation Point will save the game, and access several other game options",
+      "Meditasyon noktası oyunu kaydeder ve başka seçenekler sunar"
+    ],
+    [
+      "Resting at a Meditation Point will restore Cal's Health and Force, as well as respawning all enemies",
+      "Meditasyon noktasında dinlenmek Cal'ın canını ve Güç'ünü yeniler, ama bütün düşmanları geri getirir"
+    ],
+    [
+      "Spend your Skill Point to learn Lunging Strike",
+      "Hamleli Vuruş'u öğrenmek için yetenek puanını harca"
+    ],
+    [
+      "Skills Ready to Learn",
+      "Öğrenilecek yetenek var"
+    ],
+    [
+      "1 Skills Ready to Learn",
+      "Öğrenilecek 1 yetenek var"
+    ],
+    [
+      "Upgrade the Skill Tree",
+      "Yetenek ağacını geliştir"
+    ],
+    [
+      "Spend Skill Points at Meditation Points to unlock upgrades.",
+      "Geliştirmeleri açmak için yetenek puanlarını meditasyon noktalarında harca."
+    ],
+    [
+      "Resting restores Life & Force, but respawns all Enemies",
+      "Dinlenmek canı ve Güç'ü yeniler, ama bütün düşmanlar geri gelir"
+    ],
+    [
+      "ENEMIES HAVE RESPAWNED",
+      "DÜŞMANLAR GERİ GELDİ"
+    ],
+    [
+      "SKILLS READY",
+      "YETENEK HAZIR"
+    ],
+    [
+      "1 SKILL READY",
+      "1 YETENEK HAZIR"
+    ],
+    [
+      "SKILL POINT AVAILABLE",
+      "YETENEK PUANI VAR"
+    ],
+    [
+      "SKILL POINTS AVAILABLE",
+      "YETENEK PUANI VAR"
+    ],
+    [
+      "SKILL POINT",
+      "YETENEK PUANI"
+    ],
+    [
+      "VIEW ABILITY",
+      "YETENEĞİ GÖSTER"
+    ],
+    [
+      "LEARN",
+      "ÖĞREN"
+    ],
+    [
+      "RESET ALL SKILLS",
+      "BÜTÜN YETENEKLERİ SIFIRLA"
+    ],
+    [
+      "RESET SKILLS",
+      "YETENEKLERİ SIFIRLA"
+    ],
+    [
+      "LEAVE",
+      "AYRIL"
+    ],
+    [
+      "REST SKILLS LEAVE",
+      "DİNLEN / YETENEKLER / AYRIL"
+    ],
+    [
+      "Meditation Point Discovered",
+      "Meditasyon noktası keşfedildi"
+    ],
+    [
+      "MEDITATION POINT",
+      "MEDİTASYON NOKTASI"
+    ],
+    [
+      "Hold [*] to perform a long-reaching thrust attack.",
+      "Uzun menzilli saplama için [*] basılı tut."
+    ],
+    [
+      "Press [*] while in the air to attack straight down at a target below.",
+      "Aşağıdaki hedefe dümdüz saldırmak için havadayken [*] düğmesine bas."
+    ],
+    [
+      "Hold [*] after a basic attack to perform a powerful overhead swing.",
+      "Güçlü bir tepeden vuruş için temel saldırıdan sonra [*] basılı tut."
+    ],
+    [
+      "Press [*] to perform a follow-up attack",
+      "Devam saldırısı için [*] düğmesine bas"
+    ],
+    [
+      "Just before an enemy's attack hits press [*] to parry",
+      "Savuşturmak için düşmanın vuruşu değmeden hemen önce [*] düğmesine bas"
+    ],
+    [
+      "Press [*] just before a blaster bolt hits to reflect it back.",
+      "Lazeri geri yansıtmak için çarpmadan hemen önce [*] düğmesine bas."
+    ],
+    [
+      "Press [*] just before contact to reflect up to two blaster projectiles in a row.",
+      "Art arda iki lazeri yansıtmak için değmeden hemen önce [*] düğmesine bas."
+    ],
+    [
+      "While using the Double-Bladed stance, hold [*] right before the first shot to reflect all incoming fire back to the enemy.",
+      "Çift taraflı duruşta, gelen bütün ateşi düşmana yansıtmak için ilk atıştan hemen önce [*] basılı tut."
+    ],
+    [
+      "If Cal runs out of block stamina, he will be temporarily stunned and vulnerable",
+      "Blok gücü biterse Cal kısa süre sersemler ve savunmasız kalır"
+    ],
+    [
+      "Press [*] to switch lightsaber stance",
+      "Işın kılıcı duruşunu değiştirmek için [*] düğmesine bas"
+    ],
+    [
+      "Hold [*] to deal fast strikes towards a single enemy.",
+      "Tek düşmana hızlı vuruşlar için [*] basılı tut."
+    ],
+    [
+      "Press [*] and [*] to wrench groups of nearby enemies closer.",
+      "Yakındaki düşman gruplarını kendine çekmek için [*] ve [*] düğmelerine bas."
+    ],
+    [
+      "USES FORCE to wrench groups of nearby enemies closer.",
+      "Yakındaki düşman gruplarını çekmek için GÜÇ KULLANIR."
+    ],
+    [
+      "Press [*] to quickly recover after being knocked down.",
+      "Yere düşünce hemen toparlanmak için [*] düğmesine bas."
+    ],
+    [
+      "Progress further to unlock this skill",
+      "Bu yeteneği açmak için ilerle"
+    ],
+    [
+      "Cal's maximum Life is increased.",
+      "Cal'ın azami canı artar."
+    ],
+    [
+      "Cal's maximum Force is increased.",
+      "Cal'ın azami Güç'ü artar."
+    ],
+    [
+      "Your first Skill Tree Reset is free.",
+      "İlk yetenek ağacı sıfırlaman ücretsiz."
+    ],
+    [
+      "After this, spend 1 Skill Point to reset and refund all Skill Trees. You will still keep any Skills acquired in-game.",
+      "Sonrasında bütün ağaçları sıfırlamak 1 yetenek puanı tutar. Oyunda kazandığın yetenekler sende kalır."
+    ],
+    [
+      "Jump to attach to the Ceiling Climb",
+      "Tavana tutunmak için zıpla"
+    ],
+    [
+      "Jump to the pole to swing.",
+      "Sallanmak için direğe zıpla."
+    ],
+    [
+      "Run and jump toward ridged walls to Wall Run.",
+      "Duvar koşusu için çıkıntılı duvarlara doğru koşup zıpla."
+    ],
+    [
+      "Look around the environment to find an object for Bode to interact with and then press [*]",
+      "Bode'un etkileşebileceği bir nesne bulmak için çevrene bak ve [*] düğmesine bas"
+    ],
+    [
+      "Yellow gateways lead to unexplored areas.",
+      "Sarı geçitler keşfedilmemiş bölgelere gider."
+    ],
+    [
+      "Green elements indicate available pathways while Red elements are currently locked.",
+      "Yeşil işaretler açık yolları, kırmızılar şu an kilitli yolları gösterir."
+    ],
+    [
+      "You can change these colors in the Accessibility settings.",
+      "Bu renkleri Erişilebilirlik ayarlarından değiştirebilirsin."
+    ],
+    [
+      "The area containing the Main Objective is also highlighted in gold.",
+      "Ana Hedef'in bulunduğu bölge ayrıca altın rengiyle gösterilir."
+    ],
+    [
+      "Continue exploring to learn more",
+      "Daha fazlasını öğrenmek için keşfetmeyi sürdür"
+    ],
+    [
+      "Continue exploring the galaxy to discover this treasure and who finds it valuable",
+      "Bu hazineyi ve ona değer vereni bulmak için galaksiyi keşfetmeyi sürdür"
+    ],
+    [
+      "CONTROLS LEGEND CLOSE",
+      "KONTROLLER / AÇIKLAMA / KAPAT"
+    ],
+    [
+      "LEGEND",
+      "AÇIKLAMA"
+    ],
+    [
+      "DROP DOWN",
+      "AŞAĞI İN"
+    ],
+    [
+      "CLIMB TO CEILING",
+      "TAVANA TIRMAN"
+    ],
+    [
+      "DROP TO WALL",
+      "DUVARA İN"
+    ],
+    [
+      "ACTIVATE",
+      "ETKİNLEŞTİR"
+    ],
+    [
+      "INTERACT",
+      "ETKİLEŞ"
+    ],
+    [
+      "EXAMINE",
+      "İNCELE"
+    ],
+    [
+      "SENSE ECHO",
+      "YANKIYI HİSSET"
+    ],
+    [
+      "SWITCH STANCE",
+      "DURUŞ DEĞİŞTİR"
+    ],
+    [
+      "A classic, balanced approach to combat. Reliable in all situations.",
+      "Klasik ve dengeli bir dövüş tarzı. Her durumda güvenilir."
+    ],
+    [
+      "A highly-mobile, energetic approach to combat. Best for dealing with many enemies at once",
+      "Çok hareketli ve enerjik bir dövüş tarzı. Kalabalık düşmanlara karşı en iyisi"
+    ],
+    [
+      "SINGLE STANCE",
+      "TEK KILIÇ DURUŞU"
+    ],
+    [
+      "DOUBLE-BLADED STANCE",
+      "ÇİFT TARAFLI DURUŞ"
+    ],
+    [
+      "DOUBLE-BLADED",
+      "ÇİFT TARAFLI"
+    ],
+    [
+      "DUAL WIELD STANCE",
+      "ÇİFT KILIÇ DURUŞU"
+    ],
+    [
+      "DUAL WIELD",
+      "ÇİFT KILIÇ"
+    ],
+    [
+      "BLASTER STANCE",
+      "BLASTER DURUŞU"
+    ],
+    [
+      "CROSSGUARD STANCE",
+      "KABZALI DURUŞ"
+    ],
+    [
+      "CROSSGUARD",
+      "KABZALI"
+    ],
+    [
+      "SURVIVAL",
+      "HAYATTA KALMA"
+    ],
+    [
+      "SURVIVAL SKILLS",
+      "HAYATTA KALMA YETENEKLERİ"
+    ],
+    [
+      "LIGHTSABER",
+      "IŞIN KILICI"
+    ],
+    [
+      "LIGHTSABER SKILLS",
+      "IŞIN KILICI YETENEKLERİ"
+    ],
+    [
+      "FORCE",
+      "GÜÇ"
+    ],
+    [
+      "FORCE SKILLS",
+      "GÜÇ YETENEKLERİ"
+    ],
+    [
+      "RESILIENCE",
+      "DAYANIKLILIK"
+    ],
+    [
+      "JEDI CONCENTRATION",
+      "JEDI ODAKLANMASI"
+    ],
+    [
+      "TELEKINESIS",
+      "TELEKİNEZİ"
+    ],
+    [
+      "CONFUSION",
+      "KAFA KARIŞTIRMA"
+    ],
+    [
+      "IMPROVED SURVIVAL SKILLS",
+      "GELİŞMİŞ HAYATTA KALMA"
+    ],
+    [
+      "EXPERT SURVIVAL SKILLS",
+      "USTA HAYATTA KALMA"
+    ],
+    [
+      "GREATER REFLEXES",
+      "ÜSTÜN REFLEKSLER"
+    ],
+    [
+      "EVASION MASTERY",
+      "KAÇINMA USTALIĞI"
+    ],
+    [
+      "PERFECTED STIM FORMULA",
+      "KUSURSUZ ŞİFA FORMÜLÜ"
+    ],
+    [
+      "FOCUSED PARRY",
+      "ODAKLI SAVUŞTURMA"
+    ],
+    [
+      "PARTICLE RICOCHET",
+      "PARÇACIK SEKMESİ"
+    ],
+    [
+      "AERIAL ACE",
+      "GÖKYÜZÜ USTASI"
+    ],
+    [
+      "LUNGING STRIKE",
+      "HAMLELİ VURUŞ"
+    ],
+    [
+      "DELAYED OVERHEAD",
+      "GECİKMELİ TEPE VURUŞU"
+    ],
+    [
+      "OVERHEAD SLASH",
+      "TEPEDEN KESİŞ"
+    ],
+    [
+      "GATHERING TEMPEST",
+      "TOPLANAN FIRTINA"
+    ],
+    [
+      "BACKSTEP SLASH",
+      "GERİ ADIM KESİŞİ"
+    ],
+    [
+      "UNCOILED STRIKES",
+      "ÇÖZÜLEN VURUŞLAR"
+    ],
+    [
+      "FLYING LUNGE",
+      "UÇAN HAMLE"
+    ],
+    [
+      "ROLLING THUNDER",
+      "GÜRLEYEN FIRTINA"
+    ],
+    [
+      "DASH STRIKE",
+      "ATILMA VURUŞU"
+    ],
+    [
+      "CHARGED THROW",
+      "YÜKLÜ FIRLATMA"
+    ],
+    [
+      "ENDLESS HURRICANE",
+      "BİTMEYEN KASIRGA"
+    ],
+    [
+      "RISING STORM",
+      "YÜKSELEN FIRTINA"
+    ],
+    [
+      "REPULSING BURST",
+      "İTEN PATLAMA"
+    ],
+    [
+      "POINT BLANK",
+      "YAKIN MESAFE"
+    ],
+    [
+      "VORTEX DIVE",
+      "GİRDAP DALIŞI"
+    ],
+    [
+      "ATTUNEMENT",
+      "UYUM"
+    ],
+    [
+      "WRENCHING PULL",
+      "SERT ÇEKİŞ"
+    ],
+    [
+      "TWIN PULL",
+      "İKİZ ÇEKİŞ"
+    ],
+    [
+      "MASS SLAM",
+      "TOPLU ÇARPMA"
+    ],
+    [
+      "HOWLING PUSH",
+      "ULUYAN İTİŞ"
+    ],
+    [
+      "ADDLED MIND",
+      "BULANIK ZİHİN"
+    ],
+    [
+      "WHIRLING BLADE",
+      "DÖNEN KILIÇ"
+    ],
+    [
+      "DANCING BLADE",
+      "DANS EDEN KILIÇ"
+    ],
+    [
+      "INVENTORY",
+      "ENVANTER"
+    ],
+    [
+      "MATERIALS",
+      "MALZEMELER"
+    ],
+    [
+      "MATERIAL CUSTOMIZATION",
+      "MALZEME ÖZELLEŞTİRME"
+    ],
+    [
+      "COSMETICS",
+      "GÖRÜNÜMLER"
+    ],
+    [
+      "WEAPONS & ABILITIES",
+      "SİLAHLAR VE YETENEKLER"
+    ],
+    [
+      "OUTFITS",
+      "KIYAFETLER"
+    ],
+    [
+      "JACKET",
+      "CEKET"
+    ],
+    [
+      "NO JACKET",
+      "CEKETSİZ"
+    ],
+    [
+      "SHIRT",
+      "GÖMLEK"
+    ],
+    [
+      "PANTS",
+      "PANTOLON"
+    ],
+    [
+      "HAIR",
+      "SAÇ"
+    ],
+    [
+      "BEARD",
+      "SAKAL"
+    ],
+    [
+      "HAIRSTYLE",
+      "SAÇ MODELİ"
+    ],
+    [
+      "PAINT",
+      "BOYA"
+    ],
+    [
+      "COLOR",
+      "RENK"
+    ],
+    [
+      "EMITTER",
+      "IŞIN BAŞLIĞI"
+    ],
+    [
+      "GRIP",
+      "KABZA"
+    ],
+    [
+      "POMMEL",
+      "KABZA SONU"
+    ],
+    [
+      "SWITCH",
+      "DÜĞME"
+    ],
+    [
+      "BLADE COLOR",
+      "IŞIN RENGİ"
+    ],
+    [
+      "ROTATE",
+      "DÖNDÜR"
+    ],
+    [
+      "RESET ROTATION",
+      "DÖNDÜRMEYİ SIFIRLA"
+    ],
+    [
+      "HIDE UI",
+      "ARAYÜZÜ GİZLE"
+    ],
+    [
+      "EQUIP ALL",
+      "HEPSİNİ KUŞAN"
+    ],
+    [
+      "AREA DISCOVERED",
+      "BÖLGE KEŞFEDİLDİ"
+    ],
+    [
+      "NEW AREA",
+      "YENİ BÖLGE"
+    ],
+    [
+      "TREASURE",
+      "HAZİNE"
+    ],
+    [
+      "CHEST",
+      "SANDIK"
+    ],
+    [
+      "FORCE TEAR",
+      "GÜÇ YARIĞI"
+    ],
+    [
+      "FORCE ESSENCE",
+      "GÜÇ ÖZÜ"
+    ],
+    [
+      "HEALTH ESSENCE",
+      "CAN ÖZÜ"
+    ],
+    [
+      "SKILL ESSENCE",
+      "YETENEK ÖZÜ"
+    ],
+    [
+      "STIM UPGRADE",
+      "ŞİFA İĞNESİ GELİŞTİRMESİ"
+    ],
+    [
+      "DATADISC",
+      "VERİ DİSKİ"
+    ],
+    [
+      "SCRAP",
+      "HURDA"
+    ],
+    [
+      "SEED POD",
+      "TOHUM KESESİ"
+    ],
+    [
+      "HOLOMAP UPGRADE",
+      "HOLOHARİTA GELİŞTİRMESİ"
+    ],
+    [
+      "MAIN OBJECTIVE DETAILS",
+      "ANA HEDEF AYRINTILARI"
+    ],
+    [
+      "Minerals Found",
+      "Mineral bulundu"
+    ],
+    [
+      "Last saved",
+      "Son kayıt"
+    ],
+    [
+      "PAUSE",
+      "DURAKLAT"
+    ],
+    [
+      "RESUME",
+      "DEVAM ET"
+    ],
+    [
+      "RESUME GAME",
+      "OYUNA DEVAM ET"
+    ],
+    [
+      "QUIT TO TITLE SCREEN",
+      "ANA EKRANA DÖN"
+    ],
+    [
+      "QUIT GAME",
+      "OYUNDAN ÇIK"
+    ],
+    [
+      "START NEW JOURNEY",
+      "YENİ YOLCULUĞA BAŞLA"
+    ],
+    [
+      "CONTINUE JOURNEY",
+      "YOLCULUĞA DEVAM ET"
+    ],
+    [
+      "LOAD JOURNEY",
+      "YOLCULUK YÜKLE"
+    ],
+    [
+      "JEDI: FALLEN ORDER STORY",
+      "JEDI: FALLEN ORDER'IN HİKÂYESİ"
+    ],
+    [
+      "CREDITS",
+      "EMEĞİ GEÇENLER"
+    ],
+    [
+      "COLOR & BRIGHTNESS",
+      "RENK VE PARLAKLIK"
+    ],
+    [
+      "BRIGHTNESS",
+      "PARLAKLIK"
+    ],
+    [
+      "CONTRAST",
+      "KONTRAST"
+    ],
+    [
+      "Color Profile Settings",
+      "Renk profili ayarları"
+    ],
+    [
+      "High Contrast Settings",
+      "Yüksek kontrast ayarları"
+    ],
+    [
+      "High Contrast Mode",
+      "Yüksek kontrast modu"
+    ],
+    [
+      "Field Of View",
+      "Görüş alanı"
+    ],
+    [
+      "Stabilizing UI Dot",
+      "Sabitleyici nokta"
+    ],
+    [
+      "Motion Blur",
+      "Hareket bulanıklığı"
+    ],
+    [
+      "Film Grain",
+      "Film greni"
+    ],
+    [
+      "Chromatic Aberration",
+      "Renk sapması"
+    ],
+    [
+      "Camera Shake",
+      "Kamera sarsıntısı"
+    ],
+    [
+      "Camera Sensitivity",
+      "Kamera hassasiyeti"
+    ],
+    [
+      "Invert Camera",
+      "Kamerayı ters çevir"
+    ],
+    [
+      "Vibration",
+      "Titreşim"
+    ],
+    [
+      "Trigger Effect Function",
+      "Tetik etkisi"
+    ],
+    [
+      "Adaptive Triggers",
+      "Uyarlanabilir tetikler"
+    ],
+    [
+      "Disable UI Input Hold",
+      "Basılı tutmayı kapat"
+    ],
+    [
+      "RESET CONTROLS SETTINGS TO DEFAULTS",
+      "KONTROL AYARLARINI SIFIRLA"
+    ],
+    [
+      "RESET TO DEFAULTS",
+      "VARSAYILANA DÖN"
+    ],
+    [
+      "Privacy and Cookie Policy",
+      "Gizlilik ve çerez politikası"
+    ],
+    [
+      "Master Volume",
+      "Ana ses"
+    ],
+    [
+      "Music Volume",
+      "Müzik sesi"
+    ],
+    [
+      "Dialogue Volume",
+      "Konuşma sesi"
+    ],
+    [
+      "Effects Volume",
+      "Efekt sesi"
+    ],
+    [
+      "Subtitles",
+      "Altyazılar"
+    ],
+    [
+      "Subtitle Size",
+      "Altyazı boyutu"
+    ],
+    [
+      "Subtitle Background",
+      "Altyazı arka planı"
+    ],
+    [
+      "Speaker Names",
+      "Konuşan adları"
+    ],
+    [
+      "Language",
+      "Dil"
+    ],
+    [
+      "Performance Mode",
+      "Performans modu"
+    ],
+    [
+      "Quality Mode",
+      "Kalite modu"
+    ],
+    [
+      "Quality: Highest resolution output with raytracing enabled, targeting 30 FPS",
+      "Kalite: Işın izleme açık, en yüksek çözünürlük, 30 kare hedefi"
+    ],
+    [
+      "Performance: lower resolution output with raytracing disabled, targeting 60 FPS",
+      "Performans: Işın izleme kapalı, düşük çözünürlük, 60 kare hedefi"
+    ],
+    [
+      "Parry Timing",
+      "Savuşturma zamanlaması"
+    ],
+    [
+      "Enemy Aggression",
+      "Düşman saldırganlığı"
+    ],
+    [
+      "Incoming Damage",
+      "Alınan hasar"
+    ],
+    [
+      "Slow Mode",
+      "Yavaş mod"
+    ],
+    [
+      "Fall Damage",
+      "Düşme hasarı"
+    ],
+    [
+      "Lock-On",
+      "Hedefe kilitlenme"
+    ],
+    [
+      "Traversal Aid",
+      "Tırmanma yardımı"
+    ],
+    [
+      "Hold to Climb",
+      "Tırmanmak için basılı tut"
+    ],
+    [
+      "Navigation Assist",
+      "Yol bulma yardımı"
+    ],
+    [
+      "Saved",
+      "Kaydedildi"
+    ],
+    [
+      "Game Saved",
+      "Oyun kaydedildi"
+    ],
+    [
+      "Autosaving",
+      "Otomatik kaydediliyor"
+    ],
+    [
+      "PRESS ANY BUTTON",
+      "HERHANGİ BİR DÜĞMEYE BAS"
+    ],
+    [
+      "TAP TO SKIP",
+      "GEÇMEK İÇİN DOKUN"
+    ],
+    [
+      "STORMTROOPER",
+      "STORMTROOPER"
+    ],
+    [
+      "SCOUT TROOPER",
+      "KEŞİF ASKERİ"
+    ],
+    [
+      "HEAVY ASSAULT TROOPER",
+      "AĞIR HÜCUM ASKERİ"
+    ],
+    [
+      "RIOT TROOPER",
+      "İSYAN ASKERİ"
+    ],
+    [
+      "ROCKET TROOPER",
+      "ROKET ASKERİ"
+    ],
+    [
+      "PURGE TROOPER",
+      "TASFİYE ASKERİ"
+    ],
+    [
+      "SECURITY DROID",
+      "GÜVENLİK DROİDİ"
+    ],
+    [
+      "BATTLE DROID",
+      "SAVAŞ DROİDİ"
+    ],
+    [
+      "PROBE DROID",
+      "SONDA DROİDİ"
+    ],
+    [
+      "BEDLAM RAIDER",
+      "BEDLAM YAĞMACISI"
+    ],
+    [
+      "BEDLAM SMASHER",
+      "BEDLAM EZİCİSİ"
+    ],
+    [
+      "BOUNTY HUNTER",
+      "ÖDÜL AVCISI"
+    ],
+    [
+      "CSF OFFICER",
+      "CSF MEMURU"
+    ],
+    [
+      "CSF CAPTAIN",
+      "CSF YÜZBAŞISI"
+    ],
+    [
+      "SENATOR SEJAN",
+      "SENATÖR SEJAN"
+    ],
+    [
+      "PUBLIC ADDRESS SYSTEM",
+      "ANONS SİSTEMİ"
+    ],
+    [
+      "LEVEL 2046",
+      "2046. KAT"
+    ],
+    [
+      "RENOVATION SITE 4733",
+      "YENİLEME ALANI 4733"
+    ],
+    [
+      "RENOVATION SITE",
+      "YENİLEME ALANI"
+    ],
+    [
+      "FREIGHT HANDLING DEPOT",
+      "YÜK DEPOSU"
+    ],
+    [
+      "UNDERCITY MEATS",
+      "AŞAĞI ŞEHİR ETLERİ"
+    ],
+    [
+      "ROOFTOPS",
+      "ÇATILAR"
+    ],
+    [
+      "LOCAL DIRECTORY",
+      "YEREL REHBER"
+    ],
+    [
+      "DESI'S NOODLES",
+      "DESI'NİN ERİŞTECİSİ"
+    ]
   ]
 }

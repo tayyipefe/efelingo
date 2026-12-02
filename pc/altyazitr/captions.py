@@ -84,6 +84,7 @@ class Caption:
     looked_up: str = ""            # reading that was already searched in the pack
     reading: str = ""              # better reading from a closer look
     asked_text: str = ""           # reading that was asked
+    quick_text: str = ""           # reading that got a quick translation
     repeats: int = 0               # how often it was asked again
 
     @property

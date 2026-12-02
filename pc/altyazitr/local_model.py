@@ -39,6 +39,22 @@ EXAMPLES = (
     ("CAL - We should get moving before they spot us.", "CAL: Bizi görmeden gitsek iyi olur."),
     ("Press [✕] to jump.", "Zıplamak için [✕] düğmesine bas."),
     ("I couldn't help overhearing you two.", "İkinizin konuşmasına ister istemez kulak misafiri oldum."),
+    ("BODE - He fell for it!", "BODE: Yuttu!"), ("I could use some help here.", "Biraz yardım fena olmaz."),
+    ("You never struck me as a liar.", "Seni hiç yalancı biri sanmazdım."),
+    ("Give me a hand, will you?", "Bir el atsana."), ("I've got eyes on him.", "Onu görüyorum."),
+    ("The place is crawling with guards.", "Burası muhafız kaynıyor."),
+    ("It had better be worth it.", "Umarım buna değer."),
+    ("We might still make it out of here.", "Buradan hâlâ kurtulabiliriz."),
+    ("GUARD - In one piece, understood?", "GUARD: Sağ salim, anlaşıldı mı?"),
+    ("I thought it would be over real quick.", "Çabucak biter sanmıştım."),
+    ("Let's get the drop on them.", "Onları gafil avlayalım."), ("It's a long way down.", "Aşağısı çok derin."),
+    ("You should see the other guy.", "Sen bir de diğerini gör."),
+    ("I get the idea.", "Ne demek istediğini anladım."), ("We can't hide forever.", "Sonsuza kadar saklanamayız."),
+    ("Something isn't right here.", "Burada bir terslik var."),
+    ("It almost took my arm off!", "Az kalsın kolumu koparıyordu!"),
+    ("Moving to intercept.", "Önünü kesmeye gidiyorum."),
+    ("Remind me to thank her when this is over.", "Bu iş bitince ona teşekkür etmeyi bana hatırlat."),
+    ("Command, send more men!", "Merkez, daha fazla adam gönderin!"), ("Lock it down!", "Burayı kapatın!"),
     ("NEW OBJECTIVE", "YENİ HEDEF"))
 READ_RULE = "Resimdeki İngilizce yazıyı aynen yaz. Başka hiçbir şey yazma."
 
@@ -144,6 +160,13 @@ class LocalTranslator:
         if self._server is not None:
             self._server.terminate()
             self._server = None
+
+    def rest(self) -> None:
+        """Give the graphics memory back until the next game."""
+        if self._loaded:
+            self._loaded = False
+            log.info("Yerel model bellekten çıkarıldı")
+            self._unload()
 
     def _unload(self) -> None:
         try:

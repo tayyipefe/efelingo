@@ -32,6 +32,16 @@ def has_token(text: str) -> bool:
     return bool(TOKEN.search(text))
 
 
+def fill_tokens(known: str, text: str) -> str:
+    """A known line gets the names of the buttons that the game shows now."""
+    names = TOKEN.findall(text)
+    if len(names) != known.count(MARK):
+        return known
+    for name in names:
+        known = known.replace(MARK, f"[{name}]" if name != "*" else "\0", 1)
+    return known.replace("\0", MARK)
+
+
 def plain(text: str) -> str:
     """Without any button, for judging and matching the words."""
     return re.sub(r"\s+", " ", TOKEN.sub(" ", text)).strip()

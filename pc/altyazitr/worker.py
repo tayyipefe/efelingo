@@ -37,6 +37,7 @@ PATCH_MS = 110    # how often the background behind the Turkish is renewed
 HURRY_MS = 120  # when a new text only waits for its second reading
 PICTURES_AT_ONCE = 10    # questions are rationed, so one holds many texts
 QUESTIONS_AT_ONCE = 8
+GAME_OVER = 180.0        # seconds without a game before the local model rests
 BAND_TOP = 0.58          # talks are below this part of the picture
 WHOLE_EVERY = 3          # rounds between two readings of the whole picture
 CLOSER_LOOKS = 3         # misread texts that get a closer look in one round
@@ -48,6 +49,8 @@ LIVELY_REST = 0.4        # the same while texts are on the screen
 DOUBT_GAP = 4.0          # seconds without doubtful questions after an empty answer, doubled
 MAX_DOUBT_GAP = 20.0     # each time it happens again
 MAX_LEFT_ENGLISH = 0.34  # share of words a translation may leave in English
+QUICK_AFTER = 0.7        # the same when the local model can translate it
+NO_CHANGE_AFTER = 1.2    # seconds of reading after which a text is not replaced any more
 ROUGH_AFTER = 1.5        # seconds a clear text waits before a rough translation shows
 SMALL_TEXT = 60          # lower pictures are enlarged before they are sent
 BLACK_FRAMES_BEFORE_FALLBACK = 10
@@ -129,6 +132,7 @@ class SubtitleWorker(QThread):
         self._screen_ms = 0.0
         self._second_look = False
         self._round, self._whole_due = 0, False
+        self._game_seen: float | None = None
         self._recent: deque = deque(maxlen=3)  # newest pictures, to tell text from scenery
         self._size = (1, 1)
         self._picture_now = None       # picture the patches are made from
@@ -158,6 +162,7 @@ class SubtitleWorker(QThread):
             window = find_game_window(self._title)
             if window is None:
                 self._clear()
+                self._no_game()
                 self.status.emit("Remote Play oyunu bekleniyor")
                 time.sleep(1)
                 continue
@@ -168,10 +173,18 @@ class SubtitleWorker(QThread):
                 time.sleep(1)
         self._clear()
 
+    def _no_game(self) -> None:
+        """The graphics card is free again when no game was open for a while."""
+        if self._game_seen is not None and time.monotonic() - self._game_seen > GAME_OVER:
+            self._game_seen = None
+            self._service.game_ended()
+
     def _watch(self, window: GameWindow) -> None:
         capture, by_monitor = ScreenCapture(hwnd=window.hwnd, interval_ms=HURRY_MS), False
         detector, tracker = ChangeDetector(), SubtitleTracker()
         text, spot, first_seen, black, ocr_ms = "", None, 0.0, 0, 0.0
+        self._game_seen = time.monotonic()
+        self._service.game_started()
         self.status.emit("Çalışıyor")
         log.info("Yakalama başladı: %s %s", hex(window.hwnd), window.client)
         try:
@@ -232,6 +245,7 @@ class SubtitleWorker(QThread):
                 rest = INTERVAL_MS / 1000 - (time.monotonic() - started)
                 time.sleep(max(0.0, rest))
         finally:
+            self._game_seen = time.monotonic()
             capture.stop()
             self._clear()
 
@@ -310,10 +324,10 @@ class SubtitleWorker(QThread):
             late = [p for p in asking if p.answer is None and not p.rough
                     and now - p.ready_at > ROUGH_AFTER]
         else:
-            late = places.waiting(now, ROUGH_AFTER)
+            late = places.waiting(now, QUICK_AFTER if self._service.local_ready else ROUGH_AFTER)
         late = [p for p in late if self._may_be_rough(p)]
         for place in late:
-            place.rough = True
+            place.rough, place.quick_text = True, place.reading or place.block.text
         if late:
             self._pool.submit(self._translate_roughly, late, self._service)
         if asking and (not online or self._service.may_ask(urgent=clear)):
@@ -388,10 +402,13 @@ class SubtitleWorker(QThread):
     def _translate_roughly(self, places: list[Caption], service: TranslationService) -> None:
         """Something to read while the real question waits for its turn."""
         for place in places:
-            rough = service.translate_offline(place.block.text)
+            rough = service.quick(place.reading or place.block.text)
             if place.answer is None and differs(rough.text, place.block.text):
-                # already old, so it is asked as soon as possible
-                place.answer = Answer(rough.text, True, time.monotonic() - 2 * ASK_AGAIN)
+                # a rough one is already old, so it is asked as soon as possible
+                age = 2 * ASK_AGAIN if rough.offline else 0.0
+                place.answer = Answer(rough.text, rough.offline, time.monotonic() - age,
+                                      rough.offline)
+        self.wake.set()
 
     def _read_places(self, places: list[Caption], pictures: list[bytes],
                      service: TranslationService, asked_at: float, read_ms: float) -> None:
@@ -403,7 +420,12 @@ class SubtitleWorker(QThread):
                 if result is not None:
                     # a translation made from OCR text may rest on a wrong reading
                     final = result.engine != "Qwen" or result.source != place.asked_text
-                    place.answer = Answer(result.text, False, now, final)
+                    old = place.answer
+                    reading = (old is not None and old.text and not old.final and not old.offline
+                               and place.shown_at is not None
+                               and now - place.shown_at > NO_CHANGE_AFTER
+                               and place.asked_text == place.quick_text)
+                    place.answer = Answer(old.text if reading else result.text, False, now, final)
                 elif place.answer is None and self._may_be_rough(place):
                     rough = service.translate_offline(place.block.text)
                     if differs(rough.text, place.block.text):

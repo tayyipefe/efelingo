@@ -457,3 +457,38 @@ def test_local_answer_for_a_misread_text_is_corrected(make):
         other[100:200, 100:300] = 40 + 12 * (i % 4)
         watch(worker, other, times=1)
     assert [i.text for i in worker.items[-1]] == ["TR Find the hidden map"]
+
+
+class QuickModel(LocalModel):
+    def translate(self, text):
+        time.sleep(0.15)
+        return "Haritayı bulalım"
+
+
+class SlowGemini(Engine):
+    def __init__(self, seconds):
+        super().__init__()
+        self.seconds = seconds
+
+    def read_many(self, pictures):
+        time.sleep(self.seconds)
+        return [("Find the hidden map", "Gizli haritayı bul") for _ in pictures]
+
+
+def test_local_model_fills_in_while_gemini_is_slow(make):
+    worker = make(SlowGemini(2.5))
+    worker._service._local = QuickModel()
+    assert watch(worker, screen(), times=14) == [("Haritayı bulalım", False)]
+
+
+def test_gemini_answer_that_comes_soon_replaces_it(make):
+    worker = make(SlowGemini(1.6))
+    worker._service._local = QuickModel()
+    assert watch(worker, screen(), times=22) == [("Gizli haritayı bul", False)]
+
+
+def test_text_does_not_change_while_it_is_being_read(make):
+    worker = make(SlowGemini(3.2))
+    worker._service._local = QuickModel()
+    assert watch(worker, screen(), times=40) == [("Haritayı bulalım", False)]
+    assert worker._service._pack.find("Find the hidden map") == "Gizli haritayı bul"  # learned for later
