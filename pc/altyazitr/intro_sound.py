@@ -7,7 +7,7 @@ import numpy as np
 from .intro_script import LENGTH, SCENES
 
 RATE = 22050
-PEAK = 0.5
+PEAK, SOFT = 0.5, 0.3
 
 
 def _add(track: np.ndarray, at: float, part: np.ndarray, loud: float) -> None:
@@ -78,7 +78,22 @@ def make_sound() -> bytes:
             for k, note in enumerate((587.3, 740.0, 880.0, 1174.7)):
                 _add(track, scene.start + 0.25 + 0.16 * k, _bell(note, 2.2), 0.10)
     track *= np.minimum(1, (LENGTH - t) / 0.8)
-    track *= PEAK / np.abs(track).max()
+    return _wav(track, PEAK)
+
+
+def make_whoosh() -> bytes:
+    """The sound of the window that grows out of the film."""
+    track = np.zeros(int(1.4 * RATE))
+    t = np.arange(len(track)) / RATE
+    _add(track, 0, _wind(0.5), 0.5)
+    _add(track, 0.5, _drum(0.8, 48), 0.5)
+    for k, note in enumerate((587.3, 880.0, 1174.7)):
+        _add(track, 0.5 + 0.07 * k, _bell(note, 0.8), 0.3)
+    return _wav(track * np.minimum(1, (1.4 - t) / 0.4), SOFT)
+
+
+def _wav(track: np.ndarray, peak: float) -> bytes:
+    track = track * (peak / np.abs(track).max())
     out = io.BytesIO()
     with wave.open(out, "wb") as sound:
         sound.setnchannels(1)

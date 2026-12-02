@@ -282,21 +282,24 @@ class AltyaziApp(QObject):
         self._show_packs()
         self.window.show_pack_end(new, message)
 
-    def play_intro(self, then) -> None:
+    def play_intro(self, then, prepare=None) -> None:
         if self._intro is not None:
             return
 
         def over() -> None:
             self._intro.deleteLater()
             self._intro = None
-            then()
+            self.window.raise_()
+            self.window.activateWindow()
         self._intro = Intro(APP_DIR)
+        self._intro.goal = lambda: (self.window.geometry(), self.window.grab())
+        self._intro.opening.connect(then)
         self._intro.finished.connect(over)
-        self._intro.start()
+        self._intro.start(prepare)
 
     def open_settings(self) -> None:
-        if self._intro is not None:
-            self._intro.finish()     # opens the window itself when it is over
+        if self._intro is not None and not self._intro.leaving:
+            self._intro.leave()     # opens the window itself
             return
         self.window.reload()
         self.window.show()
@@ -437,10 +440,12 @@ def begin(program: "AltyaziApp", arguments: list[str]) -> None:
         program.start()
         if "--quiet" not in arguments:
             program.open_settings()      # so the player sees that it is there
-    if program.settings.data["intro"] and "--quiet" not in arguments:
-        program.play_intro(ready)
-    else:
+    if not program.settings.data["intro"] or "--quiet" in arguments:
         ready()
+    elif program.settings.gemini_key:
+        program.play_intro(program.open_settings, prepare=program.start)
+    else:
+        program.play_intro(ready)        # it asks for the key, so the film comes first
 
 
 def main() -> int:

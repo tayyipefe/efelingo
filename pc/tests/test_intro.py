@@ -4,15 +4,15 @@ import wave
 
 import numpy as np
 import pytest
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QImage, QPainter
+from PySide6.QtCore import QRect, Qt
+from PySide6.QtGui import QColor, QImage, QPainter, QPixmap
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from altyazitr import intro as module
-from altyazitr.intro import Intro
+from altyazitr.intro import EXIT, Intro
 from altyazitr.intro_script import CREDITS, LENGTH, SCENES, credit_place, scene_at
-from altyazitr.intro_sound import make_sound
+from altyazitr.intro_sound import make_sound, make_whoosh
 
 
 @pytest.fixture(scope="module")
@@ -29,9 +29,17 @@ def film(app, tmp_path, monkeypatch):
     made.played = played
     made.ended = []
     made.finished.connect(lambda: made.ended.append(1))
+    made.opened = []
+    made.opening.connect(lambda: made.opened.append(1))
     made.resize(960, 540)
     yield made
     made.close()
+
+
+def exit_in_steps(film):
+    film._step()
+    film.at = film._left + EXIT + 0.05
+    film._step()
 
 
 def picture(film, at):
@@ -107,7 +115,9 @@ def test_it_starts_with_sound_and_ends_by_itself(film):
     assert film.isVisible() and film.played[0].exists()
     film.at = LENGTH + 0.1
     film._step()
-    assert film.ended == [1] and not film.isVisible() and film.played[-1] is None
+    assert film.opened == [1] and film.ended == [] and film.isVisible()
+    exit_in_steps(film)
+    assert film.ended == [1] and not film.isVisible()
 
 
 @pytest.mark.parametrize("leave", [
@@ -115,9 +125,78 @@ def test_it_starts_with_sound_and_ends_by_itself(film):
     lambda film: QTest.mouseClick(film, Qt.LeftButton)])
 def test_a_key_or_a_click_ends_it_once(film, leave):
     film.start()
+    film._timer.stop()
     leave(film)
+    assert film.opened == [1] and film.ended == []       # the window opens behind the film
+    exit_in_steps(film)
     film.finish()
-    assert film.ended == [1] and not film.isVisible() and film.played[-1] is None
+    assert film.opened == [1] and film.ended == [1] and not film.isVisible()
+
+
+def test_a_second_click_ends_it_at_once(film):
+    film.start()
+    QTest.mouseClick(film, Qt.LeftButton)
+    QTest.mouseClick(film, Qt.LeftButton)
+    assert film.ended == [1] and film.opened == [1] and film.played[-1] is None
+
+
+def test_the_film_becomes_transparent_while_it_leaves(film):
+    film.start()
+    film._timer.stop()
+    film.leave()
+    seen = []
+    for part in (0.1, 0.5, 0.8, 0.95):
+        film._step()
+        film.at = film._left + part * EXIT
+        film._step()
+        seen.append(film.windowOpacity())
+    assert seen[0] > 0.98 and seen == sorted(seen, reverse=True) and seen[-1] < 0.2
+
+
+def test_the_window_grows_out_of_the_film(film):
+    window = QPixmap(400, 300)
+    window.fill(QColor(10, 200, 30))
+    place = QRect(300, 120, 400, 300)
+    film.goal = lambda: (place.translated(film.geometry().topLeft()), window)
+    film.start()
+    film._timer.stop()
+    film.resize(960, 540)
+    film.leave()
+    film._step()
+
+    def green(part):
+        shot = picture(film, film._left + part * EXIT)
+        return ((shot[:, 1::3].astype(int) - shot[:, 0::3] > 60)
+                & (shot[:, 1::3].astype(int) - shot[:, 2::3] > 60))
+    early, late = green(0.2).sum(), green(0.99)
+    assert 0 < early < late.sum()
+    rows, columns = np.where(late)
+    assert abs(rows.min() - 120) < 6 and abs(columns.min() - 300) < 6
+    assert abs(rows.max() - 419) < 6 and abs(columns.max() - 699) < 6
+
+
+def test_the_hint_is_gone_once_it_leaves(film):
+    film.start()
+    film._timer.stop()
+    film.resize(960, 540)
+    before = picture(film, 5.0)[-50:, 1500:].max()
+    film.leave()
+    assert before > 60 and picture(film, film._left or film.at)[-50:, 1500:].max() < 20
+
+
+def test_preparations_come_before_the_first_sound(film):
+    order = []
+    film.start(prepare=lambda: order.append(len(film.played)))
+    QTest.qWait(250)
+    assert order == [0] and len(film.played) == 1 and film.isVisible()
+
+
+def test_a_preparation_that_fails_does_not_stop_the_film(film):
+    def broken():
+        raise RuntimeError
+    film.start(prepare=broken)
+    QTest.qWait(250)
+    assert len(film.played) == 1
 
 
 def test_without_sound_the_film_still_plays(film, monkeypatch):
@@ -147,11 +226,18 @@ def test_sound_is_as_long_as_the_film_and_not_too_loud():
     assert np.sqrt((second ** 2).mean()) > 200       # something is heard from the start
 
 
+def test_the_way_out_has_a_short_soft_sound():
+    with wave.open(io.BytesIO(make_whoosh())) as sound:
+        assert 0.8 < sound.getnframes() / sound.getframerate() < 2
+        data = np.frombuffer(sound.readframes(sound.getnframes()), np.int16)
+    assert 0.1 < np.abs(data).max() / 32767 <= 0.45
+
+
 # in the program ------------------------------------------------------------------------
 class Program:
-    def __init__(self, on=True):
+    def __init__(self, on=True, key="x"):
         self.calls = []
-        self.settings = type("S", (), {"data": {"intro": on}})()
+        self.settings = type("S", (), {"data": {"intro": on}, "gemini_key": key})()
 
     def start(self):
         self.calls.append("start")
@@ -159,16 +245,26 @@ class Program:
     def open_settings(self):
         self.calls.append("window")
 
-    def play_intro(self, then):
+    def play_intro(self, then, prepare=None):
         self.calls.append("film")
+        if prepare:
+            prepare()
+        self.calls.append("end")
         then()
 
 
 @pytest.mark.parametrize("on, arguments, calls", [
-    (True, [], ["film", "start", "window"]), (False, [], ["start", "window"]),
+    (True, [], ["film", "start", "end", "window"]), (False, [], ["start", "window"]),
     (True, ["--quiet"], ["start"])])
 def test_program_opens_with_the_film(on, arguments, calls):
     from altyazitr.app import begin
     program = Program(on)
     begin(program, arguments)
     assert program.calls == calls
+
+
+def test_question_for_the_key_waits_until_the_film_is_over():
+    from altyazitr.app import begin
+    program = Program(True, key="")
+    begin(program, [])
+    assert program.calls == ["film", "end", "start", "window"]

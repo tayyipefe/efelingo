@@ -4,18 +4,23 @@ import random
 import winsound
 from pathlib import Path
 
-from PySide6.QtCore import QElapsedTimer, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QElapsedTimer, QPointF, QRect, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (QColor, QCursor, QFont, QFontMetricsF, QGuiApplication, QImage,
                            QLinearGradient, QPainter, QPainterPath, QPen, QPixmap,
                            QRadialGradient)
 from PySide6.QtWidgets import QWidget
 
 from .intro_script import LENGTH, SCENES, credit_place, scene_at
-from .intro_sound import make_sound
+from .intro_sound import make_sound, make_whoosh
 from .log import get_logger
 
 SOUND_FILE = "jenerik-1.wav"     # another number when the music changes
+EXIT_FILE = "gecis-1.wav"
 STEP_MS = 16
+EXIT = 1.4                       # seconds in which the window grows out of the film
+GROWN = 0.55                     # part of it after which the window has its size
+DARK_MS = 80                     # the dark screen is there before anything is prepared
+SPARKS = 60
 BAR = 0.115                      # height of the black bars above and below
 GOLD = ((255, 246, 205), (240, 190, 84), (138, 88, 20))
 SILVER = ((255, 255, 255), (214, 220, 230), (140, 150, 168))
@@ -41,17 +46,23 @@ def _smooth(x: float) -> float:
 
 
 class Intro(QWidget):
+    opening = Signal()       # the window may open now, behind the film
     finished = Signal()
 
     def __init__(self, folder: Path):
         super().__init__()
         self._folder, self._done, self._loud = Path(folder), False, False
         self.at = 0.0
+        self.goal = lambda: None         # (place on the screen, picture) of the window
+        self._leaving, self._left = False, None
+        self._last, self._window = None, None
         self._clock = QElapsedTimer()
         self._timer = QTimer(self, interval=STEP_MS, timerType=Qt.PreciseTimer)
         self._timer.timeout.connect(self._tick)
         self._drawn: dict = {}           # letters and backgrounds that stay the same
         chance = random.Random(7)
+        self._sparks = [(chance.uniform(0, math.tau), chance.uniform(0.3, 1), chance.random())
+                        for _ in range(SPARKS)]
         self._dust = [(chance.random(), chance.random(), chance.uniform(0.3, 1), chance.random())
                       for _ in range(DUST)]
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
@@ -60,22 +71,37 @@ class Intro(QWidget):
         self.setFocusPolicy(Qt.StrongFocus)
 
     # playing -------------------------------------------------------------------------
-    def start(self) -> None:
+    def start(self, prepare=None) -> None:
         screen = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
         self.setGeometry(screen.geometry())
         self.show()
         self.raise_()
         self.activateWindow()
-        self._start_sound()
+        if prepare is None:
+            self._roll()
+        else:
+            QTimer.singleShot(DARK_MS, lambda: self._roll(prepare))
+
+    def _roll(self, prepare=None) -> None:
+        if prepare is not None:
+            try:
+                prepare()       # everything slow happens before the first picture
+            except Exception:
+                log.exception("Program hazırlanamadı")
+            self.raise_()
+            self.activateWindow()
+        if self._done:
+            return
+        self._sound(SOUND_FILE, lambda: make_sound())
         self._clock.start()
         self._timer.start()
 
-    def _start_sound(self) -> None:
+    def _sound(self, name: str, make) -> None:
         try:
-            path = self._folder / SOUND_FILE
+            path = self._folder / name
             if not path.exists():
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(make_sound())
+                path.write_bytes(make())
             play(path)
             self._loud = True
         except Exception:      # a film without sound is better than no program
@@ -86,10 +112,54 @@ class Intro(QWidget):
         self._step()
 
     def _step(self) -> None:
-        if self.at >= LENGTH:
-            self.finish()
-        else:
+        if not self._leaving:
+            if self.at >= LENGTH:
+                self.leave()
             self.update()
+            return
+        if self._left is None:
+            self._left = self.at    # the window took a moment to open
+        part = self._exit_part()
+        if part >= 1:
+            self.finish()
+            return
+        self.setWindowOpacity(1 - _smooth((part - GROWN) / (1 - GROWN)))
+        self.update()
+
+    @property
+    def leaving(self) -> bool:
+        return self._leaving
+
+    def _exit_part(self) -> float:
+        return 0.0 if self._left is None else min(1.0, (self.at - self._left) / EXIT)
+
+    def leave(self) -> None:
+        """The window opens behind the film and then takes its place."""
+        if self._done:
+            return
+        if self._leaving:
+            self.finish()
+            return
+        if self.width() > 0:
+            sharp = self.devicePixelRatioF()
+            last = QPixmap(self.size() * sharp)
+            last.setDevicePixelRatio(sharp)
+            painter = QPainter(last)
+            self._leaving = True       # the last picture is without the hint
+            self.draw(painter, self.width(), self.height())
+            painter.end()
+            self._last = last
+        self._leaving = True
+        if self._loud:
+            silence()
+        self._sound(EXIT_FILE, lambda: make_whoosh())
+        self.opening.emit()
+        self._window = self.goal()
+        self.raise_()
+        if not self._clock.isValid():
+            self._clock.start()
+        if not self._timer.isActive() and self.isVisible():
+            self._timer.start()
 
     def finish(self) -> None:
         if self._done:
@@ -102,10 +172,10 @@ class Intro(QWidget):
         self.finished.emit()
 
     def keyPressEvent(self, event):
-        self.finish()
+        self.leave()
 
     def mousePressEvent(self, event):
-        self.finish()
+        self.leave()
 
     def closeEvent(self, event):
         self.finish()
@@ -117,6 +187,9 @@ class Intro(QWidget):
 
     def draw(self, p: QPainter, w: int, h: int) -> None:
         p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
+        if self._leaving and self._last is not None:
+            self._way_out(p, w, h, self._exit_part())
+            return
         scene, part = scene_at(self.at)
         p.drawPixmap(0, 0, self._backdrop(scene.kind, w, h))
         {"studio": self._studio, "credit": self._credit, "star": self._star,
@@ -125,10 +198,62 @@ class Intro(QWidget):
         bar = round(h * BAR)
         p.fillRect(0, 0, w, bar, Qt.black)
         p.fillRect(0, h - bar, w, bar, Qt.black)
-        shade = 1 - min(1.0, self.at / 0.5, max(0.0, LENGTH - self.at) / 0.5)
+        shade = 1 - min(1.0, self.at / 0.5)
         if shade > 0:
             p.fillRect(0, 0, w, h, QColor(0, 0, 0, round(255 * shade)))
-        self._hint(p, w, h, bar)
+        if not self._leaving:
+            self._hint(p, w, h, bar)
+
+    def _way_out(self, p: QPainter, w: int, h: int, part: float) -> None:
+        """The last picture falls back, the window comes out of it in a frame of gold."""
+        grown = _smooth(part / GROWN)
+        p.fillRect(0, 0, w, h, Qt.black)
+        p.setOpacity(1 - 0.75 * grown)
+        zoom = 1 + 0.12 * grown
+        p.drawPixmap(QRectF(w / 2 - w * zoom / 2, h / 2 - h * zoom / 2, w * zoom, h * zoom),
+                     self._last, QRectF(self._last.rect()))
+        p.setOpacity(1)
+        middle = QPointF(w / 2, h / 2)
+        self._burst(p, middle, h, part)
+        if self._window is None:
+            return
+        place, shot = self._window
+        goal = QRectF(QRect(place).translated(-self.geometry().topLeft()))
+        size = 0.35 + 0.65 * grown
+        center = middle + (goal.center() - middle) * grown
+        rect = QRectF(center.x() - goal.width() * size / 2, center.y() - goal.height() * size / 2,
+                      goal.width() * size, goal.height() * size)
+        seen = _smooth(part / 0.3)
+        p.setBrush(Qt.NoBrush)
+        fading = 1 - _smooth((part - 0.5) / 0.4)
+        for wide, strength in ((0.05, 16), (0.03, 26), (0.014, 60), (0.004, 200)):
+            p.setPen(QPen(QColor(255, 205, 120, round(strength * seen * fading)), h * wide,
+                          Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawRoundedRect(rect, 8, 8)
+        p.setOpacity(seen)
+        p.drawPixmap(rect, shot, QRectF(shot.rect()))
+        p.setOpacity(1)
+        shine = (part - 0.35) / 0.4
+        if 0 < shine < 1:
+            x = rect.left() + rect.width() * (1.3 * shine - 0.15)
+            light = QRadialGradient(QPointF(x, rect.center().y()), rect.height() * 0.6)
+            light.setColorAt(0, QColor(255, 240, 200, round(70 * math.sin(math.pi * shine))))
+            light.setColorAt(1, QColor(255, 240, 200, 0))
+            p.save()
+            p.setClipRect(rect)
+            p.setCompositionMode(QPainter.CompositionMode_Plus)
+            p.fillRect(rect, light)
+            p.restore()
+
+    def _burst(self, p: QPainter, middle: QPointF, h: int, part: float) -> None:
+        p.setPen(Qt.NoPen)
+        for angle, speed, phase in self._sparks:
+            far = h * (0.1 + 0.85 * speed * _smooth(part / 0.9))
+            light = max(0.0, 1 - part / (0.5 + 0.4 * phase))
+            p.setBrush(QColor(255, 214, 150, round(170 * light)))
+            size = h * 0.0035 * (0.5 + phase)
+            p.drawEllipse(middle + QPointF(math.cos(angle) * far * 1.5, math.sin(angle) * far),
+                          size, size)
 
     def _hint(self, p: QPainter, w: int, h: int, bar: int) -> None:
         p.setOpacity(0.45 * _smooth((self.at - 1.0) / 0.6))
