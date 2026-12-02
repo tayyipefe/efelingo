@@ -143,6 +143,9 @@ class SettingsWindow(QWidget):
         text = f"{new} yeni yazı eklendi."
         self.games.state.setText(f"{text} {message}." if message else text)
 
+    def show_file_note(self, message: str) -> None:
+        self.games.state.setText(message)
+
     def show_status(self, game: str, engine: str, left: int | None, state: str) -> None:
         """left is None when Gemini is not used at all."""
         count = ("" if left is None else "Gemini: bugünkü hak bitti" if left == 0

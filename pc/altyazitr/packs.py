@@ -7,12 +7,13 @@ import json
 import re
 import unicodedata
 from collections import Counter, defaultdict
-from difflib import SequenceMatcher
+from difflib import SequenceMatcher, get_close_matches
 from pathlib import Path
 
 from .cache import TranslationCache
 from .language import english_share
 from .log import get_logger
+from .patch_texts import PatchTexts, behind_label
 
 SHIPPED = Path(__file__).resolve().parent.parent / "packs"
 SHELF = "#paket"             # learned lines, kept in the translation cache
@@ -22,6 +23,7 @@ MIN_PART = 18                # letters of a part that may stand for a longer lin
 PART_FITS = 0.72
 WINDOW_FITS = 0.68
 MIN_LEARN_ENGLISH = 0.6
+NAME_LIKE = 0.7
 log = get_logger()
 
 
@@ -44,8 +46,10 @@ def _numbers(text: str) -> list[str]:
 
 
 class GamePack:
-    def __init__(self, data: dict | None = None, learned=(), remember=None):
+    def __init__(self, data: dict | None = None, learned=(), remember=None,
+                 patch: PatchTexts | None = None):
         data = data or {}
+        self._patch = patch or PatchTexts()
         self.game: str = data.get("game", "")
         self.names: list[str] = list(data.get("names", []))
         self.terms: dict[str, str] = dict(data.get("terms", {}))
@@ -63,6 +67,10 @@ class GamePack:
 
     def __len__(self) -> int:
         return len(self._lines)
+
+    @property
+    def patched(self) -> int:
+        return len(self._patch)
 
     def _add(self, english: str, turkish: str) -> bool:
         key = squeeze(english)
@@ -99,6 +107,9 @@ class GamePack:
         key = squeeze(text)
         if key in self._exact:
             return self._lines[self._exact[key]][2]
+        patched = self._from_patch(text)
+        if patched is not None:
+            return patched
         if len(key) < 8:
             return None
         near = self._near(key)
@@ -106,6 +117,28 @@ class GamePack:
         if whole is not None:
             return whole or None  # "" means: two lines fit, so it would be a guess
         return self._parts(text, key, near)
+
+    def _from_patch(self, text: str) -> str | None:
+        if not self.patched:
+            return None
+        found, speaker = self._patch.find(text), ""
+        if found is None:
+            for label, body in behind_label(text):
+                found = self._patch.find(body, repair=len(squeeze(body)) >= 8)
+                if found is not None:
+                    speaker = self._name_like(label)
+                    break
+        if found is None:
+            return None
+        turkish, english = found
+        if len(squeeze(english)) >= 8 and self._add(english, turkish):
+            self._remember(english, turkish)    # finds it even when it is read badly
+        return f"{speaker}: {turkish}" if speaker else turkish
+
+    def _name_like(self, label: str) -> str:
+        names = {squeeze(n): n.upper() for n in (*self.names, "Stormtrooper")}
+        near = get_close_matches(squeeze(label), list(names), 1, NAME_LIKE)
+        return names[near[0]] if near else ""
 
     def _near(self, key: str) -> list[int]:
         votes = Counter(n for gram in _grams(key) for n in self._index.get(gram, ()))
@@ -169,8 +202,9 @@ class GamePack:
 
 
 class PackLibrary:
-    def __init__(self, folders: list[Path], cache: TranslationCache):
-        self._folders, self._cache = folders, cache
+    def __init__(self, folders: list[Path], cache: TranslationCache,
+                 patches: Path | None = None):
+        self._folders, self._cache, self._patches = folders, cache, patches
 
     def _files(self) -> dict[str, dict]:
         packs = {}
@@ -185,15 +219,49 @@ class PackLibrary:
 
     @property
     def games(self) -> list[str]:
-        return list(self._files())
+        return list(dict.fromkeys([*self._files(), *self._patch_files()]))
+
+    def _patch_files(self) -> dict[str, Path]:
+        found = {}
+        for path in sorted(self._patches.glob("*.yama")) if self._patches else ():
+            data = self._read_patch(path)
+            if data:
+                found[data["game"]] = path
+        return found
+
+    @staticmethod
+    def _read_patch(path: Path) -> dict | None:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            return {"game": str(data["game"]),
+                    "texts": {int(n): str(t) for n, t in data["texts"].items()}}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            log.warning("Yama okunamadı: %s", path.name)
+            return None
+
+    def _patch_path(self, game: str) -> Path:
+        return self._patches / f"{squeeze(game) or 'oyun'}.yama"
+
+    def save_patch(self, game: str, texts: dict[int, str]) -> None:
+        path = self._patch_path(game)
+        old = self._read_patch(path) if path.exists() else None
+        texts = {**(old["texts"] if old else {}), **texts}
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_suffix(".tmp")
+        temp.write_text(json.dumps({"game": game, "texts": texts}, ensure_ascii=False),
+                        encoding="utf-8")
+        temp.replace(path)
 
     def load(self, game: str) -> GamePack:
         if not game:
             return GamePack()
         data = self._files().get(game, {"game": game})
         shelf = game + SHELF
+        path = self._patch_path(game) if self._patches else None
+        patch = self._read_patch(path) if path and path.exists() else None
         return GamePack(data, self._cache.all(shelf),
-                        lambda source, turkish: self._cache.put(shelf, source, turkish))
+                        lambda source, turkish: self._cache.put(shelf, source, turkish),
+                        PatchTexts(patch["texts"]) if patch else None)
 
 
 # reading files ---------------------------------------------------------------

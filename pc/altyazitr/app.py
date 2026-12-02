@@ -1,6 +1,7 @@
 """Altyazı TR for PC: tray icon, settings and the subtitle loop."""
 import sys
 import threading
+from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QIcon, QPainter, QPixmap
@@ -16,6 +17,7 @@ from .log import get_logger, log_uncaught, note_end, note_start, record_crashes
 from .overlay import Spot, SubtitleOverlay
 from .pack_builder import PackBuilder
 from .packs import SHIPPED, GamePack, PackLibrary, read_text_file
+from .patch_file import PatchError, read_patch
 from .place_editor import PlaceEditor
 from .private import PrivateWords
 from .settings import APP_DIR, GENERAL, Settings
@@ -59,7 +61,7 @@ class AltyaziApp(QObject):
         self._app = app
         self.settings = Settings.load()
         self._cache = TranslationCache(APP_DIR / "cache.db")
-        self._library = PackLibrary([SHIPPED, APP_DIR / "packs"], self._cache)
+        self._library = PackLibrary([SHIPPED, APP_DIR / "packs"], self._cache, APP_DIR / "packs")
         self._pack = GamePack()
         self._service: TranslationService | None = None
         self._builder: PackBuilder | None = None
@@ -221,15 +223,25 @@ class AltyaziApp(QObject):
         for game in self._library.games:
             pack = self._library.load(game)
             about[game] = (f"{pack.prepared} hazır yazı, {len(pack) - pack.prepared} öğrenilen yazı, "
-                           f"{len(pack.names)} ad, {len(pack.terms)} terim")
+                           f"{len(pack.names)} ad, {len(pack.terms)} terim"
+                           + (f", {pack.patched} yama yazısı" if pack.patched else ""))
         self.window.show_packs(about)
 
     def add_pack_file(self) -> None:
         if self._builder is not None and self._builder.isRunning():
             return
-        path, _ = QFileDialog.getOpenFileName(self.window, "İngilizce yazı dosyası seç", "",
-                                              "Yazı dosyaları (*.txt *.srt *.csv *.json)")
+        path, _ = QFileDialog.getOpenFileName(
+            self.window, "Yama ya da İngilizce yazı dosyası seç", "",
+            "Yama ve yazı dosyaları (*.pak *.locres *.txt *.srt *.csv *.json);;Bütün dosyalar (*)")
         if not path:
+            return
+        kind = Path(path).suffix.lower()
+        if kind in (".rar", ".zip", ".7z"):
+            self.window.show_file_note("Bu bir arşiv. Önce sağ tıklayıp klasöre çıkar, sonra "
+                                       "içindeki .pak dosyasını seç.")
+            return
+        if kind in (".pak", ".locres"):
+            self._add_patch(Path(path))
             return
         try:
             pairs = read_text_file(path)
@@ -243,6 +255,19 @@ class AltyaziApp(QObject):
         self._builder.progress.connect(self.window.show_pack_progress)
         self._builder.ended.connect(self._pack_ended)
         self._builder.start()
+
+    def _add_patch(self, path: Path) -> None:
+        game = self.settings.profile["game"]
+        try:
+            texts = read_patch(path)
+            self._library.save_patch(game, texts)
+        except (PatchError, OSError) as error:
+            log.warning("Yama eklenemedi: %s", error)
+            self.window.show_file_note(f"Yama eklenemedi: {error}")
+            return
+        self._apply_engine()
+        self._show_packs()
+        self.window.show_file_note(f"{len(texts)} yama yazısı {game} oyununa eklendi.")
 
     def _pack_ended(self, new: int, message: str) -> None:
         self._show_packs()

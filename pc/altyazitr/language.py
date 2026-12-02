@@ -37,6 +37,10 @@ def _repair(word: str) -> str:
     return best if best.isalpha() and zipf_frequency(best, "en") >= KNOWN else word
 
 
+def real_word(word: str) -> bool:
+    return zipf_frequency(word, "en") >= KNOWN
+
+
 def english_share(text: str) -> float:
     """Share of the words that are real English; used to pick the better reading."""
     words = _WORD.findall(text)

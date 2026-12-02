@@ -10,7 +10,8 @@ GROWTH = 3             # extra characters that mean the line went on
 MIN_LETTER_RATIO = 0.6
 _SENTENCE_END = re.compile(r"[.!?…][\"'”’)]*$")
 _CAPS_SPEAKER = re.compile(  # CAL - text
-    r"^([A-Z][A-Z0-9'’.-]{1,20}(?: [A-Z0-9][A-Z0-9'’.-]{0,20}){0,2})\s+[-–—]\s+(\S.*)$", re.DOTALL)
+    r"^([A-Z][A-Z0-9'’.-]{1,20}(?: [A-Z0-9][A-Z0-9'’.-]{0,20}){0,2})\s+"
+    r"(?:[-–—]\s?[-–—]\s*|[-–—]\s+)(\S.*)$", re.DOTALL)
 _SPEAKER = re.compile(r"^([A-Z][\w'’.-]*(?: [A-Z0-9][\w'’.-]*){0,2}):\s+(\S.*)$", re.DOTALL)
 
 

@@ -17,7 +17,7 @@ class GamesPage(QWidget):
         self.list = QListWidget()
         self.list.itemClicked.connect(lambda item: self.choose(item.data(Qt.UserRole)))
         self.add, self.remove = QPushButton("Oyun ekle..."), QPushButton("Ayarlarını sil")
-        self.file = QPushButton("Pakete dosyadan yazı ekle...")
+        self.file = QPushButton("Yama ya da yazı dosyası ekle...")
         self.state = QLabel()
         self.state.setWordWrap(True)
         self.add.clicked.connect(self._ask_name)
