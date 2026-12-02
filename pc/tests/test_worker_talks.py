@@ -1,5 +1,4 @@
 """Talks in the whole program: real OCR, a fake engine, the queue of sentences on the screen."""
-import threading
 import time
 
 import cv2
@@ -157,8 +156,7 @@ def test_the_turkish_goes_on_while_nothing_is_read(make):
     watch(worker, 1.6, ONE)
     worker._newer_picture = lambda: screen()
     watch(worker, 0.8)
-    rest = threading.Thread(target=worker._rest, args=(4.0,))
+    assert worker.seen[-1][1] != []
     worker._running = True
-    rest.start()
-    rest.join()
+    worker._rest(4.0)
     assert worker.seen[-1][1] == []
