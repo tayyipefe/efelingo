@@ -173,6 +173,12 @@ class SettingsWindow(QWidget):
         self.engine.addItem("Gemini (doğal), sorun olursa çevrimdışı", "gemini")
         self.engine.addItem("Sadece çevrimdışı (Argos)", "offline")
         self.engine.currentIndexChanged.connect(self._set_engine)
+        self.pictures = QCheckBox("Yazıları Gemini resimden okusun")
+        self.pictures.toggled.connect(self._set_pictures)
+        note = QLabel("Süslü yazılar daha doğru okunur. Yalnız yazının küçük resmi Google'a "
+                      "gider; ücretsiz Gemini'de Google gönderileni ürünlerini geliştirmek "
+                      "için kullanabilir. Kapalıyken Google'a yalnız okunan metin gider.")
+        note.setWordWrap(True)
         self.key_state, self.key_button = QLabel(), QPushButton("Gemini anahtarını gir...")
         self.key_button.clicked.connect(self.ask_key)
         self.tone = QComboBox()
@@ -181,6 +187,8 @@ class SettingsWindow(QWidget):
         self.names = QPlainTextEdit(placeholderText="Her satıra bir ad: Gandalf")
         self.names.textChanged.connect(self._set_names)
         form.addRow("Çeviri motoru", self.engine)
+        form.addRow("Okuma", self.pictures)
+        form.addRow("", note)
         form.addRow("Anahtar", self.key_state)
         form.addRow("", self.key_button)
         form.addRow("Konuşma tonu", self.tone)
@@ -234,6 +242,8 @@ class SettingsWindow(QWidget):
             getattr(self, name).setChecked(profile[name])
         self.gap.setValue(profile["gap"])
         self.engine.setCurrentIndex(self.engine.findData(self.settings.data["engine"]))
+        self.pictures.setChecked(self.settings.data["read_pictures"])
+        self.pictures.setEnabled(self.settings.data["engine"] == "gemini")
         self.tone.setCurrentText(profile["tone"])
         self.names.setPlainText("\n".join(profile["names"]))
         self.key_state.setText("Kayıtlı" if self.settings.gemini_key else "Girilmedi")
@@ -293,6 +303,12 @@ class SettingsWindow(QWidget):
     def _set_engine(self) -> None:
         if not self._loading:
             self.settings.data["engine"] = self.engine.currentData()
+            self.pictures.setEnabled(self.engine.currentData() == "gemini")
+            self._changed(engine=True)
+
+    def _set_pictures(self, on: bool) -> None:
+        if not self._loading:
+            self.settings.data["read_pictures"] = on
             self._changed(engine=True)
 
     def _set_names(self) -> None:

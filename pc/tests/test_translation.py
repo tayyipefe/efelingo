@@ -4,8 +4,8 @@ import pytest
 
 from altyazitr.cache import TranslationCache
 from altyazitr.settings import Settings
-from altyazitr.translation import (BadKeyError, QuotaError, ServerBusyError, TranslationService,
-                                   build_prompt)
+from altyazitr.translation import (BadKeyError, Budget, QuotaError, ServerBusyError,
+                                   TranslationService, build_prompt)
 
 
 class FakeEngine:
@@ -238,10 +238,11 @@ def test_bad_answer_does_not_pause_the_main_engine(cache):
     assert service.translate_many(["Three."])[0].text == "G Three."
 
 
-def test_slow_answer_pauses_only_shortly(cache):
+def test_two_slow_answers_pause_only_shortly(cache):
     clock, online = Clock(), FakeEngine(error=TimeoutError())
     service = TranslationService(online, FakeEngine("A "), cache, clock=clock)
     service.translate("One line.")
+    service.translate("Another line.")
     assert service.online_ready() is False
     clock.now = 6
     assert service.online_ready() is True
@@ -252,3 +253,252 @@ def test_stuttering_offline_answer_is_dropped(cache, answer):
     offline = FakeEngine()
     offline.translate = lambda text: answer
     assert TranslationService(None, offline, cache).translate("Con").text == ""
+
+
+class PictureEngine(FakeEngine):
+    """Answers pictures from a script: picture bytes -> (read text, Turkish)."""
+
+    def __init__(self, script, error=None):
+        super().__init__(error=error)
+        self.script = script
+
+    def read_many(self, pictures):
+        self.calls.append(list(pictures))
+        if self.error:
+            raise self.error
+        return [self.script[p] for p in pictures]
+
+
+ROUGH = "Elnonö: Strange, Forz Orcs Co come"
+RIGHT = ("Elrond: Strange, for Orcs to come", "Elrond: Orkların gelmesi tuhaf")
+
+
+def test_picture_is_read_and_translated(cache):
+    service = TranslationService(PictureEngine({b"p": RIGHT}), FakeEngine(), cache)
+    result = service.read_many([b"p"], [ROUGH])[0]
+    assert (result.text, result.source, result.offline) == (RIGHT[1], RIGHT[0], False)
+
+
+def test_same_reading_of_a_long_text_is_not_sent_twice(cache):
+    online = PictureEngine({b"p": RIGHT})
+    service = TranslationService(online, FakeEngine(), cache)
+    service.read_many([b"p"], [ROUGH])
+    result = service.read_many([b"p"], [ROUGH])[0]
+    assert (result.text, result.cached) == (RIGHT[1], True)
+    assert len(online.calls) == 1
+
+
+def test_short_rough_reading_is_never_reused(cache):
+    online = PictureEngine({b"p": ("I see.", "Anlıyorum."), b"q": ("I need.", "İhtiyacım var.")})
+    service = TranslationService(online, FakeEngine(), cache)
+    service.read_many([b"p"], ["I rees."])
+    assert service.read_many([b"q"], ["I rees."])[0].text == "İhtiyacım var."
+
+
+def test_only_unknown_pictures_are_sent(cache):
+    online = PictureEngine({b"p": RIGHT, b"q": ("New Game", "Yeni Oyun")})
+    service = TranslationService(online, FakeEngine(), cache)
+    service.read_many([b"p"], [ROUGH])
+    results = service.read_many([b"p", b"q"], [ROUGH, "Nem Game"])
+    assert [r.text for r in results] == [RIGHT[1], "Yeni Oyun"]
+    assert online.calls[-1] == [b"q"]
+
+
+def test_old_translations_of_misread_text_are_not_used_for_pictures(cache):
+    cache.put("", ROUGH, "Elnonö: Garip, Forz Orklar Co gel")
+    service = TranslationService(PictureEngine({b"p": RIGHT}), FakeEngine(), cache)
+    assert service.read_many([b"p"], [ROUGH])[0].text == RIGHT[1]
+
+
+@pytest.mark.parametrize("read", [("Seçenekler", "Seçenekler"), ("Uzaktan Oynama bağlandı", "Uzak"),
+                                  ("Gandalf", "gandalf"), ("", "Harita")])
+def test_turkish_unchanged_and_empty_readings_show_nothing(cache, read):
+    service = TranslationService(PictureEngine({b"p": read}), FakeEngine(), cache)
+    result = service.read_many([b"p"], ["whatever"])[0]
+    assert (result.text, result.offline) == ("", False)
+
+
+def test_failed_picture_reading_gives_no_answer_and_pauses(cache):
+    clock = Clock()
+    service = TranslationService(PictureEngine({}, QuotaError()), FakeEngine(), cache, clock=clock)
+    assert service.read_many([b"p", b"q"], [ROUGH, "Old road"]) == [None, None]
+    assert service.online_ready() is False
+    clock.now = 61
+    assert service.online_ready() is True
+
+
+def test_missing_picture_answers_give_no_answer(cache):
+    online = PictureEngine({})
+    online.read_many = lambda pictures: [RIGHT]
+    service = TranslationService(online, FakeEngine(), cache)
+    assert service.read_many([b"p", b"q"], ["a", "b"]) == [None, None]
+
+
+def test_pictures_are_not_sent_while_paused(cache):
+    online = PictureEngine({b"p": RIGHT}, QuotaError())
+    service = TranslationService(online, FakeEngine(), cache, clock=Clock())
+    service.read_many([b"p"], [ROUGH])
+    service.read_many([b"p"], [ROUGH])
+    assert len(online.calls) == 1
+
+
+@pytest.mark.parametrize("online, wanted, result", [(True, True, True), (True, False, False),
+                                                    (False, True, False)])
+def test_pictures_are_read_only_when_wanted_and_possible(cache, online, wanted, result):
+    service = TranslationService(PictureEngine({}) if online else None, FakeEngine(), cache,
+                                 pictures=wanted)
+    assert service.reads_pictures is result
+
+
+def test_prompt_explains_pictures():
+    assert "resim" in build_prompt("Her oyun", [], "doğal").lower()
+
+
+def paused_for(error, problems=None):
+    clock = Clock()
+    service = TranslationService(FakeEngine(error=error), FakeEngine(), NoCache(), clock=clock,
+                                 on_problem=(problems if problems is not None else []).append)
+    service.translate("Hello there.")
+    while not service.online_ready() and clock.now < 10_000:
+        clock.now += 1
+    return clock.now
+
+
+class NoCache:
+    def get(self, game, text):
+        return None
+
+    def put(self, game, text, translation):
+        pass
+
+
+def test_pause_is_as_long_as_google_asked():
+    assert paused_for(QuotaError("dolu", seconds=20.0)) == 21
+
+
+def test_used_up_day_is_reported_and_pauses_long():
+    problems = []
+    assert paused_for(QuotaError("dolu", daily=True), problems) >= 1800
+    assert len(problems) == 1 and "ücretsiz" in problems[0]
+
+
+def count_allowed(budget, clock, seconds, step=0.25):
+    done = []
+    end = clock.now + seconds
+    while clock.now < end:
+        if budget.ready():
+            budget.take()
+            done.append(clock.now)
+        clock.now += step
+    return done
+
+
+def test_no_minute_ever_holds_more_questions_than_allowed():
+    clock = Clock()
+    done = count_allowed(Budget(15, clock), clock, 300)
+    for start in done:
+        assert sum(start <= t < start + 60 for t in done) <= 15
+    assert len(done) >= 45  # and most of the allowance is used
+
+
+def test_a_few_questions_may_follow_each_other_at_once():
+    clock = Clock()
+    budget = Budget(15, clock)
+    assert len(count_allowed(budget, clock, 1.0)) >= 4
+
+
+def test_last_places_are_kept_for_clear_texts():
+    budget = Budget(15, Clock())
+    budget.take()
+    budget.take()
+    budget.take()
+    assert budget.ready() is True
+    assert budget.ready(urgent=False) is False
+
+
+def test_line_over_the_budget_is_translated_offline_without_a_pause():
+    clock = Clock()
+    online = FakeEngine("G ")
+    service = TranslationService(online, FakeEngine("A "), NoCache(), clock=clock, per_minute=15)
+    texts = [service.translate(f"Line {i}").text[:1] for i in range(8)]
+    assert texts[0] == "G" and texts[-1] == "A"
+    clock.now += 8
+    assert service.translate("One more").text[:1] == "G"
+
+
+def test_budget_is_shared_by_every_kind_of_question(cache):
+    online = PictureEngine({b"p": RIGHT})
+    online.translate_many = lambda texts: ["G" for _ in texts]
+    service = TranslationService(online, FakeEngine("A "), cache, clock=Clock(), per_minute=15)
+    for i in range(6):
+        service.translate_many([f"Text {i}"])
+    assert service.read_many([b"p"], ["Old road"]) == [None]
+    assert service.online_ready() is True and service.may_ask() is False
+
+
+def test_known_game_words_need_no_question(cache):
+    online = PictureEngine({b"p": RIGHT})
+    service = TranslationService(online, FakeEngine(), cache)
+    assert [r.text for r in service.read_many([b"x", b"p"], ["Select", ROUGH])] == ["Seç", RIGHT[1]]
+    assert online.calls == [[b"p"]]
+    assert service.translate("BACK").text == "GERİ"
+    assert service.translate_many(["Options"])[0].text == "Seçenekler"
+    assert online.calls == [[b"p"]]
+
+
+@pytest.mark.parametrize("answer", ["Arka arka arka arka arka sırt", "ve ve ve", "Bir bir bir bir şey"])
+def test_stuck_offline_answer_is_dropped(cache, answer):
+    stuck = FakeEngine()
+    stuck.translate = lambda text: answer
+    assert TranslationService(None, stuck, cache).translate("Hello there.").text == ""
+
+
+def test_normal_repetition_is_kept(cache):
+    engine = FakeEngine()
+    engine.translate = lambda text: "Hayır hayır, gel buraya"
+    assert TranslationService(None, engine, cache).translate("No no, come").text != ""
+
+
+def test_repeated_question_uses_the_budget(cache):
+    online = PictureEngine({})
+    service = TranslationService(online, FakeEngine(), cache, clock=Clock(), per_minute=15)
+    allowed = [online.may_repeat() for _ in range(7)]
+    assert allowed[0] is True and allowed[-1] is False
+    assert service.may_ask() is False
+
+
+def test_one_slow_answer_does_not_stop_gemini(cache):
+    clock = Clock()
+    service = TranslationService(PictureEngine({}, TimeoutError()), FakeEngine(), cache, clock=clock)
+    service.read_many([b"p"], [ROUGH])
+    assert service.online_ready() is True
+    service.read_many([b"p"], [ROUGH])
+    assert service.online_ready() is False
+
+
+def test_slow_answers_with_a_good_one_between_do_not_stop_gemini(cache):
+    online = PictureEngine({b"p": RIGHT}, TimeoutError())
+    service = TranslationService(online, FakeEngine(), cache, clock=Clock())
+    service.read_many([b"p"], ["a"])
+    online.error = None
+    service.read_many([b"p"], ["b"])
+    online.error = TimeoutError()
+    service.read_many([b"p"], ["c"])
+    assert service.online_ready() is True
+
+
+def test_service_tells_how_long_it_will_be_offline(cache):
+    clock = Clock()
+    assert TranslationService(None, FakeEngine(), cache).offline_for() > 1000
+    service = TranslationService(PictureEngine({}, QuotaError("dolu", seconds=20.0)), FakeEngine(), cache,
+                                 clock=clock)
+    assert service.offline_for() == 0
+    service.read_many([b"p"], [ROUGH])
+    assert service.offline_for() == 21
+
+
+def test_capitals_are_translated_like_normal_text_offline(cache):
+    engine = FakeEngine()
+    engine.translate = lambda text: {"New area unlocked": "Yeni bölge açıldı"}.get(text, "?")
+    result = TranslationService(None, engine, cache).translate("NEW AREA UNLOCKED")
+    assert result.text == "YENİ BÖLGE AÇILDI"

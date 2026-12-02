@@ -88,3 +88,13 @@ def test_old_settings_get_the_general_profile_once(tmp_path):
 def test_general_profile_cannot_be_removed(settings):
     settings.remove_profile("Her oyun")
     assert "Her oyun" in settings.profile_names
+
+
+def test_reading_from_pictures_is_on_by_default_also_for_old_settings(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text('{"gemini_key": "x"}', encoding="utf-8")
+    assert Settings.load(path).data["read_pictures"] is True
+
+
+def test_questions_per_minute_start_at_the_free_limit(tmp_path):
+    assert Settings.load(tmp_path / "settings.json").data["requests_per_minute"] == 15

@@ -1,27 +1,52 @@
 """Background loop: capture, read, settle, translate."""
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+import cv2
 from PySide6.QtCore import QThread, Signal
 
 from .capture import ScreenCapture, is_black
+from .common_words import common_translation
 from .language import english_share, looks_turkish, repair_words
 from .log import get_logger
 from .full_overlay import Item
 from .looks import sample_background
-from .ocr import read_lines, read_segments, screen_zoom, zoom_for
+from .ocr import find_segments, read_lines, screen_zoom, zoom_for
 from .overlay import Spot
-from .screen_text import (Block, GridWatch, KnownTexts, ScreenTracker, group_lines,
-                          worth_translating)
+from .screen_text import (Block, GridWatch, KnownTexts, ScreenTracker, group_lines, has_odd_signs,
+                          looks_like_text, worth_translating)
 from .text_logic import (ChangeDetector, SubtitleTracker, apply_ocr_fixes, compose_subtitle,
-                         fix_speaker, is_subtitle_line)
+                         fix_speaker, is_subtitle_line, split_speaker)
+from .text_looks import ASK_AGAIN, ROOM, Answer, PictureTracker, Place
 from .translation import TranslationService
 from .window_finder import GameWindow, find_game_window, is_in_view
 
 INTERVAL_MS = 250
-ASK_AGAIN = 5.0  # seconds before a rough offline translation is asked online again
+HURRY_MS = 120  # when a new text only waits for its second reading
+PICTURES_AT_ONCE = 10    # questions are rationed, so one holds many texts
+QUESTIONS_AT_ONCE = 8
+LINE_HEIGHT = 0.04       # usual height of one subtitle line, as a share of the picture
+CLEAN = 0.85             # share of real English words in a cleanly read text
+LONG_BREAK = 10.0        # seconds without Gemini that make any translation better than none
+RETRY = 1.0              # seconds before a text without an answer is asked again
+ROUGH_AFTER = 2.0        # seconds a clear text waits before a rough translation shows
+SMALL_TEXT = 60          # lower pictures are enlarged before they are sent
 BLACK_FRAMES_BEFORE_FALLBACK = 10
 log = get_logger()
+
+
+def cut_text(picture, box, line_height: float) -> bytes:
+    """Only the text with a little room around it, as a JPEG."""
+    height, width = picture.shape[:2]
+    x, y, w, h = box
+    line = line_height or h
+    over, side = int(0.5 * line) + 6, int(ROOM * line) + 6
+    piece = picture[max(0, int(y) - over):min(height, int(y + h) + over),
+                    max(0, int(x) - side):min(width, int(x + w) + side)]
+    if piece.shape[0] < SMALL_TEXT:
+        piece = cv2.resize(piece, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
+    return cv2.imencode(".jpg", piece, [cv2.IMWRITE_JPEG_QUALITY, 88])[1].tobytes()
 
 
 class SubtitleWorker(QThread):
@@ -38,18 +63,20 @@ class SubtitleWorker(QThread):
         self._running, self.paused = True, False
         self._generation = 0
         self._picture = None  # newest whole game picture, for the area picker
-        self._pool = ThreadPoolExecutor(max_workers=2)
+        self._pool = ThreadPoolExecutor(max_workers=QUESTIONS_AT_ONCE)
         self._known = KnownTexts()  # English -> (Turkish, offline, when)
         self._asked: set[str] = set()
         self._blocks: list[Block] = []
         self._full = (GridWatch(), ScreenTracker())
         self._read_blocks: list[Block] = []
+        self._places = PictureTracker()
+        self._screen_ms = 0.0
 
     def configure(self, service: TranslationService, profile: dict) -> None:
         """Swap the profile or the engine without restarting the capture."""
         self._service, self._profile = service, profile
         self._known, self._asked = KnownTexts(), set()  # another engine or game: ask again
-        self._full = (GridWatch(), ScreenTracker())
+        self._full, self._places = (GridWatch(), ScreenTracker()), PictureTracker()
 
     def picture(self):
         return None if self._picture is None else self._picture.copy()
@@ -75,7 +102,7 @@ class SubtitleWorker(QThread):
         self._clear()
 
     def _watch(self, window: GameWindow) -> None:
-        capture, by_monitor = ScreenCapture(hwnd=window.hwnd, interval_ms=INTERVAL_MS // 2), False
+        capture, by_monitor = ScreenCapture(hwnd=window.hwnd, interval_ms=HURRY_MS // 2), False
         detector, tracker = ChangeDetector(), SubtitleTracker()
         text, spot, first_seen, black, ocr_ms = "", None, 0.0, 0, 0.0
         self.status.emit("Çalışıyor")
@@ -99,7 +126,7 @@ class SubtitleWorker(QThread):
                 if black >= BLACK_FRAMES_BEFORE_FALLBACK and not by_monitor:
                     log.warning("Pencere siyah geliyor, ekranın tamamı yakalanacak")
                     capture.stop()
-                    capture, by_monitor = ScreenCapture(monitor=1, interval_ms=INTERVAL_MS // 2), True
+                    capture, by_monitor = ScreenCapture(monitor=1, interval_ms=HURRY_MS // 2), True
                     if capture.wait_frame() is None:
                         return
                     continue
@@ -111,11 +138,13 @@ class SubtitleWorker(QThread):
                         self._generation += 1
                         self.hide_subtitle.emit()
                     self._watch_screen(self._picture)
-                    rest = INTERVAL_MS / 1000 - (time.monotonic() - started)
-                    time.sleep(max(0.0, rest))
+                    hurry = (self._service.reads_pictures
+                             and self._places.in_a_hurry(started, self._service.online_ready()))
+                    rest = HURRY_MS if hurry else INTERVAL_MS
+                    time.sleep(max(0.01, rest / 1000 - (time.monotonic() - started)))
                     continue
                 if self._blocks:
-                    self._blocks = []
+                    self._blocks, self._places = [], PictureTracker()
                     self.screen.emit([])
                 crop = self._crop(self._picture)
                 if crop.size and detector.changed(crop):
@@ -140,10 +169,14 @@ class SubtitleWorker(QThread):
 
     def _watch_screen(self, picture) -> None:
         watch, tracker = self._full
-        if watch.changed(picture):
+        changed = watch.changed(picture)
+        if changed:
             started = time.perf_counter()
             self._read_blocks = self._read_screen(picture)
             self._screen_ms = (time.perf_counter() - started) * 1000
+        if self._service.reads_pictures:
+            self._watch_pictures(picture, self._read_blocks if changed else None)
+            return
         ready = tracker.feed(self._read_blocks)  # a still picture repeats the last reading
         new = {b.text: b for b in ready if self._must_ask(b.text)}
         if new:
@@ -153,6 +186,79 @@ class SubtitleWorker(QThread):
                               self._service, time.monotonic(), self._screen_ms)
         self._blocks = ready
         self._emit_screen(picture.shape)
+
+    def _watch_pictures(self, picture, blocks: list[Block] | None) -> None:
+        now, places = time.monotonic(), self._places
+        online = self._service.online_ready()
+        places.feed(picture, blocks, now)
+        asking = places.to_ask(now, online)[:PICTURES_AT_ONCE]
+        for place in asking:
+            known = common_translation(place.block.text)
+            if known:
+                place.answer = Answer(known, False, now)
+        asking = [p for p in asking if p.answer is None or p.answer.offline]
+        if not online:
+            asking = [p for p in asking if self._may_be_rough(p)]
+        clear = any(p.block.sure for p in asking)
+        if asking and online and not self._service.may_ask(urgent=clear):
+            late = [p for p in asking if p.answer is None and not p.rough
+                    and now - p.ready_at > ROUGH_AFTER]
+        else:
+            late = places.waiting(now, ROUGH_AFTER)
+        late = [p for p in late if self._may_be_rough(p)]
+        for place in late:
+            place.rough = True
+        if late:
+            self._pool.submit(self._translate_roughly, late, self._service)
+        if asking and (not online or self._service.may_ask(urgent=clear)):
+            for place in asking:
+                place.asked = True
+            pictures = [cut_text(picture, p.block.box, p.block.line_height) for p in asking]
+            self._pool.submit(self._read_places, asking, pictures, self._service, now,
+                              self._screen_ms)
+        shown = places.shown(now)
+        self._blocks = [p.block for p in shown]
+        height, width = picture.shape[:2]
+        self.screen.emit([self._item(p.block, p.answer.text, p.answer.offline, width, height)
+                          for p in shown])
+
+    def _may_be_rough(self, place: Place) -> bool:
+        """A rough translation of misread text is nonsense, so it needs a good reason."""
+        text = split_speaker(place.block.text)[1]
+        clean = (english_share(text) >= CLEAN and not has_odd_signs(text)
+                 and not re.match(r"\d{3,}\b", text))
+        return place.block.sure and (clean or self._service.offline_for() > LONG_BREAK)
+
+    def _translate_roughly(self, places: list[Place], service: TranslationService) -> None:
+        """Something to read while the real question waits for its turn."""
+        for place in places:
+            rough = service.translate_offline(place.block.text)
+            if place.answer is None and rough.text:
+                # already old, so it is asked as soon as possible
+                place.answer = Answer(rough.text, True, time.monotonic() - 2 * ASK_AGAIN)
+
+    def _read_places(self, places: list[Place], pictures: list[bytes],
+                     service: TranslationService, asked_at: float, read_ms: float) -> None:
+        try:
+            results = service.read_many(pictures, [p.block.text for p in places])
+            for place, result in zip(places, results):
+                now = time.monotonic()
+                place.not_before = now + RETRY
+                if result is not None:
+                    place.answer = Answer(result.text, False, now)
+                elif place.answer is None and self._may_be_rough(place):
+                    rough = service.translate_offline(place.block.text)
+                    place.answer = Answer(rough.text, True, now)
+                engine = ("cevap yok" if place.answer is None else "Argos" if result is None
+                          else "önbellek" if result.cached else "Gemini")
+                log.info("RESİM %s | OCR %.0f ms, cevap %.2f sn | %s => %s => %s", engine, read_ms,
+                         now - asked_at, place.block.text, result.source if result else "-",
+                         place.answer.text if place.answer else "-")
+        except Exception:
+            log.exception("Resimler okunamadı")
+        finally:
+            for place in places:
+                place.asked = False
 
     def _must_ask(self, text: str) -> bool:
         if text in self._asked:
@@ -187,14 +293,15 @@ class SubtitleWorker(QThread):
         x0, y0 = int(left * width), int(top * height)
         area = picture[y0:int(bottom * height), x0:int(right * width)]
         lines = [Block(x.text, (x.x + x0, x.y + y0, x.width, x.height))
-                 for x in read_segments(area, screen_zoom(height))]
+                 for x in find_segments(area, screen_zoom(height))]
         names, blocks = self._profile["names"], []
         for block in group_lines(lines):
             text = repair_words(apply_ocr_fixes(block.text, self._profile["ocr_fixes"]))
             text = fix_speaker(text, names)
-            if worth_translating(text, names):
+            sure = worth_translating(text, names)
+            if sure or self._service.reads_pictures and looks_like_text(block.text, names):
                 color = sample_background(picture, tuple(int(v) for v in block.box))
-                blocks.append(Block(text, block.box, color, block.line_height))
+                blocks.append(Block(text, block.box, color, block.line_height, sure))
         return blocks
 
     def _translate_screen(self, sources: dict[str, str], known: KnownTexts, asked: set,
@@ -220,10 +327,14 @@ class SubtitleWorker(QThread):
         for block in self._blocks:
             found = self._known.get(block.text)
             if found and found[0] and found[0].strip().lower() != block.text.strip().lower():
-                x, y, w, h = block.box
-                items.append(Item(found[0], (x / width, y / height, w / width, h / height),
-                                  block.background, block.line_height / height, found[1]))
+                items.append(self._item(block, found[0], found[1], width, height))
         self.screen.emit(items)
+
+    @staticmethod
+    def _item(block: Block, text: str, offline: bool, width: int, height: int) -> Item:
+        x, y, w, h = block.box
+        return Item(text, (x / width, y / height, w / width, h / height), block.background,
+                    block.line_height / height, offline)
 
     @staticmethod
     def _cut_picture(frame, window: GameWindow, by_monitor: bool):
@@ -260,11 +371,17 @@ class SubtitleWorker(QThread):
 
     def _request(self, text: str, spot: Spot, first_seen: float, ocr_ms: float) -> None:
         self._generation += 1
-        generation = self._generation
+        generation, service, piece = self._generation, self._service, None
+        if service.reads_pictures and spot is not None and self._picture is not None:
+            height, width = self._picture.shape[:2]
+            x, y, w, h = spot.box
+            box = (x * width, y * height, w * width, h * height)
+            piece = cut_text(self._picture, box, min(box[3], LINE_HEIGHT * height))
 
         def job():
             started = time.perf_counter()
-            result = self._service.translate(text)
+            result = service.read_many([piece], [text])[0] if piece else None
+            result = result or service.translate(text)
             took = (time.perf_counter() - started) * 1000
             if generation != self._generation or not result.text:
                 return  # a newer subtitle is already on screen
@@ -278,6 +395,6 @@ class SubtitleWorker(QThread):
     def _clear(self) -> None:
         self._generation += 1
         self._blocks = []
-        self._full = (GridWatch(), ScreenTracker())
+        self._full, self._places = (GridWatch(), ScreenTracker()), PictureTracker()
         self.screen.emit([])
         self.cleared.emit()

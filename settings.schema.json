@@ -20,6 +20,13 @@
         "offline"
       ]
     },
+    "read_pictures": {
+      "type": "boolean"
+    },
+    "requests_per_minute": {
+      "type": "integer",
+      "minimum": 1
+    },
     "window_title": {
       "type": "string"
     },

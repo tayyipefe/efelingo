@@ -1,0 +1,232 @@
+"""The screen loop reading from pictures: real OCR finds the text, a fake engine reads it."""
+import time
+
+import cv2
+import numpy as np
+import pytest
+from PySide6.QtCore import Qt
+
+from altyazitr.cache import TranslationCache
+from altyazitr.overlay import Spot
+from altyazitr.screen_text import Block
+from altyazitr.settings import GENERAL, complete_profile
+from altyazitr.translation import QuotaError, ServerBusyError, TranslationService
+from altyazitr.text_looks import Place
+from altyazitr.worker import SubtitleWorker, cut_text
+
+
+class Engine:
+    def __init__(self, error=None):
+        self.error, self.pictures, self.texts = error, [], []
+
+    def read_many(self, pictures):
+        self.pictures += pictures
+        if self.error:
+            raise self.error
+        return [("Find the hidden map", "Gizli haritayı bul") for _ in pictures]
+
+    def translate_many(self, texts):
+        self.texts += texts
+        return ["YAZIDAN" for _ in texts]
+
+    def translate(self, text):
+        return "ÇEVRİMDIŞI"
+
+
+def screen(text="Find the hidden map"):
+    picture = np.full((1009, 1920, 3), 40, np.uint8)
+    if text:
+        cv2.putText(picture, text, (500, 700), cv2.FONT_HERSHEY_DUPLEX, 1.4, (255, 255, 255), 2,
+                    cv2.LINE_AA)
+    return picture
+
+
+@pytest.fixture
+def make(tmp_path):
+    workers, cache = [], TranslationCache(tmp_path / "cache.db")
+
+    def build(engine, offline=None, pictures=True):
+        service = TranslationService(engine, offline or Engine(), cache, pictures=pictures)
+        worker = SubtitleWorker(service, complete_profile(GENERAL), "PS Remote Play")
+        worker.items = []
+        worker.screen.connect(lambda items: worker.items.append(items))
+        workers.append(worker)
+        return worker
+    yield build
+    for worker in workers:
+        worker.stop()
+    cache.close()
+
+
+def watch(worker, picture, times=8):
+    for _ in range(times):
+        worker._watch_screen(picture)
+        time.sleep(0.1)
+    return [(i.text, i.offline) for i in worker.items[-1]]
+
+
+def test_text_is_read_from_its_picture(make):
+    engine = Engine()
+    worker = make(engine)
+    assert watch(worker, screen()) == [("Gizli haritayı bul", False)]
+    assert engine.texts == []
+    assert len(engine.pictures) == 1
+
+
+def test_only_a_small_piece_of_the_screen_is_sent(make):
+    engine = Engine()
+    watch(make(engine), screen())
+    sent = cv2.imdecode(np.frombuffer(engine.pictures[0], np.uint8), cv2.IMREAD_COLOR)
+    assert sent.shape[0] < 150 and sent.shape[1] < 800
+
+
+def test_nothing_is_sent_for_a_screen_without_text(make):
+    engine = Engine()
+    assert watch(make(engine), screen("")) == []
+    assert engine.pictures == []
+
+
+def test_pictures_are_not_sent_when_turned_off(make):
+    engine = Engine()
+    assert watch(make(engine, pictures=False), screen()) == [("YAZIDAN", False)]
+    assert engine.pictures == []
+
+
+def test_rough_offline_translation_when_google_refuses(make):
+    worker = make(Engine(error=QuotaError()))
+    assert watch(worker, screen()) == [("ÇEVRİMDIŞI", True)]
+
+
+def test_box_goes_when_the_text_goes(make):
+    worker = make(Engine())
+    watch(worker, screen())
+    assert watch(worker, screen(""), times=25) == []
+
+
+def test_text_waiting_for_the_first_answer_is_sent_once(make):
+    engine = Engine()
+    slow = engine.read_many
+    engine.read_many = lambda pictures: (time.sleep(0.6), slow(pictures))[1]
+    watch(make(engine), screen(), times=10)
+    assert len(engine.pictures) == 1
+
+
+def subtitle(worker, picture, text="Fmd Che hidden map"):
+    shown = []
+    worker.translated.connect(lambda *a: shown.append(a[:2]), Qt.DirectConnection)
+    worker._picture = picture
+    spot = Spot((500 / 1920, 665 / 1009, 480 / 1920, 45 / 1009), (40, 40, 40))
+    worker._request(text, spot, time.monotonic(), 50.0)
+    worker._pool.shutdown(wait=True)
+    return shown
+
+
+def test_subtitle_mode_reads_the_picture_too(make):
+    engine = Engine()
+    assert subtitle(make(engine), screen()) == [("Gizli haritayı bul", False)]
+    sent = cv2.imdecode(np.frombuffer(engine.pictures[0], np.uint8), cv2.IMREAD_COLOR)
+    assert sent.shape[0] < 150 and sent.shape[1] < 800
+
+
+def test_subtitle_mode_falls_back_to_the_ocr_text(make):
+    engine = Engine(error=QuotaError())
+    assert subtitle(make(engine), screen()) == [("ÇEVRİMDIŞI", True)]
+
+
+def test_subtitle_mode_shows_nothing_for_turkish(make):
+    engine = Engine()
+    engine.read_many = lambda pictures: [("Gizli haritayı bul", "")]
+    assert subtitle(make(engine), screen()) == []
+
+
+def test_doubtful_text_does_not_wait_because_of_a_clear_one(make):
+    worker, picture = make(Engine()), screen()
+    watch(worker, picture)
+    cv2.putText(picture, "Xeqt Vrobl", (500, 300), cv2.FONT_HERSHEY_DUPLEX, 1.4, (255, 255, 255),
+                2, cv2.LINE_AA)
+    assert len(watch(worker, picture, times=6)) == 2
+
+
+def test_slow_answers_do_not_hold_up_each_other(make):
+    engine = Engine()
+    fast = engine.read_many
+    engine.read_many = lambda pictures: (time.sleep(1.0), fast(pictures))[1]
+    worker, started = make(engine), time.monotonic()
+    for text in ("Find the hidden map", "Open the old door", "Talk to the king", "Run away now"):
+        watch(worker, screen(text), times=2)
+    worker._pool.shutdown(wait=True)
+    assert time.monotonic() - started < 3.2
+    assert len(engine.pictures) == 4
+
+
+def test_texts_wait_together_when_questions_are_rationed(make):
+    engine = Engine()
+    worker = make(engine)
+    worker._service._budget.ready = lambda urgent=True: False
+    picture = screen()
+    cv2.putText(picture, "Open the old door", (500, 300), cv2.FONT_HERSHEY_DUPLEX, 1.4,
+                (255, 255, 255), 2, cv2.LINE_AA)
+    assert watch(worker, picture, times=4) == []
+    assert engine.pictures == []
+    del worker._service._budget.ready
+    assert len(watch(worker, picture, times=4)) == 2
+    assert len(engine.pictures) == 2
+
+
+def test_long_wait_shows_a_rough_translation_until_the_real_one(make):
+    engine = Engine()
+    worker = make(engine)
+    worker._service._budget.ready = lambda urgent=True: False
+    assert watch(worker, screen(), times=32) == [("ÇEVRİMDIŞI", True)]
+    del worker._service._budget.ready
+    assert watch(worker, screen(), times=6) == [("Gizli haritayı bul", False)]
+
+
+def test_known_word_is_shown_even_when_questions_are_rationed(make):
+    worker = make(Engine())
+    worker._service._budget.ready = lambda urgent=True: False
+    assert watch(worker, screen("New Game"), times=6) == [("Yeni oyun", False)]
+
+
+def test_misread_text_is_not_translated_roughly_for_a_short_problem(make):
+    worker = make(Engine(error=TimeoutError()))
+    worker._service._budget.ready = lambda urgent=True: True
+    worker._read_screen = lambda picture: [Block("Ganoalv Fora goodness sake show him Che map",
+                                                 (495, 660, 480, 50), line_height=40)]
+    assert watch(worker, screen(), times=6) == []
+
+
+@pytest.mark.parametrize("text, good", [("Collect 12 golden bricks", True), ("• all to the blacksmith", False),
+                                        ("70114 to the blacksmith", False), ("Elrond: The map is old", True),
+                                        ("Ganoalv Fora goodness sake show Che map", False)])
+def test_only_cleanly_read_text_gets_a_rough_translation(make, text, good):
+    worker = make(Engine())
+    place = Place(Block(text, (0, 0, 100, 30), line_height=30), None)
+    assert worker._may_be_rough(place) is good
+
+
+def test_cut_picture_has_room_for_letters_ocr_missed():
+    piece = cv2.imdecode(np.frombuffer(cut_text(screen(), (500, 660, 300, 40), 40), np.uint8), 1)
+    assert piece.shape[1] >= 300 + 2 * 52
+    assert piece.shape[0] <= 100
+
+
+def test_rough_translation_shows_while_google_is_slow(make):
+    engine = Engine()
+    fast = engine.read_many
+    engine.read_many = lambda pictures: (time.sleep(4.5), fast(pictures))[1]
+    worker = make(engine)
+    assert watch(worker, screen(), times=32) == [("ÇEVRİMDIŞI", True)]
+    assert watch(worker, screen(), times=20) == [("Gizli haritayı bul", False)]
+    assert len(engine.pictures) == 1
+
+
+def test_misread_text_is_left_alone_while_gemini_is_paused(make):
+    worker = make(Engine(error=ServerBusyError()))
+    worker._read_screen = lambda picture: [Block("Ganoalv Fora goodness sake show him Che map",
+                                                 (495, 660, 480, 50), line_height=40)]
+    tries = []
+    read = worker._read_places
+    worker._read_places = lambda *a: (tries.append(1), read(*a))
+    watch(worker, screen(), times=25)
+    assert len(tries) == 1

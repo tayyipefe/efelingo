@@ -133,3 +133,28 @@ def test_key_is_never_shown_as_text(window):
     texts += [w.text() for w in window.findChildren(QLineEdit)]
     texts += [w.toPlainText() for w in window.findChildren(QPlainTextEdit)]
     assert not any("gizli-anahtar" in t for t in texts)
+
+
+def test_reading_from_pictures_can_be_turned_off(window):
+    seen = []
+    window.engine_changed.connect(lambda: seen.append(1))
+    assert window.pictures.isChecked()
+    window.pictures.click()
+    assert window.settings.data["read_pictures"] is False
+    QTest.qWait(1300)
+    assert seen
+
+
+def test_picture_option_is_grey_without_gemini(window):
+    window.engine.setCurrentIndex(window.engine.findData("offline"))
+    assert not window.pictures.isEnabled()
+    window.engine.setCurrentIndex(window.engine.findData("gemini"))
+    assert window.pictures.isEnabled()
+
+
+def test_option_shows_the_saved_choice(app, tmp_path):
+    settings = Settings.load(tmp_path / "settings.json")
+    settings.data["read_pictures"] = False
+    win = SettingsWindow(settings)
+    assert not win.pictures.isChecked()
+    win.close()

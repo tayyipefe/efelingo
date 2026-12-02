@@ -1,10 +1,19 @@
 """Windows OCR with line boxes in source-image pixels."""
 import asyncio
+import math
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 import cv2
 import numpy as np
 import winocr
+
+from .language import english_share
+
+Box = tuple[float, float, float, float]
+MIN_ANGLE = 0.5     # degrees; smaller turns do not move a box visibly
+MAX_ANGLE = 30.0    # steeper turns make the size formula useless
+FULLER_STEP = 60    # pixels of text that make one reading the fuller one
 
 
 @dataclass(frozen=True)
@@ -29,36 +38,130 @@ def isolate_light_text(bgr: np.ndarray) -> np.ndarray:
     return cv2.cvtColor(mask, cv2.COLOR_GRAY2BGR)
 
 
+def stroke_size(picture_height: int) -> int:
+    """Widest letter stroke to look for; always odd."""
+    return max(9, round(21 * picture_height / 1080) // 2 * 2 + 1)
+
+
+def strokes(bgr: np.ndarray, light: bool, size: int) -> np.ndarray:
+    """Thin light (or dark) lines stay bright, wide shapes become black."""
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
+    blue, green, red = cv2.split(bgr)
+    if light:
+        return cv2.morphologyEx(cv2.min(cv2.min(blue, green), red), cv2.MORPH_TOPHAT, kernel)
+    return cv2.morphologyEx(cv2.max(cv2.max(blue, green), red), cv2.MORPH_BLACKHAT, kernel)
+
+
+def light_strokes(bgr: np.ndarray, size: int = 21) -> np.ndarray:
+    """Dark letters on white, made from light text over a busy picture."""
+    found = strokes(bgr, True, size)
+    found = cv2.normalize(found, None, 0, 255, cv2.NORM_MINMAX)
+    return cv2.cvtColor(255 - found, cv2.COLOR_GRAY2BGR)
+
+
+def level_box(box: Box, angle: float, size: tuple[int, int]) -> Box:
+    """Windows OCR turns the picture when text looks tilted; turn its box back."""
+    if abs(angle) < MIN_ANGLE:
+        return box
+    x, y, w, h = box
+    turn = math.radians(angle)
+    cos, sin = math.cos(turn), math.sin(turn)
+    from_x, from_y = x + w / 2 - size[0] / 2, y + h / 2 - size[1] / 2
+    center_x = from_x * cos - from_y * sin + size[0] / 2
+    center_y = from_x * sin + from_y * cos + size[1] / 2
+    if abs(angle) <= MAX_ANGLE:  # level text gets a taller box when the picture is turned
+        tilt, side, double = abs(cos), abs(sin), math.cos(2 * turn)
+        real_w, real_h = (w * tilt - h * side) / double, (h * tilt - w * side) / double
+        w, h = max(real_w, 0.5 * w), max(real_h, 0.4 * h)
+    return center_x - w / 2, center_y - h / 2, w, h
+
+
 async def _run(image):
     return await winocr.recognize_cv2(image, "en-US")
 
 
+def _read_words(bgr: np.ndarray, zoom: float) -> list[tuple[str, list[tuple[str, Box]]]]:
+    """Lines of words with boxes in source-image pixels."""
+    big = cv2.resize(bgr, None, fx=zoom, fy=zoom, interpolation=cv2.INTER_CUBIC)
+    result = asyncio.run(_run(big))
+    angle, size = result.text_angle or 0.0, (big.shape[1], big.shape[0])
+    lines = []
+    for line in result.lines:
+        words = []
+        for word in line.words:
+            b = word.bounding_rect
+            box = level_box((b.x, b.y, b.width, b.height), angle, size)
+            words.append((word.text, tuple(v / zoom for v in box)))
+        lines.append((line.text, words))
+    return lines
+
+
+def _merge(text: str, boxes: list[Box]) -> OcrLine:
+    left, top = min(b[0] for b in boxes), min(b[1] for b in boxes)
+    right, bottom = max(b[0] + b[2] for b in boxes), max(b[1] + b[3] for b in boxes)
+    return OcrLine(text, left, top, right - left, bottom - top)
+
+
+def read_lines(bgr: np.ndarray, scale: float = 2.0) -> list[OcrLine]:
+    return [_merge(text, [box for _, box in words])
+            for text, words in _read_words(bgr, scale) if words]
+
+
 def read_segments(bgr: np.ndarray, zoom: float, gap: float = 1.6) -> list[OcrLine]:
     """Like read_lines, but a line is cut where a wide space separates two columns."""
-    big = cv2.resize(bgr, None, fx=zoom, fy=zoom, interpolation=cv2.INTER_CUBIC)
     segments = []
-    for line in asyncio.run(_run(big)).lines:
-        words: list = []
-        for word in line.words:
-            box = word.bounding_rect
+    for _, line in _read_words(bgr, zoom):
+        words: list[tuple[str, Box]] = []
+        for text, box in line:
             if words:
-                last = words[-1].bounding_rect
-                if box.x - (last.x + last.width) > gap * max(box.height, last.height):
-                    segments.append(_merge(words, zoom))
+                last = words[-1][1]
+                if box[0] - (last[0] + last[2]) > gap * max(box[3], last[3]):
+                    segments.append(_join(words))
                     words = []
-            words.append(word)
+            words.append((text, box))
         if words:
-            segments.append(_merge(words, zoom))
+            segments.append(_join(words))
     return segments
 
 
-def _merge(words: list, zoom: float) -> OcrLine:
-    boxes = [w.bounding_rect for w in words]
-    left, top = min(b.x for b in boxes), min(b.y for b in boxes)
-    right = max(b.x + b.width for b in boxes)
-    bottom = max(b.y + b.height for b in boxes)
-    return OcrLine(" ".join(w.text for w in words), left / zoom, top / zoom,
-                   (right - left) / zoom, (bottom - top) / zoom)
+def _join(words: list[tuple[str, Box]]) -> OcrLine:
+    return _merge(" ".join(text for text, _ in words), [box for _, box in words])
+
+
+def _meet(a: OcrLine, b: OcrLine) -> bool:
+    down = min(a.y + a.height, b.y + b.height) - max(a.y, b.y)
+    across = min(a.x + a.width, b.x + b.width) - max(a.x, b.x)
+    return across > 0 and down > 0.5 * min(a.height, b.height)
+
+
+def merge_segments(first: list[OcrLine], second: list[OcrLine]) -> list[OcrLine]:
+    """Two readings of one picture; at each place the fuller, then the better one stays."""
+    groups: list[tuple[list[OcrLine], list[OcrLine]]] = []
+    for index, reading in enumerate((first, second)):
+        for line in reading:
+            near = [g for g in groups if any(_meet(line, x) for x in g[0] + g[1])]
+            group = ([x for g in near for x in g[0]], [x for g in near for x in g[1]])
+            group[index].append(line)
+            groups = [g for g in groups if g not in near] + [group]
+    return [line for group in groups for line in max(group, key=_worth)]
+
+
+def _worth(lines: list[OcrLine]) -> tuple[float, float]:
+    letters = sum(c.isalnum() for x in lines for c in x.text)
+    width = sum(x.width for x in lines)
+    return (0.0, 0.0) if not letters else (
+        round(width / FULLER_STEP), english_share(" ".join(x.text for x in lines)))
+
+
+_readers = ThreadPoolExecutor(max_workers=2)
+
+
+def find_segments(bgr: np.ndarray, zoom: float) -> list[OcrLine]:
+    """Finds more text than one reading: also over bright, busy scenery."""
+    plain = _readers.submit(read_segments, bgr, zoom)
+    thin = _readers.submit(
+        lambda: read_segments(light_strokes(bgr, stroke_size(bgr.shape[0])), zoom))
+    return merge_segments(plain.result(), thin.result())
 
 
 def screen_zoom(picture_height: int) -> float:
@@ -69,18 +172,3 @@ def screen_zoom(picture_height: int) -> float:
 def zoom_for(picture_height: int) -> float:
     """Best zoom measured on real subtitles: smaller pictures need more."""
     return 2.0 if picture_height >= 1000 else 3.0 if picture_height >= 700 else 4.0
-
-
-def read_lines(bgr: np.ndarray, scale: float = 2.0) -> list[OcrLine]:
-    big = cv2.resize(bgr, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
-    result = asyncio.run(_run(big))
-    lines = []
-    for line in result.lines:
-        boxes = [w.bounding_rect for w in line.words]
-        left = min(b.x for b in boxes)
-        top = min(b.y for b in boxes)
-        right = max(b.x + b.width for b in boxes)
-        bottom = max(b.y + b.height for b in boxes)
-        lines.append(OcrLine(line.text, left / scale, top / scale,
-                             (right - left) / scale, (bottom - top) / scale))
-    return lines

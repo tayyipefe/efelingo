@@ -33,11 +33,21 @@ class Block:
     box: Box                                   # x, y, w, h in picture pixels
     background: tuple[int, int, int] = (0, 0, 0)
     line_height: float = 0.0                   # height of one English line
+    sure: bool = True                          # OCR read real English, not a guess
 
 
 def _union(a: Box, b: Box) -> Box:
     x, y = min(a[0], b[0]), min(a[1], b[1])
     return x, y, max(a[0] + a[2], b[0] + b[2]) - x, max(a[1] + a[3], b[1] + b[3]) - y
+
+
+def overlap(a: Box, b: Box) -> float:
+    """Shared area as a part of the smaller box."""
+    width = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])
+    height = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
+    if width <= 0 or height <= 0:
+        return 0.0
+    return width * height / min(a[2] * a[3], b[2] * b[3])
 
 
 def _continues(above: str, below: str) -> bool:
@@ -77,6 +87,10 @@ def group_lines(lines: list[Block]) -> list[Block]:
     return blocks
 
 
+def has_odd_signs(text: str) -> bool:
+    return bool(_ODD_SIGNS.search(text))
+
+
 def worth_translating(text: str, names: list[str]) -> bool:
     """Only real English passes: no numbers, HUD values, noise, names or Turkish."""
     known_names = {name.lower() for name in names}
@@ -95,6 +109,16 @@ def worth_translating(text: str, names: list[str]) -> bool:
     if len(known) < MIN_KNOWN_SHARE * len(words):
         return False
     return not looks_turkish(body)
+
+
+def looks_like_text(text: str, names: list[str]) -> bool:
+    """Looser than worth_translating: the picture will show whether it is real text."""
+    known_names = {name.lower() for name in names}
+    compact = re.sub(r"\s", "", text)
+    words = [w for w in _WORD.findall(text) if w.lower() not in known_names]
+    letters = sum(len(w) for w in words)
+    return (letters >= 3 and any(len(w) >= 2 for w in words)
+            and letters >= 0.5 * len(compact) and not looks_turkish(text))
 
 
 class KnownTexts:
@@ -159,18 +183,10 @@ class ScreenTracker:
     def __init__(self):
         self._seen: list[_Seen] = []
 
-    @staticmethod
-    def _overlap(a: Box, b: Box) -> float:
-        width = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])
-        height = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
-        if width <= 0 or height <= 0:
-            return 0.0
-        return width * height / min(a[2] * a[3], b[2] * b[3])
-
     def _same(self, old: Block, new: Block) -> bool:
-        overlap, alike = self._overlap(old.box, new.box), similarity(old.text, new.text)
-        return (overlap > 0.4 and alike >= SIMILAR
-                or overlap > SAME_PLACE and alike >= SAME_PLACE_SIMILAR)
+        shared, alike = overlap(old.box, new.box), similarity(old.text, new.text)
+        return (shared > 0.4 and alike >= SIMILAR
+                or shared > SAME_PLACE and alike >= SAME_PLACE_SIMILAR)
 
     @staticmethod
     def _grew(old: Block, new: Block) -> bool:
@@ -190,7 +206,7 @@ class ScreenTracker:
                 text = seen.block.text if seen.reads >= 2 else match.text
                 kept.append(_Seen(replace(match, text=text), seen.reads + 1))
                 continue
-            replaced = any(self._overlap(seen.block.box, b.box) > 0.3 for b in blocks)
+            replaced = any(overlap(seen.block.box, b.box) > 0.3 for b in blocks)
             if not replaced and seen.missed < KEEP_MISSED_READS:
                 kept.append(_Seen(seen.block, seen.reads, seen.missed + 1))
         self._seen = kept + [_Seen(b) for b in left]

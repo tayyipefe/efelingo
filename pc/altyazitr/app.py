@@ -161,9 +161,12 @@ class AltyaziApp(QObject):
                     build_prompt(profile["game"], profile["names"], profile["tone"]))
             except Exception:
                 log.exception("Gemini başlatılamadı")
-        log.info("Çeviri motoru: %s", "Gemini" if online else "Argos (çevrimdışı)")
+        pictures = self.settings.data["read_pictures"]
+        log.info("Çeviri motoru: %s%s", "Gemini" if online else "Argos (çevrimdışı)",
+                 ", resimden okuma" if online and pictures else "")
         return TranslationService(online, self._argos, self._cache, profile["game"],
-                                  on_problem=self.problem.emit)
+                                  on_problem=self.problem.emit, pictures=pictures,
+                                  per_minute=self.settings.data["requests_per_minute"])
 
     def _start_worker(self) -> None:
         worker = SubtitleWorker(self._make_service(), self.settings.profile,
