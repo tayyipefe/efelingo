@@ -12,7 +12,7 @@ from .cache import TranslationCache
 from .full_overlay import FullOverlay
 from .hotkeys import Hotkeys
 from .local_model import LocalTranslator
-from .log import get_logger
+from .log import get_logger, log_uncaught, note_end, note_start, record_crashes
 from .overlay import Spot, SubtitleOverlay
 from .pack_builder import PackBuilder
 from .packs import SHIPPED, GamePack, PackLibrary, read_text_file
@@ -392,10 +392,14 @@ def main() -> int:
     if not lock.tryLock(100):
         QMessageBox.information(None, "Altyazı TR", "Program zaten çalışıyor (saatin yanında).")
         return 0
+    record_crashes()
+    log_uncaught()
+    note_start(APP_DIR / "acik")
     altyazi = AltyaziApp(app, show_in_capture="--show-in-capture" in sys.argv)
     altyazi.start()
     code = app.exec()
     altyazi.close()
+    note_end(APP_DIR / "acik")
     return code
 
 
