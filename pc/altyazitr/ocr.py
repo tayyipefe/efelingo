@@ -20,7 +20,11 @@ LIGHT_TEXT_MIN = 165  # darkest channel of light subtitle pixels
 
 
 def isolate_light_text(bgr: np.ndarray) -> np.ndarray:
-    """Turn light text on a busy game picture into black text on white."""
+    """Turn light text on a busy game picture into black text on white.
+
+    Helps button labels over moving scenery, but measured worse than the untouched
+    picture on boxed subtitles (0.39 vs 0.85 similarity), so it is off by default.
+    """
     mask = np.where(bgr.min(axis=2) > LIGHT_TEXT_MIN, 0, 255).astype(np.uint8)
     return cv2.cvtColor(mask, cv2.COLOR_GRAY2BGR)
 

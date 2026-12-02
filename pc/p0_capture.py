@@ -7,7 +7,7 @@ import cv2
 
 from altyazitr.capture import ScreenCapture, is_black
 from altyazitr.log import get_logger
-from altyazitr.ocr import isolate_light_text, read_lines
+from altyazitr.ocr import read_lines
 from altyazitr.window_finder import enable_dpi_awareness, find_game_window
 
 OUT = Path(__file__).resolve().parent / "out"
@@ -48,13 +48,10 @@ def main() -> int:
             crop = picture[int(t * h):int(b * h), int(l * w):int(r * w)]
             cv2.imwrite(str(OUT / f"region_{i:02d}.png"), crop)
             start = time.perf_counter()
-            clean = read_lines(isolate_light_text(crop))
+            lines = read_lines(crop)
             ms = (time.perf_counter() - start) * 1000
-            raw = read_lines(crop)
-            log.info("[%02d] parlaklık=%.1f OCR=%.0f ms  ayıklanmış: %s  ham: %s",
-                     i, crop.mean(), ms,
-                     " | ".join(x.text for x in clean) or "(yazı yok)",
-                     " | ".join(x.text for x in raw) or "(yazı yok)")
+            log.info("[%02d] parlaklık=%.1f OCR=%.0f ms  %s", i, crop.mean(), ms,
+                     " | ".join(x.text for x in lines) or "(yazı yok)")
             time.sleep(2)
         log.info("Toplam kare: %d", capture.count)
     finally:
