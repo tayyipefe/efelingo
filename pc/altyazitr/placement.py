@@ -33,7 +33,8 @@ class Slots:
     def __init__(self):
         self._slots: list[_Slot] = []
 
-    def place(self, box: Box, line: float, now: float, lines: list[Box] = ()) -> tuple[Box, str]:
+    def place(self, box: Box, line: float, now: float, lines: list[Box] = (),
+              picture_width: float = 0) -> tuple[Box, str]:
         """The steady box for a text that is now at box, and how to align it."""
         self._slots = [s for s in self._slots if now - s.seen <= FORGET]
         slot = next((s for s in self._slots if overlap(s.box, box) > SAME_PLACE
@@ -49,7 +50,10 @@ class Slots:
         slot.seen = now
         slot.align = _alignment(list(lines), line) or slot.align
         if slot.align is None and lines and lines[0][2] >= LONG * line:
-            return slot.box, "left"
+            center = box[0] + box[2] / 2
+            title = (box[2] < 0.5 * picture_width
+                     and abs(center - picture_width / 2) < 0.03 * picture_width)
+            return slot.box, "center" if title else "left"
         return slot.box, slot.align or "center"
 
     @staticmethod

@@ -23,6 +23,9 @@
     "read_pictures": {
       "type": "boolean"
     },
+    "pack": {
+      "type": "string"
+    },
     "requests_per_minute": {
       "type": "integer",
       "minimum": 1

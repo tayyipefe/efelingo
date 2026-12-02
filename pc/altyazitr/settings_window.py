@@ -40,6 +40,8 @@ class Preview(QWidget):
 
 class SettingsWindow(QWidget):
     look_changed = Signal()
+    pack_changed = Signal()
+    pack_file_requested = Signal()
     engine_changed = Signal()     # engine, names, tone, key or profile changed
     area_requested = Signal()
     move_requested = Signal()
@@ -61,6 +63,7 @@ class SettingsWindow(QWidget):
         for title, page in (("Genel", self._general_page()), ("Görünüm", self._look_page()),
                             ("Alan ve Konum", self._area_page()),
                             ("Çeviri", self._translation_page()),
+                            ("Oyun paketi", self._pack_page()),
                             ("Profiller", self._profiles_page())):
             self._menu.addItem(title)
             self._pages.addWidget(page)
@@ -96,6 +99,12 @@ class SettingsWindow(QWidget):
 
     def _look_page(self) -> QWidget:
         page, form = QWidget(), QFormLayout()
+        self.style_box = QComboBox()
+        self.style_box.addItem("Yumuşak (İngilizce bulanıkla silinir)", "soft")
+        self.style_box.addItem("Dolu kutu", "box")
+        self.style_box.currentIndexChanged.connect(
+            lambda: self._set("style", self.style_box.currentData()))
+        form.addRow("Tam ekran stili", self.style_box)
         self.background = QComboBox()
         for label, value in (("Otomatik (oyundan al)", "auto"), ("Siyah", "siyah"),
                              ("Koyu gri", "koyu gri"), ("Lacivert", "lacivert"),
@@ -196,6 +205,58 @@ class SettingsWindow(QWidget):
         page.setLayout(form)
         return page
 
+    def _pack_page(self) -> QWidget:
+        page, column = QWidget(), QVBoxLayout()
+        note = QLabel("Oyun paketi, oyunun adlarını, terimlerini ve bilinen yazılarını önceden "
+                      "hazır tutar. Paketteki yazı Google'a sorulmadan anında çıkar. Oynadıkça "
+                      "çevrilen yazılar da pakete eklenir.")
+        note.setWordWrap(True)
+        self.pack_box = QComboBox()
+        self.pack_box.currentIndexChanged.connect(self._set_pack)
+        self.pack_info = QLabel()
+        self.pack_info.setWordWrap(True)
+        self.pack_file = QPushButton("Dosyadan yazı ekle (txt, srt, csv, json)...")
+        self.pack_file.clicked.connect(self.pack_file_requested)
+        self.pack_state = QLabel()
+        self.pack_state.setWordWrap(True)
+        self._packs: dict[str, str] = {}
+        for widget in (note, QLabel("Oynadığın oyun"), self.pack_box, self.pack_info,
+                       self.pack_file, self.pack_state):
+            column.addWidget(widget)
+        column.addStretch(1)
+        page.setLayout(column)
+        return page
+
+    def show_packs(self, packs: dict[str, str]) -> None:
+        """Game names with a short description of what their pack holds."""
+        self._loading, self._packs = True, packs
+        self.pack_box.clear()
+        self.pack_box.addItem("Paket kullanma", "")
+        for game in packs:
+            self.pack_box.addItem(game, game)
+        self.pack_box.setCurrentIndex(max(0, self.pack_box.findData(self.settings.data["pack"])))
+        self._loading = False
+        self._show_pack()
+
+    def _show_pack(self) -> None:
+        game = self.pack_box.currentData() or ""
+        self.pack_info.setText(self._packs.get(game, ""))
+        self.pack_file.setEnabled(bool(game))
+
+    def _set_pack(self) -> None:
+        if not self._loading:
+            self.settings.data["pack"] = self.pack_box.currentData() or ""
+            self._save_timer.start()
+            self._show_pack()
+            self.pack_changed.emit()
+
+    def show_pack_progress(self, done: int, total: int) -> None:
+        self.pack_state.setText(f"Hazırlanıyor: {done} / {total} yazı. Oynamaya devam edebilirsin.")
+
+    def show_pack_end(self, new: int, message: str) -> None:
+        text = f"{new} yeni yazı eklendi."
+        self.pack_state.setText(f"{text} {message}." if message else text)
+
     def _profiles_page(self) -> QWidget:
         page, column = QWidget(), QVBoxLayout()
         column.addWidget(QLabel("Her oyunun alanı, modu ve görünümü ayrı saklanır."))
@@ -233,6 +294,7 @@ class SettingsWindow(QWidget):
         self.profile_box.setCurrentText(profile["game"])
         self.profile_list.setCurrentRow(self.settings.profile_names.index(profile["game"]))
         self.mode.setCurrentIndex(self.mode.findData(profile["mode"]))
+        self.style_box.setCurrentIndex(self.style_box.findData(profile["style"]))
         self._show_color(self.background, profile["background"])
         self._show_color(self.text_color, profile["text_color"])
         self.opacity.setValue(round(profile["opacity"] * 100))

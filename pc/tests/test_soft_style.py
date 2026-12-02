@@ -206,3 +206,10 @@ def test_words_with_a_hyphen_are_not_torn_apart(overlay):
     for width in range(500, 1300, 40):
         placed = overlay.place([soft_item(text, (334, 799, width, 57))])[0]
         assert any("pa‑ta‑tes" in x for x in placed.lines)
+
+
+def test_title_in_the_middle_is_centered_and_a_long_single_line_is_not():
+    title, talk = (623, 137, 672, 40), (334, 799, 1242, 23)
+    assert Slots().place(title, 40, 0.0, [title], 1920)[1] == "center"
+    assert Slots().place(talk, 23, 0.0, [talk], 1920)[1] == "left"
+    assert Slots().place((100, 300, 500, 30), 30, 0.0, [(100, 300, 500, 30)], 1920)[1] == "left"

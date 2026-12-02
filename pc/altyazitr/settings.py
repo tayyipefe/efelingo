@@ -50,6 +50,7 @@ DEFAULTS = {
     "gemini_model": "gemini-3.5-flash-lite",
     "engine": "gemini",         # gemini | offline
     "read_pictures": True,      # Gemini reads small pictures of the texts itself
+    "pack": "",                 # game pack in use, "" for none
     "requests_per_minute": 15,  # the limit of free Gemini keys
     "window_title": "PS Remote Play",
     "active_profile": GENERAL["game"],

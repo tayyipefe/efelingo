@@ -9,7 +9,6 @@ from PySide6.QtCore import QThread, Signal
 
 from .captions import ASK_AGAIN, EXTRA_ROOM, ROOM, Answer, Caption, CaptionTracker
 from .capture import ScreenCapture, is_black
-from .common_words import common_translation
 from .language import english_share, looks_turkish, repair_words
 from .log import get_logger
 from .full_overlay import Item
@@ -231,7 +230,7 @@ class SubtitleWorker(QThread):
         places.feed(picture, blocks, now)
         asking = places.to_ask(now, online)[:PICTURES_AT_ONCE]
         for place in asking:
-            known = common_translation(place.block.text)
+            known = self._service.known(place.block.text)
             if known:
                 place.answer = Answer(known, False, now)
         asking = [p for p in asking if p.answer is None or p.answer.offline]
@@ -276,7 +275,7 @@ class SubtitleWorker(QThread):
         height, width = picture.shape[:2]
         block, line = caption.block, caption.block.line_height or caption.block.box[3]
         rows = [x.block.box for x in caption.lines if x.missed < 2]
-        box, align = self._slots.place(block.box, line, now, rows)
+        box, align = self._slots.place(block.box, line, now, rows, width)
         patch, where = soft_patch(picture, box, line)
         self._patches += 1
         size = (width, height, width, height)

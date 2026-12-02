@@ -4,7 +4,8 @@ import threading
 
 from PySide6.QtCore import QLockFile, QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QIcon, QPainter, QPixmap
-from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
+from PySide6.QtWidgets import (QApplication, QFileDialog, QMenu, QMessageBox,
+                               QSystemTrayIcon)
 
 from .area_picker import AreaPicker
 from .cache import TranslationCache
@@ -12,6 +13,8 @@ from .full_overlay import FullOverlay
 from .hotkeys import Hotkeys
 from .log import get_logger
 from .overlay import Spot, SubtitleOverlay
+from .pack_builder import PackBuilder
+from .packs import SHIPPED, GamePack, PackLibrary, read_text_file
 from .settings import APP_DIR, Settings
 from .settings_window import SettingsWindow
 from .translation import ArgosTranslator, GeminiTranslator, TranslationService, build_prompt
@@ -47,6 +50,10 @@ class AltyaziApp(QObject):
         self._app = app
         self.settings = Settings.load()
         self._cache = TranslationCache(APP_DIR / "cache.db")
+        self._library = PackLibrary([SHIPPED, APP_DIR / "packs"], self._cache)
+        self._pack = GamePack()
+        self._service: TranslationService | None = None
+        self._builder: PackBuilder | None = None
         self._argos = ArgosTranslator()
         self.overlay = SubtitleOverlay(self.settings.profile, not show_in_capture)
         self.full = FullOverlay(self.settings.profile, not show_in_capture)
@@ -58,6 +65,9 @@ class AltyaziApp(QObject):
         self.problem.connect(self._show_problem)
         self.window.look_changed.connect(self._apply_look)
         self.window.engine_changed.connect(self._apply_engine)
+        self.window.pack_changed.connect(self._apply_engine)
+        self.window.pack_file_requested.connect(self.add_pack_file)
+        self._show_packs()
         self.window.area_requested.connect(self.pick_area)
         self.window.move_requested.connect(self.edit_position)
         self.window.sample_requested.connect(self.show_sample)
@@ -96,6 +106,8 @@ class AltyaziApp(QObject):
             action.triggered.connect(lambda _=False, k=key: self._choose_mode(k))
             modes.addAction(action)
             self._mode_actions[key] = action
+        self._pack_menu = menu.addMenu("Oyun paketi")
+        self._pack_menu.aboutToShow.connect(self._fill_packs)
         self._profile_menu = menu.addMenu("Oyun profili")
         self._profile_menu.aboutToShow.connect(self._fill_profiles)
         for label, slot in (("Örnek altyazı göster", self.show_sample),
@@ -136,6 +148,53 @@ class AltyaziApp(QObject):
         self.full.set_hidden(self._hidden)
         self.overlay.set_hidden(self._hidden)
 
+    # game packs ----------------------------------------------------------------
+    def _fill_packs(self) -> None:
+        self._pack_menu.clear()
+        for game in ["", *self._library.games]:
+            action = QAction(game or "Paket kullanma", self._pack_menu, checkable=True)
+            action.setChecked(game == self.settings.data["pack"])
+            action.triggered.connect(lambda _=False, g=game: self._choose_pack(g))
+            self._pack_menu.addAction(action)
+
+    def _choose_pack(self, game: str) -> None:
+        self.settings.data["pack"] = game
+        self.settings.save()
+        self._show_packs()
+        self._apply_engine()
+
+    def _show_packs(self) -> None:
+        about = {}
+        for game in self._library.games:
+            pack = self._library.load(game)
+            about[game] = (f"{pack.prepared} hazır yazı, {len(pack) - pack.prepared} öğrenilen yazı, "
+                           f"{len(pack.names)} ad, {len(pack.terms)} terim")
+        self.window.show_packs(about)
+
+    def add_pack_file(self) -> None:
+        if self._builder is not None and self._builder.isRunning():
+            return
+        path, _ = QFileDialog.getOpenFileName(self.window, "İngilizce yazı dosyası seç", "",
+                                              "Yazı dosyaları (*.txt *.srt *.csv *.json)")
+        if not path:
+            return
+        try:
+            pairs = read_text_file(path)
+        except (OSError, ValueError, KeyError, IndexError, TypeError) as error:
+            self.window.show_pack_end(0, f"Dosya okunamadı ({type(error).__name__})")
+            return
+        if self._service is None or not pairs:
+            self.window.show_pack_end(0, "Dosyada yazı bulunamadı" if not pairs else "Program hazır değil")
+            return
+        self._builder = PackBuilder(self._service, self._pack, pairs)
+        self._builder.progress.connect(self.window.show_pack_progress)
+        self._builder.ended.connect(self._pack_ended)
+        self._builder.start()
+
+    def _pack_ended(self, new: int, message: str) -> None:
+        self._show_packs()
+        self.window.show_pack_end(new, message)
+
     def _fill_profiles(self) -> None:
         self._profile_menu.clear()
         for game in self.settings.profile_names:
@@ -154,19 +213,24 @@ class AltyaziApp(QObject):
     # engine and worker ---------------------------------------------------------
     def _make_service(self) -> TranslationService:
         profile, online = self.settings.profile, None
+        pack = self._pack = self._library.load(self.settings.data["pack"])
+        game = pack.game or profile["game"]
         if self.settings.gemini_key and self.settings.data["engine"] == "gemini":
             try:
                 online = GeminiTranslator(
                     self.settings.gemini_key, self.settings.data["gemini_model"],
-                    build_prompt(profile["game"], profile["names"], profile["tone"]))
+                    build_prompt(game, list(dict.fromkeys(profile["names"] + pack.names)),
+                                 profile["tone"], pack.terms, pack.notes))
             except Exception:
                 log.exception("Gemini başlatılamadı")
         pictures = self.settings.data["read_pictures"]
-        log.info("Çeviri motoru: %s%s", "Gemini" if online else "Argos (çevrimdışı)",
-                 ", resimden okuma" if online and pictures else "")
-        return TranslationService(online, self._argos, self._cache, profile["game"],
-                                  on_problem=self.problem.emit, pictures=pictures,
-                                  per_minute=self.settings.data["requests_per_minute"])
+        log.info("Çeviri motoru: %s%s%s", "Gemini" if online else "Argos (çevrimdışı)",
+                 ", resimden okuma" if online and pictures else "",
+                 f", paket: {pack.game} ({len(pack)} yazı)" if pack.game else "")
+        self._service = TranslationService(
+            online, self._argos, self._cache, game, on_problem=self.problem.emit,
+            pictures=pictures, per_minute=self.settings.data["requests_per_minute"], pack=pack)
+        return self._service
 
     def _start_worker(self) -> None:
         worker = SubtitleWorker(self._make_service(), self.settings.profile,
@@ -242,6 +306,9 @@ class AltyaziApp(QObject):
     def close(self) -> None:
         self._hotkeys.close()
         self.window.save_now()
+        if self._builder is not None:
+            self._builder.stop()
+            self._builder.wait(5000)
         if self._worker:
             self._worker.stop()
         self._cache.close()

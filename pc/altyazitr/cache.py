@@ -30,6 +30,11 @@ class TranslationCache:
                              (game, _normalize(source), target))
             self._db.commit()
 
+    def all(self, game: str) -> list[tuple[str, str]]:
+        with self._lock:
+            return self._db.execute("SELECT source, target FROM lines WHERE game=?",
+                                    (game,)).fetchall()
+
     def close(self) -> None:
         with self._lock:
             self._db.close()
