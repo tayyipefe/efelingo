@@ -4,7 +4,7 @@ import pytest
 
 from altyazitr.cache import TranslationCache
 from altyazitr.settings import Settings
-from altyazitr.translation import (BadKeyError, QuotaError, TranslationService,
+from altyazitr.translation import (BadKeyError, QuotaError, ServerBusyError, TranslationService,
                                    build_prompt)
 
 
@@ -176,3 +176,12 @@ def test_rejected_key_is_not_tried_again(cache):
     clock.now = 10_000
     service.translate("Two lines.")
     assert len(online.calls) == 1
+
+
+def test_busy_server_is_tried_again_soon(cache):
+    clock, online = Clock(), FakeEngine(error=ServerBusyError())
+    service = TranslationService(online, FakeEngine("A "), cache, clock=clock)
+    service.translate("One line.")
+    clock.now = 6
+    service.translate("Two lines.")
+    assert len(online.calls) == 2

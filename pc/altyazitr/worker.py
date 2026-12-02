@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from PySide6.QtCore import QThread, Signal
 
 from .capture import ScreenCapture, is_black
+from .language import looks_turkish
 from .log import get_logger
 from .ocr import read_lines, zoom_for
 from .text_logic import (ChangeDetector, SubtitleTracker, apply_ocr_fixes, compose_subtitle,
@@ -116,6 +117,8 @@ class SubtitleWorker(QThread):
         text = compose_subtitle([x.text for x in lines])
         text = fix_speaker(apply_ocr_fixes(text, self._profile["ocr_fixes"]),
                            self._profile["names"])
+        if looks_turkish(text):
+            return "", None
         left, top, right, bottom = self._profile["region"]
         h, w = crop.shape[:2]
         center = (min(x.x for x in lines) + max(x.x + x.width for x in lines)) / 2
