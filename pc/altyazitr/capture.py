@@ -54,4 +54,4 @@ class ScreenCapture:
 
 
 def is_black(frame: np.ndarray) -> bool:
-    return float(frame.mean()) < BLACK_LIMIT
+    return float(frame[::8, ::8].mean()) < BLACK_LIMIT

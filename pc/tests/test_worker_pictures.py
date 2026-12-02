@@ -12,7 +12,7 @@ from altyazitr.screen_text import Block
 from altyazitr.settings import GENERAL, complete_profile
 from altyazitr.translation import QuotaError, ServerBusyError, TranslationService
 from altyazitr.text_looks import Place
-from altyazitr.worker import SubtitleWorker, cut_text
+from altyazitr.worker import SubtitleWorker, cut_text, rest_after
 
 
 class Engine:
@@ -230,3 +230,85 @@ def test_misread_text_is_left_alone_while_gemini_is_paused(make):
     worker._read_places = lambda *a: (tries.append(1), read(*a))
     watch(worker, screen(), times=25)
     assert len(tries) == 1
+
+
+def doubtful(worker, name):
+    """One place with doubtful text, ready to be asked."""
+    place = Place(Block(name, (0, 0, 100, 30), line_height=30, sure=False), None)
+    place.ready_at = 0.0
+    return place
+
+
+def test_empty_answers_make_doubtful_questions_rare(make):
+    engine = Engine()
+    engine.read_many = lambda pictures: [("", "") for _ in pictures]
+    worker, gaps = make(engine), []
+    for i in range(7):
+        worker._service._budget.ready = lambda urgent=True: True
+        worker._read_places([doubtful(worker, f"noi{i}")], [b"x"], worker._service, 0.0, 0.0)
+        gaps.append(worker._doubt_gap)
+    assert gaps[0] >= 3 and gaps == sorted(gaps) and gaps[-1] == 60
+
+
+def test_one_real_doubtful_text_makes_questions_normal_again(make):
+    worker = make(Engine())
+    worker._doubt_gap = 60.0
+    worker._read_places([doubtful(worker, "Fmd Che")], [b"x"], worker._service, 0.0, 0.0)
+    assert worker._doubt_gap == 0.0
+
+
+def test_empty_answer_for_clear_text_changes_nothing(make):
+    engine = Engine()
+    engine.read_many = lambda pictures: [("", "") for _ in pictures]
+    worker = make(engine)
+    place = Place(Block("Find the map", (0, 0, 100, 30), line_height=30), None)
+    worker._read_places([place], [b"x"], worker._service, 0.0, 0.0)
+    assert worker._doubt_gap == 0.0
+
+
+def test_doubtful_text_is_not_asked_during_the_gap(make):
+    engine = Engine()
+    worker = make(engine)
+    worker._doubt_after = time.monotonic() + 60
+    picture = screen("")
+    worker._read_screen = lambda p: [Block("Xeqt Vrobl", (495, 660, 280, 50), line_height=40, sure=False)]
+    cv2.putText(picture, "Xeqt Vrobl", (500, 700), cv2.FONT_HERSHEY_DUPLEX, 1.4, (255, 255, 255), 2)
+    watch(worker, picture, times=6)
+    assert engine.pictures == []
+    worker._read_screen = lambda p: [Block("Xeqt Vrobl", (495, 660, 280, 50), line_height=40, sure=False),
+                                     Block("Open the door", (495, 260, 380, 50), line_height=40)]
+    picture = picture.copy()
+    cv2.putText(picture, "Open the door", (500, 300), cv2.FONT_HERSHEY_DUPLEX, 1.4, (255, 255, 255), 2)
+    watch(worker, picture, times=6)
+    assert len(engine.pictures) == 2  # it rides along with a clear text
+
+
+@pytest.mark.parametrize("took, hurry, low, high", [
+    (0.02, False, 0.2, 0.26),   # a still picture: the usual pace
+    (0.20, False, 0.2, 0.40),   # a long reading: at least as long a rest
+    (0.50, False, 0.45, 0.80),  # a busy computer gets more air
+    (0.10, True, 0.0, 0.05),    # a new clear text: at once
+])
+def test_rest_between_readings(took, hurry, low, high):
+    assert low <= rest_after(took, hurry) <= high
+
+
+def test_rest_is_longer_when_nothing_was_read_for_a_while():
+    assert 0.4 <= rest_after(0.1, False, quiet=True) <= 0.6
+    assert rest_after(0.1, True, quiet=True) < 0.05
+
+
+def test_screen_without_english_becomes_quiet_and_english_ends_it(make):
+    worker = make(Engine())
+    watch(worker, screen(), times=2)
+    assert worker.is_quiet(time.monotonic()) is False
+    worker._read_screen = lambda p: [Block("Xeqt Vrobl", (9, 9, 280, 50), line_height=40, sure=False)]
+    watch(worker, screen(""), times=2)
+    assert worker.is_quiet(time.monotonic() + 10) is True
+    worker._read_screen = lambda p: [Block("Open the door", (9, 9, 280, 50), line_height=40)]
+    watch(worker, screen("Open the door"), times=2)
+    assert worker.is_quiet(time.monotonic() + 1) is False
+
+
+def test_image_library_does_not_wake_every_core():
+    assert cv2.getNumThreads() <= 2

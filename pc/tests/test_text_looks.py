@@ -231,10 +231,10 @@ def test_tracker_tells_when_a_text_waits_for_another_reading():
     assert tracker.in_a_hurry(0.0, True) is False
 
 
-def test_unclear_text_is_no_hurry_while_offline():
+def test_unclear_text_is_never_a_hurry():
     tracker = PictureTracker()
     tracker.feed(write(scene()), [block("Fmd Che h1ddem mep", sure=False)])
-    assert tracker.in_a_hurry(0.0, True) is True
+    assert tracker.in_a_hurry(0.0, True) is False
     assert tracker.in_a_hurry(0.0, False) is False
 
 
@@ -358,3 +358,21 @@ def test_box_keeps_its_size_for_a_reading_of_only_a_part():
     answer(ready(tracker, picture)[0])
     ready(tracker, picture, [block("map", (350, 190, 90, 20))], times=3)
     assert tracker.shown()[0].block.box[2:] == (430, 44)
+
+
+def test_screen_is_lively_while_a_text_waits_or_is_shown():
+    tracker, picture = PictureTracker(), write(scene())
+    assert tracker.lively() is False
+    place = ready(tracker, picture)[0]
+    assert tracker.lively() is True
+    answer(place)
+    assert tracker.lively() is True
+
+
+def test_texts_with_nothing_to_show_and_doubtful_ones_are_not_lively():
+    tracker, picture = PictureTracker(), write(scene())
+    answer(ready(tracker, picture)[0], "")
+    assert tracker.lively() is False
+    other = PictureTracker()
+    other.feed(picture, [block("Fmd Che h1ddem mep", sure=False)])
+    assert other.lively() is False

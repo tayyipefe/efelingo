@@ -271,14 +271,19 @@ class PictureTracker:
             place.ready_at = now if place.ready_at is None else place.ready_at
         return places
 
+    def lively(self) -> bool:
+        """Something is shown, or a clear text still waits for its first answer."""
+        return any(bool(p.answer.text) if p.answer is not None else p.block.sure
+                   for p in self._places)
+
     def waiting(self, now: float, seconds: float) -> list[Place]:
         """Asked places that still have nothing to show after some seconds."""
         return [p for p in self._places if p.asked and p.answer is None and not p.rough
                 and p.ready_at is not None and now - p.ready_at > seconds]
 
     def in_a_hurry(self, now: float, online: bool) -> bool:
-        """Some text only waits for another reading."""
-        return any(p.answer is None and self._may_ask(p, now, online)
+        """Some clear text only waits for another reading."""
+        return any(p.block.sure and p.answer is None and self._may_ask(p, now, online)
                    and p.reads < _reads_needed(p) for p in self._places)
 
     @staticmethod

@@ -13,6 +13,7 @@ from .language import english_share
 Box = tuple[float, float, float, float]
 MIN_ANGLE = 0.5     # degrees; smaller turns do not move a box visibly
 MAX_ANGLE = 30.0    # steeper turns make the size formula useless
+cv2.setNumThreads(2)  # more threads only burn the processor on pictures this small
 FULLER_STEP = 60    # pixels of text that make one reading the fuller one
 
 

@@ -23,6 +23,8 @@ from .translation import TranslationService
 from .window_finder import GameWindow, find_game_window, is_in_view
 
 INTERVAL_MS = 250
+QUIET_MS = 600    # when no English was on the screen for a while
+QUIET_AFTER = 4.0  # seconds
 HURRY_MS = 120  # when a new text only waits for its second reading
 PICTURES_AT_ONCE = 10    # questions are rationed, so one holds many texts
 QUESTIONS_AT_ONCE = 8
@@ -30,10 +32,21 @@ LINE_HEIGHT = 0.04       # usual height of one subtitle line, as a share of the 
 CLEAN = 0.85             # share of real English words in a cleanly read text
 LONG_BREAK = 10.0        # seconds without Gemini that make any translation better than none
 RETRY = 1.0              # seconds before a text without an answer is asked again
+REST_SHARE = 1.4         # rest after a reading, compared with the reading itself
+DOUBT_GAP = 4.0          # seconds without doubtful questions after an empty answer, doubled
+MAX_DOUBT_GAP = 60.0     # each time it happens again
 ROUGH_AFTER = 2.0        # seconds a clear text waits before a rough translation shows
 SMALL_TEXT = 60          # lower pictures are enlarged before they are sent
 BLACK_FRAMES_BEFORE_FALLBACK = 10
 log = get_logger()
+
+
+def rest_after(took: float, hurry: bool, quiet: bool = False) -> float:
+    """Seconds to wait after a reading, so the game keeps most of the computer."""
+    if hurry:
+        return max(0.01, HURRY_MS / 1000 - took)
+    pace = QUIET_MS if quiet else INTERVAL_MS
+    return max(pace / 1000 - took, REST_SHARE * took)
 
 
 def cut_text(picture, box, line_height: float) -> bytes:
@@ -71,12 +84,15 @@ class SubtitleWorker(QThread):
         self._read_blocks: list[Block] = []
         self._places = PictureTracker()
         self._screen_ms = 0.0
+        self._english_at = time.monotonic()  # when clear English was last read
+        self._doubt_gap = self._doubt_after = 0.0
 
     def configure(self, service: TranslationService, profile: dict) -> None:
         """Swap the profile or the engine without restarting the capture."""
         self._service, self._profile = service, profile
         self._known, self._asked = KnownTexts(), set()  # another engine or game: ask again
         self._full, self._places = (GridWatch(), ScreenTracker()), PictureTracker()
+        self._doubt_gap = self._doubt_after = 0.0
 
     def picture(self):
         return None if self._picture is None else self._picture.copy()
@@ -102,7 +118,7 @@ class SubtitleWorker(QThread):
         self._clear()
 
     def _watch(self, window: GameWindow) -> None:
-        capture, by_monitor = ScreenCapture(hwnd=window.hwnd, interval_ms=HURRY_MS // 2), False
+        capture, by_monitor = ScreenCapture(hwnd=window.hwnd, interval_ms=HURRY_MS), False
         detector, tracker = ChangeDetector(), SubtitleTracker()
         text, spot, first_seen, black, ocr_ms = "", None, 0.0, 0, 0.0
         self.status.emit("Çalışıyor")
@@ -126,7 +142,7 @@ class SubtitleWorker(QThread):
                 if black >= BLACK_FRAMES_BEFORE_FALLBACK and not by_monitor:
                     log.warning("Pencere siyah geliyor, ekranın tamamı yakalanacak")
                     capture.stop()
-                    capture, by_monitor = ScreenCapture(monitor=1, interval_ms=HURRY_MS // 2), True
+                    capture, by_monitor = ScreenCapture(monitor=1, interval_ms=HURRY_MS), True
                     if capture.wait_frame() is None:
                         return
                     continue
@@ -140,8 +156,8 @@ class SubtitleWorker(QThread):
                     self._watch_screen(self._picture)
                     hurry = (self._service.reads_pictures
                              and self._places.in_a_hurry(started, self._service.online_ready()))
-                    rest = HURRY_MS if hurry else INTERVAL_MS
-                    time.sleep(max(0.01, rest / 1000 - (time.monotonic() - started)))
+                    time.sleep(rest_after(time.monotonic() - started, hurry,
+                                          self.is_quiet(started)))
                     continue
                 if self._blocks:
                     self._blocks, self._places = [], PictureTracker()
@@ -174,6 +190,9 @@ class SubtitleWorker(QThread):
             started = time.perf_counter()
             self._read_blocks = self._read_screen(picture)
             self._screen_ms = (time.perf_counter() - started) * 1000
+        if (self._places.lively() if self._service.reads_pictures
+                else any(b.sure for b in self._read_blocks)):
+            self._english_at = time.monotonic()
         if self._service.reads_pictures:
             self._watch_pictures(picture, self._read_blocks if changed else None)
             return
@@ -200,6 +219,8 @@ class SubtitleWorker(QThread):
         if not online:
             asking = [p for p in asking if self._may_be_rough(p)]
         clear = any(p.block.sure for p in asking)
+        if not clear and now < self._doubt_after:
+            asking = []  # this picture only looked like text lately
         if asking and online and not self._service.may_ask(urgent=clear):
             late = [p for p in asking if p.answer is None and not p.rough
                     and now - p.ready_at > ROUGH_AFTER]
@@ -254,11 +275,24 @@ class SubtitleWorker(QThread):
                 log.info("RESİM %s | OCR %.0f ms, cevap %.2f sn | %s => %s => %s", engine, read_ms,
                          now - asked_at, place.block.text, result.source if result else "-",
                          place.answer.text if place.answer else "-")
+            self._note_doubt([r for p, r in zip(places, results) if not p.block.sure])
         except Exception:
             log.exception("Resimler okunamadı")
         finally:
             for place in places:
                 place.asked = False
+
+    def is_quiet(self, now: float) -> bool:
+        return now - self._english_at > QUIET_AFTER
+
+    def _note_doubt(self, results: list) -> None:
+        """Ask less about things that only look like text, such as lines on a field."""
+        answers = [r for r in results if r is not None]
+        if any(r.text for r in answers):
+            self._doubt_gap = self._doubt_after = 0.0
+        elif answers:
+            self._doubt_gap = min(MAX_DOUBT_GAP, max(DOUBT_GAP, 2 * self._doubt_gap))
+            self._doubt_after = time.monotonic() + self._doubt_gap
 
     def _must_ask(self, text: str) -> bool:
         if text in self._asked:
