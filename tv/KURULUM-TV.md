@@ -74,13 +74,15 @@ Efelingo'da **Görev** üç tane. Yukarıdan başla, olmazsa bir alttakine geç.
 
 ### C. Telefon okusun: "Okuyucu"
 
-1. Televizyonda görev **Yalnız ekran**, **BAŞLAT**.
-2. Telefona da `Efelingo-TV.apk` kur. Görev **Okuyucu**.
-3. **Bağlantı** sayfasında televizyonu bul, kodunu yaz, sonra **BAŞLAT**.
-4. Telefonda Remote Play'i aç.
+Adım adım: **`KURULUM-TELEFON.md`**. Kısaca:
 
-> B ve C'de oyunu televizyondan görmek için PS5 televizyona kabloyla bağlı olabilir.
-> Remote Play bağlıyken PS5'in televizyona görüntü vermeye devam edip etmediğini henüz denemedik.
+1. Televizyonda Efelingo'yu bir kez aç, görev **Yalnız ekran**.
+2. Telefona kur (laptopta **`Telefona-Gonder.bat`**). Görev **Okuyucu**.
+3. **Bağlantı** sayfasında televizyonu bul, kodunu yaz, sonra **BAŞLAT**. Televizyonda film oynar.
+4. Televizyonda **BAŞLAT**'a bas, telefonda Remote Play'i aç.
+
+> B ve C'de oyunu televizyondan görmek için PS5 televizyona kabloyla bağlı olmalı.
+> Laptopun Remote Play'i bağlıyken televizyonda görüntünün sürdüğünü denedik. Telefonla henüz denemedik.
 
 ## Çeviri daha iyi olsun
 
