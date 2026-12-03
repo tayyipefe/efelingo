@@ -139,4 +139,6 @@ class ChangeWatch(private val threshold: Float = 10f) {
         last = cells.copyOf()
         return true
     }
+
+    fun forget() { last = null }
 }

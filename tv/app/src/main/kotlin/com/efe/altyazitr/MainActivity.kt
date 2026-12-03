@@ -30,6 +30,8 @@ class MainActivity : Activity() {
     private var film: FilmView? = null
     private lateinit var root: FrameLayout
     private var learning = false
+    private val games = mutableListOf<Pair<String, String>>()
+    private var packsSeen = 0
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
@@ -75,7 +77,8 @@ class MainActivity : Activity() {
         super.onResume()
         EyeService.front = true
         waitForLaptop()
-        EyeService.listener = { book.invalidate() }
+        EyeService.listener = { listGames(); book.invalidate() }
+        listGames()
         book.invalidate()
         hideBars()
     }
@@ -115,15 +118,24 @@ class MainActivity : Activity() {
     private fun keysOn(): Boolean = (android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: "")
         .contains(packageName)
 
+    /** The laptop may send a game while the notebook is open. */
+    private fun listGames() {
+        if (games.isNotEmpty() && packsSeen == EyeService.packsCame) return
+        packsSeen = EyeService.packsCame
+        games.clear()
+        games += listOf("" to "Her oyun") + settings.packs().map { it.game to it.game }
+    }
+
     private fun pages(): List<Page> {
-        val games = listOf("" to "Her oyun") + settings.packs().map { it.game to it.game }
+        listGames()
         return listOf(
             Page("Başla", "Başla", listOf(
                 Row.Choice("Görev", listOf("solo" to "Tek başına", "screen" to "Yalnız ekran", "reader" to "Okuyucu"), { settings.task }) { settings.task = it; stopIfWorks() },
                 Row.Info {
                     when (settings.task) {
                         "screen" -> "Oyunu laptop ya da telefon okur, Türkçesi burada çıkar. Laptopta Bağlan'a bas, sonra burada BAŞLAT'a bas: oyuna dönülür.\nBu ekranın kodu: ${settings.code}     Adresi: ${address().replace(".", " . ")}"
-                        "reader" -> "Bu cihaz oyunu okur, Türkçesini televizyona gönderir. Önce Bağlantı sayfasından televizyonu seç."
+                        "reader" -> if (EyeService.works) EyeService.sight.text()
+                        else "Bu cihaz oyunu okur, Türkçesini televizyona gönderir. Önce Bağlantı sayfasından televizyonu seç."
                         else -> "Bu cihaz ekrandaki İngilizceyi kendisi okur ve Türkçesini üstüne yazar. PS Remote Play bu cihazda açık olmalı."
                     }
                 },
@@ -141,6 +153,7 @@ class MainActivity : Activity() {
                 Row.Choice("Okunan yer", listOf("low" to "Alt yarı", "lower" to "Alt şerit", "wide" to "Geniş"), { settings.area }) { settings.area = it; stopIfWorks() },
                 Row.Choice("Okuma yolu", listOf("plain" to "Normal", "codec" to "Uyumluluk"), { settings.method }) { settings.method = it; stopIfWorks() },
                 Row.Info { "Görüntü siyah gelirse Uyumluluk'u seç." },
+                Row.Info { if (isScreen) "" else EyeService.sight.text() },
                 Row.Choice("Ne okudu", listOf("no" to "Gösterme", "yes" to "Köşede göster"), { if (settings.watch) "yes" else "no" }) { settings.watch = it == "yes" },
                 Row.Action("Ekranı çevirme tuşu", { if (learning) "şimdi bir tuşa bas..." else keyName() + if (settings.key != 0 && !keysOn()) " (izin gerekli)" else "" }) { learning = true },
                 Row.Action("Tuş izni", { if (keysOn()) "verildi" else "ayarı aç" }) { open(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS) },
@@ -161,8 +174,9 @@ class MainActivity : Activity() {
                     ask("Televizyonun ekranındaki 4 rakam", settings.tvCode, false) { settings.tvCode = it.trim() }
                 },
                 Row.Info { "Telefon \"Okuyucu\" görevindeyken televizyonu bulmalı. İkisi aynı Wi-Fi ağında olmalı." })),
-            Page("Yardım", "Yardım", listOf(
+            Page("Yardım", "Yardım", listOfNotNull(
                 Row.Action("Üstte gösterme izni", { if (android.provider.Settings.canDrawOverlays(this)) "verildi" else "ayarı aç" }) { askOverlay() },
+                if (isTelevision) null else Row.Action("Arka planda çalışma", { "pil ayarını aç" }) { openBattery() },
                 Row.Info {
                     "1. Görevi seç ve BAŞLAT'a bas, sorulan izni ver (\"Tüm ekran\").\n2. Ana ekran tuşuyla çık, PS Remote Play'i aç ve oyna.\n" +
                         "3. Bitince buraya dön, DURDUR'a bas.\n\nİzin ayarı açılmıyorsa laptopta \"TVye-Kur.bat\" dosyasını çalıştır; izni o verir."
@@ -263,6 +277,14 @@ class MainActivity : Activity() {
     private fun open(action: String) {
         try { startActivity(Intent(action)) } catch (_: ActivityNotFoundException) { say("Bu cihazda bu ayar sayfası yok. Laptopta \"TVye-Kur.bat\" izni verebilir.") }
     }
+
+    private val isTelevision get() = packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+
+    /** Some phones stop programs that work behind a game; the page of the program has the switch. */
+    private fun openBattery() = try {
+        toast("Pil tasarrufu: Kısıtlama yok")
+        startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+    } catch (_: ActivityNotFoundException) { toast("Bu cihazda bu ayar sayfası yok") }
 
     private fun findTv() {
         toast("Televizyon aranıyor...")

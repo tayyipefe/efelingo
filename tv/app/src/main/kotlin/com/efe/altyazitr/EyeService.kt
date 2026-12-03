@@ -27,7 +27,7 @@ import org.json.JSONObject
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
-import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** Runs behind the game: reads the screen, translates, writes the Turkish; or shows what others send. */
 class EyeService : Service() {
@@ -49,6 +49,8 @@ class EyeService : Service() {
     @Volatile private var lastPicture: Bitmap? = null
     @Volatile private var wholeAsked = false
     private var sentText = ""
+    private var forTv = false               // reads for a television
+    private var area = Box(0f, 0f, 1f, 1f)  // where the game stands on this screen
 
     /** What a laptop or phone wants to have on this screen; it stays here while the notebook is open. */
     private class Sent(val turkish: String = "", val english: String = "", val box: Box? = null, val place: Place? = null)
@@ -129,18 +131,23 @@ class EyeService : Service() {
         val got = data?.let { getSystemService(MediaProjectionManager::class.java).getMediaProjection(Activity.RESULT_OK, it) }
         if (got == null) { tell("Ekranı okuma izni verilmedi"); stopSelf(); return }
         projection = got
+        forTv = settings.task == "reader"
+        sight = Sight()
         got.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() { ui.post { tell("Ekran okuma durduruldu"); stopSelf() } }
         }, ui)
         val local = DeviceEngine().also { device = it }
         pack = settings.pack()
         chooseEngines()
-        tell("Çeviri dili hazırlanıyor (ilk seferde yaklaşık 30 MB iner)")
+        tell(PREPARES)
         local.prepare { problem ->
-            tell(if (problem == null) "Çalışıyor" else "Çeviri dili indirilemedi. İnternete bağlı mısın?")
+            // what the television answered must not be written over
+            if (problem != null) tell("Çeviri dili indirilemedi. İnternete bağlı mısın?")
+            else if (status == PREPARES) tell("Çalışıyor")
             if (problem != null) Log.w(TAG, "model", problem)
         }
         openDoor()          // a reader too: the laptop copies the texts of the game to it once
+        if (forTv) greetTv()
         loop = Thread({ read(got) }, "eye-loop").apply { start() }
     }
 
@@ -162,10 +169,8 @@ class EyeService : Service() {
             val metrics = DisplayMetrics()
             @Suppress("DEPRECATION")
             getSystemService(WindowManager::class.java).defaultDisplay.getRealMetrics(metrics)
-            val widest = if (settings.method == "codec") WIDEST_CODEC else WIDEST
-            val scale = min(1f, widest / maxOf(metrics.widthPixels, metrics.heightPixels))
-            val wide = (metrics.widthPixels * scale).toInt() / 16 * 16
-            val tall = (metrics.heightPixels * scale).toInt() / 2 * 2
+            val (wide, tall) = captureSize(metrics.widthPixels, metrics.heightPixels, if (settings.method == "codec") LINES_CODEC else LINES)
+            if (forTv) area = gameArea(wide, tall)
             eye = if (settings.method == "codec") CodecEye(source, wide, tall / 16 * 16, metrics.densityDpi)
             else PlainEye(source, wide, tall, metrics.densityDpi)
             Log.i(TAG, "Yakalama başladı: ${wide}x$tall, yöntem ${settings.method}")
@@ -190,17 +195,25 @@ class EyeService : Service() {
         Thread({ showing(tracker) }, "eye-show").start()
         while (running) {
             val began = now()
+            if (front) {         // the notebook is no game
+                eye.next()?.recycle()
+                sight.pause(began)
+                black = 0
+                change.forget()
+                lines = emptyList()
+            }
             // a screen that stands still gives no new picture
-            val picture = eye.next() ?: if (wholeAsked) lastPicture else null
+            val picture = if (front) null else eye.next()?.let(::game) ?: if (wholeAsked) lastPicture else null
             if (picture != null) {
                 lastPicture = picture
                 seenAny = true
-                val cells = cells(picture, 0f, 1f)
-                black = if (cells.all { it < BLACK }) black + 1 else 0
+                val dark = cells(picture, 0f, 1f).all { it < BLACK }
+                sight.look(began, dark, picture.width, picture.height)
+                black = if (dark) black + 1 else 0
                 if (black == BLACK_PICTURES) {
                     Log.w(TAG, "Görüntü siyah (${settings.method})")
-                    tell(if (settings.method == "plain") "Görüntü siyah geliyor. Yardım sayfasından okuma yolunu \"Uyumluluk\" yap."
-                    else "Görüntü yine siyah. Bu televizyonda oyunu telefon ya da laptop okumalı.")
+                    tell(if (settings.method == "plain") "Görüntü siyah geliyor. Okuma sayfasından okuma yolunu \"Uyumluluk\" yap."
+                    else "Görüntü yine siyah. Bu cihaz oyunu göremiyor, oyunu laptop okumalı.")
                 }
                 if (wholeAsked) {
                     wholeAsked = false
@@ -212,11 +225,12 @@ class EyeService : Service() {
                 if (change.changed(cells(picture, top, bottom))) {
                     val mine = overlay?.covered
                     lines = reader.read(picture, top, bottom).filter { mine == null || it.box.overlap(mine) < 0.4f }
+                    sight.read(reader.lastMs, lines.map { it.text })
                     Log.d(TAG, "okuma ${reader.lastMs} ms | " + lines.joinToString(" / ") { it.text })
                 }
-            } else if (!seenAny && now() - started > 6) {
+            } else if (!seenAny && !front && now() - started > 6) {
                 started = now()
-                tell("Görüntü gelmiyor. Yardım sayfasından okuma yolunu değiştir.")
+                tell("Görüntü gelmiyor. Okuma sayfasından okuma yolunu değiştir.")
             }
             for (talk in tracker.feed(lines, began, reader.slow)) {
                 conversation.add(talk)
@@ -229,6 +243,15 @@ class EyeService : Service() {
             val took = now() - began
             Thread.sleep((1000 * maxOf(0.12 - took, 0.35 * took)).toLong().coerceIn(20, 600))
         }
+    }
+
+    /** The game without the bars of a long phone, so that its places are right on the television. */
+    private fun game(picture: Bitmap): Bitmap {
+        if (area.w == 1f && area.h == 1f) return picture
+        val cut = Bitmap.createBitmap(picture, (area.x * picture.width).roundToInt(), (area.y * picture.height).roundToInt(),
+            (area.w * picture.width).roundToInt(), (area.h * picture.height).roundToInt())
+        if (cut !== picture) picture.recycle()
+        return cut
     }
 
     /** The Turkish does not wait for the next reading, which may be a second away. */
@@ -264,7 +287,7 @@ class EyeService : Service() {
     private fun show(talk: Talk?, ceiling: Float?, tracker: TalkTracker) {
         val text = talk?.turkish ?: ""
         tracker.own = text
-        if (settings.task == "reader") {
+        if (forTv) {
             sendToTv(talk, text)
         } else {
             ui.post {
@@ -278,13 +301,29 @@ class EyeService : Service() {
     private fun sendToTv(talk: Talk?, turkish: String) {
         if (turkish == sentText) return
         sentText = turkish
-        val (address, port) = settings.tv.substringBefore(':') to (settings.tv.substringAfter(':', "").toIntOrNull() ?: LINK_PORT)
-        val body = JSONObject().put("code", settings.tvCode).put("english", talk?.english ?: "").put("turkish", turkish)
+        val body = JSONObject().put("english", talk?.english ?: "").put("turkish", turkish)
         talk?.box?.let { b -> body.put("box", JSONArray(listOf(b.x, b.y, b.w, b.h).map { it.toDouble() })) }
-        sender.execute {
-            val problem = runCatching { post(address, port, "/subtitle", body) }.exceptionOrNull()
-            if (problem != null) tell("Televizyona ulaşılamadı") else tell("Çalışıyor, televizyona gönderiyor")
-        }
+        sender.execute { tell(tvState(toTv("/subtitle", body))) }
+    }
+
+    private fun toTv(path: String, body: JSONObject): Result<JSONObject> = runCatching {
+        post(settings.tv.substringBefore(':'), settings.tv.substringAfter(':', "").toIntOrNull() ?: LINK_PORT, path, body.put("code", settings.tvCode))
+    }
+
+    private fun tvState(sent: Result<JSONObject>) = tvState(sent.getOrNull(), sent.exceptionOrNull())
+
+    /** Tells at once whether the television is there; one that waits for its button opens the notebook. */
+    private fun greetTv() = sender.execute {
+        val sent = toTv("/subtitle", JSONObject().put("hide", true))
+        tell(tvState(sent))
+        if (sent.getOrNull()?.optBoolean("waiting") == true) toTv("/open", JSONObject())
+    }
+
+    /** Nobody would take the last words away from the television. */
+    private fun leaveTv() {
+        if (sentText.isEmpty()) return
+        sentText = ""
+        Thread { toTv("/subtitle", JSONObject().put("hide", true)) }.start()
     }
 
     // the whole screen, once --------------------------------------------------------------
@@ -297,7 +336,7 @@ class EyeService : Service() {
         val blocks = rows(found)
         val answers = runCatching { translator?.translate(blocks.map { it.text }) }.getOrNull() ?: emptyList()
         val patches = blocks.zip(answers).mapNotNull { (block, answer) ->
-            answer?.let { Patch(it.text, block.box, around(picture, block.box)) }
+            answer?.let { Patch(it.text, block.box.within(area), around(picture, block.box)) }
         }
         Log.i(TAG, "EKRAN ${patches.size}/${blocks.size} yazı")
         ui.post { overlay?.showNote(if (patches.isEmpty()) "Çevrilecek yazı bulunamadı" else ""); overlay?.showPatches(patches) }
@@ -428,6 +467,8 @@ class EyeService : Service() {
                 val pack = GamePack.parse(data.toString())
                 if (pack.game.isEmpty()) return JSONObject().put("ok", false)
                 settings.savePack(pack.game, data.toString(), patch)
+                if (settings.game.isEmpty()) settings.game = pack.game       // the only game there is
+                packsCame++
                 val all = pack.size + PatchTexts.parse(patch).size
                 if (translator != null && pack.game == settings.game) {
                     this.pack = settings.pack()
@@ -455,6 +496,7 @@ class EyeService : Service() {
         finder?.stop()
         lock?.release()
         loop?.join(1500)
+        if (forTv) leaveTv()
         projection?.stop()
         overlay?.detach()
         overlay = null
@@ -470,8 +512,10 @@ class EyeService : Service() {
         const val STOP = "com.efe.altyazitr.STOP"
         const val WHOLE = "com.efe.altyazitr.WHOLE"
         private const val PANEL_MS = 2500L
+        private const val PREPARES = "Çeviri dili hazırlanıyor (ilk seferde yaklaşık 30 MB iner)"
         private const val WIDEST = 1920f
-        private const val WIDEST_CODEC = 1280f
+        private const val LINES = 1080
+        private const val LINES_CODEC = 720
         private const val BLACK = 4f
         private const val BLACK_PICTURES = 10
         private const val WHOLE_SECONDS = 20.0
@@ -482,6 +526,9 @@ class EyeService : Service() {
 
         fun renew() { self?.let { it.ui.post { it.refresh() } } }
 
+        /** How many times the laptop sent the texts of a game. */
+        @Volatile var packsCame = 0
+        @Volatile var sight = Sight()
         @Volatile var status = "Kapalı"
         @Volatile var last: Pair<String, String>? = null
         fun sample(turkish: String, english: String) {
@@ -492,6 +539,5 @@ class EyeService : Service() {
 
         var listener: ((String) -> Unit)? = null
         val works get() = self != null
-        val picture: Bitmap? get() = self?.lastPicture
     }
 }

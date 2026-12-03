@@ -83,4 +83,12 @@ class TextLogicTest {
         assertFalse(watch.changed(dark.copyOf().also { it[5] = 24f }))
         assertTrue("one new word is enough", watch.changed(dark.copyOf().also { it[5] = 60f }))
     }
+
+    @Test fun afterTheNotebookTheSamePictureIsReadOnceMore() {
+        val watch = ChangeWatch()
+        val scene = FloatArray(1024) { 20f }
+        watch.changed(scene)
+        watch.forget()
+        assertTrue(watch.changed(scene))
+    }
 }

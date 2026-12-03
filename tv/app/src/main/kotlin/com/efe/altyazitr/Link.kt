@@ -223,6 +223,19 @@ fun findOthers(waitMs: Int = 1500): List<Found> {
     return found.values.toList()
 }
 
+/** The other Efelingo answered, but with a no. */
+class Refused(val status: Int) : IOException("status $status")
+
+/** What the player should know after something was sent to the television. */
+fun tvState(answer: JSONObject?, problem: Throwable?): String = when {
+    problem is Refused && problem.status == 403 -> "Televizyonun kodu yanlış. Bağlantı sayfasından düzelt."
+    problem is Refused && problem.status == 429 -> "Çok fazla yanlış kod yazıldı. Biraz sonra yeniden dene."
+    problem != null || answer == null -> "Televizyona ulaşılamadı. Televizyonda bir kez Efelingo'yu aç."
+    answer.optBoolean("solo") -> "Televizyondaki Efelingo'da görevi \"Yalnız ekran\" yap."
+    answer.optBoolean("waiting") -> "Televizyon bağlı. Televizyonda BAŞLAT'a bas."
+    else -> "Çalışıyor, televizyona gönderiyor"
+}
+
 /** Sends a question to another Efelingo; throws when it is out of reach or does not know the code. */
 fun post(address: String, port: Int, path: String, body: JSONObject, timeoutMs: Int = 2500): JSONObject {
     val c = URL("http://$address:$port$path").openConnection() as HttpURLConnection
@@ -234,7 +247,7 @@ fun post(address: String, port: Int, path: String, body: JSONObject, timeoutMs: 
         c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
         c.outputStream.use { it.write(body.toString().toByteArray()) }
         val status = c.responseCode
-        if (status != 200) throw IOException("status $status")
+        if (status != 200) throw Refused(status)
         return JSONObject(c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) })
     } finally {
         c.disconnect()
