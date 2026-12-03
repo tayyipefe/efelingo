@@ -1,28 +1,26 @@
 """Page for the languages and the look of the subtitles."""
-from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
-from PySide6.QtWidgets import (QCheckBox, QDoubleSpinBox, QFontComboBox, QFormLayout, QHBoxLayout,
-                               QLabel, QSlider, QSpinBox)
+from PySide6.QtWidgets import QFormLayout, QHBoxLayout, QLabel
 
+from .ink import Check, Choice, ColorBox, Decimal, FontBlank, Number, Ruler
 from .settings import Settings
 from .window_page import Page
-from .window_parts import Choice, ColorBox, Preview, note, part
+from .window_parts import note, part
 
 
 class SubtitlePage(Page):
     def __init__(self, settings: Settings):
         super().__init__(settings)
-        self.preview = Preview(settings)
         self.language = Choice([("İkisi birden", "both"), ("Yalnız Türkçe", "tr"),
                                 ("Önce İngilizce", "english_first")])
         self.language.changed.connect(lambda v: self._set("language", v))
         self.language_note = note("")
-        self.first_wait = QDoubleSpinBox(minimum=1.0, maximum=5.0, singleStep=0.5, decimals=1,
+        self.first_wait = Decimal(minimum=1.0, maximum=5.0, singleStep=0.5, decimals=1,
                                          suffix=" saniye")
         self.first_wait.valueChanged.connect(lambda v: self._set("first_wait", v))
         self.menus = Choice([("Türkçe", "tr"), ("İki dil", "both"), ("İngilizce kalsın", "en")])
         self.menus.changed.connect(lambda v: self._set("menus", v))
-        self.scale = QSlider(Qt.Horizontal, minimum=70, maximum=150)
+        self.scale = Ruler(70, 150)
         self.scale.valueChanged.connect(lambda v: self._set("scale", v / 100))
         self.scale_label = QLabel()
         self.style_choice = Choice([("Bulanık", "soft"), ("Dolu kutu", "box")])
@@ -36,23 +34,24 @@ class SubtitlePage(Page):
                                     ("Koyu gri", "koyu gri"), ("Lacivert", "lacivert")])
         for key in ("name_color", "text_color", "background"):
             getattr(self, key).picked.connect(lambda v, k=key: self._set_color(k, v))
-        self.opacity = QSlider(Qt.Horizontal, minimum=0, maximum=100)
+        self.opacity = Ruler(0, 100)
         self.opacity.valueChanged.connect(lambda v: self._set("opacity", v / 100))
         self.opacity_label = QLabel()
-        self.font_family = QFontComboBox()
+        self.font_family = FontBlank()
         self.font_family.currentFontChanged.connect(lambda f: self._set("font_family", f.family()))
-        self.font_size = QSpinBox(minimum=14, maximum=80, suffix=" px")
+        self.font_size = Number(minimum=14, maximum=80, suffix=" px")
         self.font_size.valueChanged.connect(lambda v: self._set("font_size", v))
         checks = QHBoxLayout()
         for key, label in (("bold", "Kalın"), ("outline", "Kontur"), ("shadow", "Gölge"),
                            ("auto_fit", "Kutuya sığdır")):
-            box = QCheckBox(label)
+            box = Check(label)
             box.toggled.connect(lambda on, k=key: self._set(k, on))
             setattr(self, key, box)
             checks.addWidget(box)
         checks.addStretch(1)
         form = QFormLayout()
-        form.setVerticalSpacing(10)
+        form.setVerticalSpacing(8)
+        form.setHorizontalSpacing(18)
         form.addRow(part("Konuşmalar"))
         form.addRow("Altyazı dili", self.language)
         form.addRow("", self.language_note)
@@ -70,7 +69,6 @@ class SubtitlePage(Page):
         form.addRow("Kutu rengi", self.background)
         form.addRow("Kutu doluluğu", self._row(self.opacity, self.opacity_label))
         form.addRow("Yazı boyutu", self.font_size)
-        self.column.addWidget(self.preview)
         self.scroll(form)
         self.reload()
 
@@ -98,7 +96,6 @@ class SubtitlePage(Page):
             + " Oyunda değiştirmek için Ctrl+Alt+L.")
         self.scale_label.setText(f"%{round(profile['scale'] * 100)}")
         self.opacity_label.setText(f"%{round(profile['opacity'] * 100)}")
-        self.preview.update()
 
     def _set_color(self, key: str, value: str) -> None:
         if value:

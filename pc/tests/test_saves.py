@@ -2,8 +2,9 @@
 import json
 
 import pytest
-from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox
+from PySide6.QtWidgets import QApplication
 
+from altyazitr import slips
 from altyazitr.saves import AUTO, Saves
 from altyazitr.settings import GENERAL, HOBBIT, Settings
 from altyazitr.settings_window import SettingsWindow
@@ -176,7 +177,7 @@ def rows(page):
 
 
 def test_save_button(window, saves, monkeypatch):
-    monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: ("Benimki", True))
+    monkeypatch.setattr(slips, "ask_text", lambda *a, **k: ("Benimki", True))
     window.saves.save.click()
     assert names(saves) == ["Benimki"] and "Benimki" in rows(window.saves)[0]
 
@@ -184,8 +185,8 @@ def test_save_button(window, saves, monkeypatch):
 def test_save_button_asks_before_it_replaces(window, settings, saves, monkeypatch):
     saves.add("Benimki", settings)
     settings.profile["scale"] = 1.4
-    monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: ("Benimki", True))
-    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.No)
+    monkeypatch.setattr(slips, "ask_text", lambda *a, **k: ("Benimki", True))
+    monkeypatch.setattr(slips, "ask_yes", lambda *a, **k: False)
     window.saves.save.click()
     saves.load("Benimki", settings)
     assert settings.profile["scale"] == 1.0
@@ -215,7 +216,7 @@ def test_remove_button(window, settings, saves, monkeypatch):
     saves.add("A", settings)
     window.reload()
     window.saves.list.setCurrentRow(0)
-    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.Yes)
+    monkeypatch.setattr(slips, "ask_yes", lambda *a, **k: True)
     window.saves.remove.click()
     assert names(saves) == []
 
@@ -226,7 +227,7 @@ def test_buttons_need_a_chosen_save(window):
 
 def test_reset_button_can_be_undone(window, settings, saves, monkeypatch):
     settings.profile["scale"] = 1.4
-    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.Yes)
+    monkeypatch.setattr(slips, "ask_yes", lambda *a, **k: True)
     window.saves.reset_game.click()
     assert settings.profile["scale"] == 1.0 and window.subtitle.scale.value() == 100
     saves.load(AUTO, settings)
@@ -235,7 +236,7 @@ def test_reset_button_can_be_undone(window, settings, saves, monkeypatch):
 
 def test_reset_button_asks_first(window, settings, monkeypatch):
     settings.profile["scale"] = 1.4
-    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.No)
+    monkeypatch.setattr(slips, "ask_yes", lambda *a, **k: False)
     window.saves.reset_game.click()
     window.saves.reset_all.click()
     assert settings.profile["scale"] == 1.4
@@ -244,7 +245,7 @@ def test_reset_button_asks_first(window, settings, monkeypatch):
 def test_reset_is_written_to_the_file(window, settings, monkeypatch):
     settings.profile["scale"] = 1.4
     settings.save()
-    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.Yes)
+    monkeypatch.setattr(slips, "ask_yes", lambda *a, **k: True)
     window.saves.reset_all.click()
     window.save_now()
     data = json.loads(settings.path.read_text(encoding="utf-8"))

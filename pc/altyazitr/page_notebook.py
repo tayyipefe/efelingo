@@ -1,8 +1,8 @@
 """Page with the saved sentences and the last talks, in both languages."""
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QHBoxLayout, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout,
-                               QWidget)
+from PySide6.QtWidgets import QHBoxLayout, QListWidgetItem, QVBoxLayout, QWidget
 
+from .ink import Button, Rows
 from .settings import Settings
 from .talks import History, Notebook
 from .window_parts import note, part
@@ -12,15 +12,13 @@ class NotebookPage(QWidget):
     def __init__(self, settings: Settings, book: Notebook, history: History):
         super().__init__()
         self._settings, self._book, self._history = settings, book, history
-        self._shown: dict[QListWidget, list] = {}
-        self.notes, self.talks = QListWidget(), QListWidget()
-        for widget in (self.notes, self.talks):
-            widget.setWordWrap(True)
-        self.remove, self.keep = QPushButton("Seçileni sil"), QPushButton("Seçileni deftere ekle")
+        self._shown: dict[Rows, list] = {}
+        self.notes, self.talks = Rows("pair"), Rows("pair")
+        self.remove, self.keep = Button("Seçileni sil"), Button("Seçileni deftere ekle")
         self.remove.clicked.connect(self._remove)
         self.keep.clicked.connect(self._keep)
         column = QVBoxLayout(self)
-        column.addWidget(part("Defterim"))
+        column.setContentsMargins(0, 0, 0, 0)
         column.addWidget(note("Oyunda Ctrl+Alt+K, ekrandaki son konuşmayı buraya kaydeder. "
                               "Defter yalnız bu bilgisayarda durur."))
         column.addWidget(self.notes, 1)
@@ -32,7 +30,7 @@ class NotebookPage(QWidget):
         self.reload()
 
     @staticmethod
-    def _left(button: QPushButton) -> QHBoxLayout:
+    def _left(button: Button) -> QHBoxLayout:
         row = QHBoxLayout()
         row.addWidget(button)
         row.addStretch(1)

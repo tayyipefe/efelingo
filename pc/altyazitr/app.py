@@ -6,9 +6,9 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QPoint, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QIcon, QPainter, QPixmap
-from PySide6.QtWidgets import (QApplication, QFileDialog, QMenu, QMessageBox,
-                               QSystemTrayIcon)
+from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
+from . import slips
 from .area_picker import AreaPicker
 from .cache import TranslationCache
 from .full_overlay import FullOverlay
@@ -413,8 +413,7 @@ class AltyaziApp(QObject):
     def pick_area(self) -> None:
         picture = self._worker.picture() if self._worker else None
         if picture is None:
-            QMessageBox.information(self.window, APP_NAME,
-                                    "Önce Remote Play'de oyunu aç. Alan, oyunun son karesi "
+            slips.tell(self.window, "Önce Remote Play'de oyunu aç. Alan, oyunun son karesi "
                                     "üzerinde çizilir.")
             return
         self._picker = AreaPicker(picture, self.settings.profile["region"])

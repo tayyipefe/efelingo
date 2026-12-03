@@ -1,10 +1,11 @@
 """The window: games, languages, place, notebook, translator and the status row."""
 import pytest
 from PySide6.QtCore import QPoint, QPointF, Qt
-from PySide6.QtGui import QWheelEvent
+from PySide6.QtGui import QFontMetrics, QWheelEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QPlainTextEdit
+from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QPlainTextEdit, QScrollArea
 
+from altyazitr import sketch
 from altyazitr.place_editor import PlaceEditor
 from altyazitr.settings import PRESET_REGIONS, Settings
 from altyazitr.saves import Saves
@@ -146,7 +147,7 @@ def test_preview_can_be_drawn_in_every_choice(window):
                 for mode in ("full", "above", "cover"):
                     window.settings.profile.update(language=language, place=place, style=style,
                                                    mode=mode)
-                    assert not window.subtitle.preview.grab().isNull()
+                    assert not window.left.preview.grab().isNull()
 
 
 def test_turning_the_wheel_over_a_field_does_not_change_it(window):
@@ -350,3 +351,128 @@ def test_status_row_tells_when_the_day_is_used_up(window):
 def test_status_row_without_gemini_has_no_count(window):
     window.show_status("Her oyun", "Qwen", None, "Çalışıyor")
     assert "Gemini" not in window.status_text()
+
+
+# the notebook -----------------------------------------------------------------------
+TITLES = ["Oyunlar", "Altyazı", "Yer", "Defter", "Çeviri", "Kayıt"]
+
+
+def see(window):
+    window.setAttribute(Qt.WA_DontShowOnScreen)
+    window.show()
+    QApplication.processEvents()
+
+
+def test_the_window_is_the_notebook_itself(window):
+    assert window.windowFlags() & Qt.FramelessWindowHint
+    assert window.testAttribute(Qt.WA_TranslucentBackground)
+    see(window)
+    picture = window.grab().toImage()
+    assert picture.pixelColor(2, 2).alpha() == 0
+    assert picture.pixelColor(picture.width() // 2, picture.height() // 2).alpha() == 255
+
+
+def test_every_page_has_a_divider(window):
+    assert [t.text() for t in window.tabs][:6] == TITLES
+    for number, tab in enumerate(window.tabs):
+        tab.click()
+        assert window.page() == number and tab.isChecked()
+        assert sum(t.isChecked() for t in window.tabs) == 1
+
+
+def test_parts_stay_inside_the_notebook(window):
+    see(window)
+    for size in ((1240, 780), (1170, 680)):
+        window.resize(*size)
+        QApplication.processEvents()
+        for part in (window.left, window.right, *window.tabs):
+            assert window.rect().contains(part.geometry()), (size, part.geometry())
+        assert not window.left.geometry().intersects(window.right.geometry())
+
+
+def test_the_page_is_turned_over(window):
+    see(window)
+    window.tabs[0].click()
+    QTest.qWait(500)
+    window.tabs[2].click()
+    assert window.turn.running and window.page() == 2
+    QTest.qWait(600)
+    assert not window.turn.running and not window.turn.isVisible()
+
+
+def test_a_hidden_window_turns_no_pages(window):
+    window.tabs[1].click()
+    assert not window.turn.running
+
+
+def test_it_can_be_put_away_and_closed(window):
+    see(window)
+    window.close_knob.click()
+    assert not window.isVisible()
+
+
+def test_it_is_moved_at_the_paper_and_resized_at_the_cover(window, monkeypatch):
+    see(window)
+    seen = []
+    monkeypatch.setattr(window, "move_by_hand", lambda: seen.append("move"))
+    monkeypatch.setattr(window, "resize_by_hand", lambda edges: seen.append(edges))
+    QTest.mousePress(window, Qt.LeftButton, pos=QPoint(60, 60))
+    QTest.mousePress(window, Qt.LeftButton, pos=QPoint(22, window.height() // 2))
+    QTest.mousePress(window, Qt.LeftButton,
+                     pos=QPoint(round(window.plan.cover.right()) - 2, window.height() - 22))
+    assert seen == ["move", Qt.LeftEdge, Qt.RightEdge | Qt.BottomEdge]
+
+
+# the left page --------------------------------------------------------------------------
+def test_the_newest_talk_is_written_by_hand(window):
+    see(window)
+    live = window.left.live
+    window.show_talk("CAL - Nice try.", "CAL: İyi denemeydi.")
+    assert (live.english, live.turkish) == ("CAL - Nice try.", "CAL: İyi denemeydi.")
+    assert live.written < 1
+    QTest.qWait(1600)
+    assert live.written == 1
+
+
+def test_the_same_talk_is_not_written_again(window):
+    see(window)
+    window.show_talk("Nice try.", "İyi denemeydi.")
+    QTest.qWait(1600)
+    window.show_talk("Nice try.", "İyi denemeydi.")
+    assert window.left.live.written == 1
+
+
+def test_the_page_can_be_drawn_with_every_kind_of_talk(window):
+    see(window)
+    empty = window.left.live.grab().toImage()
+    for english, turkish in (("Hi.", "Selam."), ("word " * 60, "kelime " * 60)):
+        window.show_talk(english, turkish)
+        QTest.qWait(60)
+        assert window.left.live.grab().toImage() != empty
+
+
+# nothing is cut off -----------------------------------------------------------------
+@pytest.mark.parametrize("size", [(1240, 780), (1170, 680)])
+def test_no_page_is_wider_than_the_paper(window, size):
+    see(window)
+    window.resize(*size)
+    for number in range(len(window.tabs)):
+        window.open_page(number)
+        QApplication.processEvents()
+        for area in window.right.findChildren(QScrollArea):
+            if area.isVisible():
+                assert area.widget().minimumSizeHint().width() <= area.viewport().width(), number
+
+
+def test_notes_take_no_more_room_than_their_text(window):
+    see(window)
+    window.open_page(1)
+    QApplication.processEvents()
+    label = window.subtitle.language_note
+    assert label.height() <= label.heightForWidth(label.width()) + 6
+
+
+def test_names_on_the_dividers_fit(window):
+    see(window)
+    for tab in window.tabs:
+        assert tab.text_room() >= QFontMetrics(sketch.hand(13, True)).horizontalAdvance(tab.text())

@@ -1,11 +1,11 @@
 """Page for the translator, the key, names and hidden texts."""
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QLabel, QPlainTextEdit,
-                               QPushButton)
+from PySide6.QtWidgets import QFormLayout, QLabel, QPlainTextEdit
 
+from .ink import Blank, Button, Check, Choice, Lines
 from .settings import Settings
 from .window_page import Page
-from .window_parts import Choice, note, part
+from .window_parts import note, part
 
 
 def _lines(field: QPlainTextEdit) -> list[str]:
@@ -20,22 +20,23 @@ class TranslationPage(Page):
         self.engine = Choice([("Gemini, bitince Qwen", "gemini"), ("Yalnız Qwen", "local"),
                               ("Yalnız Argos", "offline")])
         self.engine.changed.connect(lambda v: self._set_global("engine", v))
-        self.pictures = QCheckBox("Yazıları Gemini resimden okusun")
+        self.pictures = Check("Yazıları Gemini resimden okusun")
         self.pictures.toggled.connect(lambda on: self._set_global("read_pictures", on))
-        self.key_state, self.key_button = QLabel(), QPushButton("Gemini anahtarını gir...")
+        self.key_state, self.key_button = QLabel(), Button("Gemini anahtarını gir...")
         self.key_button.clicked.connect(self.key_requested)
-        self.private = QPlainTextEdit(placeholderText="Her satıra bir yazı: PS hesabının adı")
+        self.private = Lines(placeholderText="Her satıra bir yazı: PS hesabının adı")
         self.private.textChanged.connect(
             lambda: self._set_global("private", _lines(self.private)))
-        self.tone = QComboBox()
+        self.tone = Blank()
         self.tone.addItems(["doğal ve samimi", "resmi"])
         self.tone.currentTextChanged.connect(lambda v: self._set("tone", v, engine=True))
-        self.names = QPlainTextEdit(placeholderText="Her satıra bir ad: Gandalf")
+        self.names = Lines(placeholderText="Her satıra bir ad: Gandalf")
         self.names.textChanged.connect(lambda: self._set("names", _lines(self.names), engine=True))
         for field in (self.private, self.names):
             field.setFixedHeight(84)
         form = QFormLayout()
-        form.setVerticalSpacing(10)
+        form.setVerticalSpacing(8)
+        form.setHorizontalSpacing(18)
         form.addRow(part("Çeviren"))
         form.addRow(self.engine)
         form.addRow(note("Gemini internetten çevirir ve daha doğaldır; günde 500 ücretsiz soru "

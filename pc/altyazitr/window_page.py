@@ -13,13 +13,16 @@ class Page(QWidget):
         super().__init__()
         self.settings, self._loading = settings, False
         self.column = QVBoxLayout(self)
+        self.column.setContentsMargins(0, 0, 0, 0)
 
     def scroll(self, layout) -> None:
         """The rest of the page, which may be longer than the window."""
         inside, area = QWidget(), QScrollArea()
+        layout.setContentsMargins(2, 0, 10, 8)
         inside.setLayout(layout)
         area.setWidget(inside)
         area.setWidgetResizable(True)
+        area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         area.setFrameShape(QFrame.NoFrame)
         self.column.addWidget(area, 1)
         for kind in (QComboBox, QAbstractSpinBox, QSlider):
@@ -37,8 +40,10 @@ class Page(QWidget):
     @staticmethod
     def _row(*widgets) -> QHBoxLayout:
         row = QHBoxLayout()
+        row.setSpacing(10)
         for widget in widgets:
             row.addWidget(widget)
+        row.addStretch(1)
         return row
 
     def reload(self) -> None:

@@ -1,9 +1,10 @@
 """Page with every game: choosing one brings its pack, look and place together."""
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QHBoxLayout, QInputDialog, QLabel, QListWidget, QListWidgetItem,
-                               QMessageBox, QPushButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QListWidgetItem, QVBoxLayout, QWidget
 
-from .settings import APP_NAME, GENERAL, Settings
+from . import slips
+from .ink import Button, Rows
+from .settings import GENERAL, Settings
 from .window_parts import note
 
 
@@ -14,10 +15,10 @@ class GamesPage(QWidget):
     def __init__(self, settings: Settings):
         super().__init__()
         self._settings, self._packs, self._loading = settings, {}, False
-        self.list = QListWidget()
+        self.list = Rows("game")
         self.list.itemClicked.connect(lambda item: self.choose(item.data(Qt.UserRole)))
-        self.add, self.remove = QPushButton("Oyun ekle..."), QPushButton("Ayarlarını sil")
-        self.file = QPushButton("Yama ya da yazı dosyası ekle...")
+        self.add, self.remove = Button("Oyun ekle...", main=True), Button("Ayarlarını sil")
+        self.file = Button("Yama ya da yazı dosyası ekle...")
         self.state = QLabel()
         self.state.setWordWrap(True)
         self.add.clicked.connect(self._ask_name)
@@ -28,6 +29,7 @@ class GamesPage(QWidget):
             buttons.addWidget(button)
         buttons.addStretch(1)
         column = QVBoxLayout(self)
+        column.setContentsMargins(0, 0, 0, 0)
         column.addWidget(note("Oynadığın oyuna tıkla. Oyunun hazır yazıları, görünümü ve altyazı "
                               "yeri birlikte gelir. Oynadıkça çevrilen yazılar da pakete eklenir."))
         column.addWidget(self.list, 1)
@@ -78,12 +80,12 @@ class GamesPage(QWidget):
         self.opened.emit()
 
     def _ask_name(self) -> None:
-        game, accepted = QInputDialog.getText(self, APP_NAME, "Oyunun adı:")
+        game, accepted = slips.ask_text(self, "Oyunun adı:")
         if accepted:
             self.add_game(game)
 
     def _ask_remove(self) -> None:
         game = self._settings.profile["game"]
         text = f'"{game}" oyununun ayarları silinsin mi? Hazır yazıları silinmez.'
-        if QMessageBox.question(self, APP_NAME, text) == QMessageBox.Yes:
+        if slips.ask_yes(self, text):
             self.remove_game(game)

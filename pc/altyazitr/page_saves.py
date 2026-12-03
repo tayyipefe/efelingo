@@ -1,10 +1,11 @@
 """Page with saved settings, the way back to the first settings, and the opening film."""
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QCheckBox, QHBoxLayout, QInputDialog, QListWidget, QListWidgetItem,
-                               QMessageBox, QPushButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import QHBoxLayout, QListWidgetItem, QVBoxLayout, QWidget
 
+from . import slips
+from .ink import Button, Check, Rows
 from .saves import AUTO, Saves
-from .settings import APP_NAME, Settings
+from .settings import Settings
 from .window_parts import note, part
 
 
@@ -16,13 +17,14 @@ class SavesPage(QWidget):
     def __init__(self, settings: Settings, saves: Saves):
         super().__init__()
         self._settings, self._saves = settings, saves
-        self.list = QListWidget()
-        self.save, self.load = QPushButton("Şimdiki ayarları kaydet..."), QPushButton("Yükle")
-        self.remove = QPushButton("Sil")
-        self.reset_game = QPushButton("Bu oyunu döndür")
-        self.reset_all = QPushButton("Her şeyi döndür")
-        self.intro = QCheckBox("Açılışta film jeneriği oynasın")
-        self.watch = QPushButton("Şimdi izle")
+        self.list = Rows("save")
+        self.save = Button("Şimdiki ayarları kaydet...", main=True)
+        self.load = Button("Yükle")
+        self.remove = Button("Sil")
+        self.reset_game = Button("Bu oyunu döndür")
+        self.reset_all = Button("Her şeyi döndür")
+        self.intro = Check("Açılışta film jeneriği oynasın")
+        self.watch = Button("Şimdi izle")
         self.list.itemSelectionChanged.connect(self._refresh)
         self.list.itemDoubleClicked.connect(lambda _: self._load())
         self.save.clicked.connect(self._save)
@@ -33,7 +35,7 @@ class SavesPage(QWidget):
         self.intro.toggled.connect(self._switch_intro)
         self.watch.clicked.connect(self.intro_requested)
         column = QVBoxLayout(self)
-        column.addWidget(part("Kayıtlarım"))
+        column.setContentsMargins(0, 0, 0, 0)
         column.addWidget(note("Bütün oyunların ayarları bir ada kaydedilir. Gemini anahtarın ve "
                               "gizli yazıların kayda girmez."))
         column.addWidget(self.list, 1)
@@ -75,10 +77,10 @@ class SavesPage(QWidget):
         return items[0].data(Qt.UserRole) if items else None
 
     def _sure(self, text: str) -> bool:
-        return QMessageBox.question(self, APP_NAME, text) == QMessageBox.Yes
+        return slips.ask_yes(self, text)
 
     def _save(self) -> None:
-        name, accepted = QInputDialog.getText(self, APP_NAME, "Kaydın adı:")
+        name, accepted = slips.ask_text(self, "Kaydın adı:")
         if not accepted or not name.strip():
             return
         if self._saves.has(name) and not self._sure(f'"{name.strip()}" kaydı değiştirilsin mi?'):

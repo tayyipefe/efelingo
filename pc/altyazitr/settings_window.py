@@ -1,18 +1,24 @@
-"""The window of the program: every change is applied at once and saved shortly after."""
-from PySide6.QtCore import QTimer, Signal
-from PySide6.QtWidgets import (QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
-                               QStackedWidget, QVBoxLayout, QWidget)
+"""The window of the program is a notebook: every change is applied at once and saved shortly after."""
+from PySide6.QtCore import QPointF, Qt, QTimer, Signal
+from PySide6.QtGui import QPainter
+from PySide6.QtWidgets import QButtonGroup, QStackedWidget, QVBoxLayout, QWidget
 
+from . import ink, paper_book, slips
+from .left_page import LeftPage
 from .page_games import GamesPage
 from .page_notebook import NotebookPage
 from .page_place import PlacePage
 from .page_saves import SavesPage
 from .page_subtitle import SubtitlePage
 from .page_translation import TranslationPage
+from .paper_book import Knob, Plan, Tab, Turn
 from .saves import Saves
 from .settings import APP_NAME, Settings
 from .talks import History, Notebook
-from .window_parts import STYLE
+from .window_parts import Title
+
+SIZE, SMALLEST = (1240, 780), (1170, 680)
+GRIP = 9      # pixels of the cover that resize the notebook
 
 
 class SettingsWindow(QWidget):
@@ -29,29 +35,59 @@ class SettingsWindow(QWidget):
         super().__init__()
         self.settings, self.book, self.history = settings, book, history
         self.setWindowTitle(APP_NAME)
-        self.setStyleSheet(STYLE)
-        self.resize(940, 680)
+        self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint | Qt.WindowSystemMenuHint
+                            | Qt.WindowMinimizeButtonHint)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setMouseTracking(True)
+        self.setStyleSheet(ink.STYLE)
         self._save_timer = QTimer(self, singleShot=True, interval=400)
         self._save_timer.timeout.connect(self.settings.save)
         self._engine_timer = QTimer(self, singleShot=True, interval=900)
         self._engine_timer.timeout.connect(self.engine_changed)
+        self._paper = None
+        self.left, self.right, self._pages = LeftPage(settings), QWidget(self), QStackedWidget()
+        self.left.setParent(self)
         self.games, self.subtitle = GamesPage(settings), SubtitlePage(settings)
         self.place = PlacePage(settings)
         self.notebook = NotebookPage(settings, book, history)
         self.translation = TranslationPage(settings)
         self.saves = SavesPage(settings, saves)
-        self._menu, self._pages = QListWidget(), QStackedWidget()
-        self._menu.setObjectName("menu")
-        self._menu.setFixedWidth(170)
-        for title, page in (("Oyunlar", self.games), ("Altyazı", self.subtitle),
-                            ("Yer", self.place), ("Defter", self.notebook),
-                            ("Çeviri", self.translation), ("Kayıt", self.saves)):
-            self._menu.addItem(title)
-            self._pages.addWidget(page)
-        self._menu.currentRowChanged.connect(self._open_page)
-        self._menu.setCurrentRow(0)
+        self.tabs: list[Tab] = []
+        self._build_pages()
         self._connect()
-        self._build_layout()
+        self.setMinimumSize(*SMALLEST)
+        self.resize(*SIZE)
+        self.tabs[0].setChecked(True)
+
+    def _build_pages(self) -> None:
+        column = QVBoxLayout(self.right)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.addWidget(self._pages)
+        group = QButtonGroup(self)
+        group.setExclusive(True)
+        pages = (("Oyunlar", "Oyunlarım", "gamepad", self.games),
+                 ("Altyazı", "Altyazı", "television", self.subtitle),
+                 ("Yer", "Altyazının yeri", "pin", self.place),
+                 ("Defter", "Kelime defterim", "pencil", self.notebook),
+                 ("Çeviri", "Çeviri", "talk", self.translation),
+                 ("Kayıt", "Kayıtlarım", "disk", self.saves))
+        for number, (name, heading, doodle, page) in enumerate(pages):
+            sheet = QWidget()
+            lines = QVBoxLayout(sheet)
+            lines.setContentsMargins(0, 0, 0, 0)
+            lines.setSpacing(4)
+            lines.addWidget(Title(heading, doodle))
+            lines.addWidget(page, 1)
+            self._pages.addWidget(sheet)
+            tab = Tab(name, doodle, paper_book.TABS[number], self)
+            tab.clicked.connect(lambda _=False, n=number: self.open_page(n))
+            group.addButton(tab)
+            self.tabs.append(tab)
+        self.close_knob = Knob("close", "Kapat (program tepside çalışır)", self)
+        self.close_knob.clicked.connect(self.close)
+        self.away_knob = Knob("away", "Küçült", self)
+        self.away_knob.clicked.connect(self.showMinimized)
+        self.turn = Turn(self)
 
     def _connect(self) -> None:
         for page in (self.subtitle, self.place, self.translation):
@@ -67,28 +103,78 @@ class SettingsWindow(QWidget):
         self.saves.changed.connect(self._save_timer.start)
         self.saves.intro_requested.connect(self.intro_requested)
 
-    def _build_layout(self) -> None:
-        bar, row = QFrame(), QHBoxLayout()
-        bar.setObjectName("status")
-        bar.setLayout(row)
-        self._status = [QLabel() for _ in range(4)]
-        for label in self._status:
-            row.addWidget(label)
-            row.addSpacing(18)
-        row.addStretch(1)
-        middle = QHBoxLayout()
-        middle.setSpacing(0)
-        middle.addWidget(self._menu)
-        middle.addWidget(self._pages, 1)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
-        layout.addLayout(middle, 1)
-        layout.addWidget(bar)
+    # the paper ------------------------------------------------------------------
+    @property
+    def plan(self) -> Plan:
+        return Plan.of(self.size())
 
-    def _open_page(self, number: int) -> None:
+    def resizeEvent(self, event):
+        plan = self.plan
+        self._paper = None
+        self.left.setGeometry(plan.left)
+        self.right.setGeometry(plan.right)
+        for number, tab in enumerate(self.tabs):
+            tab.place(plan, number)
+        corner = plan.paper.topRight().toPoint()
+        self.close_knob.move(corner.x() - 38, corner.y() + 8)
+        self.away_knob.move(corner.x() - 72, corner.y() + 8)
+        self.turn.hide()
+
+    def paintEvent(self, event):
+        if self._paper is None:
+            self._paper = paper_book.draw_book(self.size(), self.devicePixelRatioF())
+        QPainter(self).drawPixmap(0, 0, self._paper)
+
+    def _edges(self, place: QPointF):
+        cover, edges = self.plan.cover, Qt.Edges()
+        for near, edge in ((abs(place.x() - cover.left()) < GRIP, Qt.LeftEdge),
+                           (abs(place.x() - cover.right()) < GRIP, Qt.RightEdge),
+                           (abs(place.y() - cover.top()) < GRIP, Qt.TopEdge),
+                           (abs(place.y() - cover.bottom()) < GRIP, Qt.BottomEdge)):
+            if near:
+                edges |= edge
+        return edges
+
+    def mousePressEvent(self, event):
+        if event.button() != Qt.LeftButton:
+            return
+        edges = self._edges(event.position())
+        if edges:
+            self.resize_by_hand(edges)
+        else:
+            self.move_by_hand()
+
+    def mouseMoveEvent(self, event):
+        edges = self._edges(event.position())
+        sides = {Qt.LeftEdge: Qt.SizeHorCursor, Qt.RightEdge: Qt.SizeHorCursor,
+                 Qt.TopEdge: Qt.SizeVerCursor, Qt.BottomEdge: Qt.SizeVerCursor,
+                 Qt.LeftEdge | Qt.TopEdge: Qt.SizeFDiagCursor,
+                 Qt.RightEdge | Qt.BottomEdge: Qt.SizeFDiagCursor,
+                 Qt.RightEdge | Qt.TopEdge: Qt.SizeBDiagCursor,
+                 Qt.LeftEdge | Qt.BottomEdge: Qt.SizeBDiagCursor}
+        self.setCursor(sides.get(edges, Qt.ArrowCursor))
+
+    def move_by_hand(self) -> None:
+        if self.windowHandle() is not None:
+            self.windowHandle().startSystemMove()
+
+    def resize_by_hand(self, edges) -> None:
+        if self.windowHandle() is not None:
+            self.windowHandle().startSystemResize(edges)
+
+    def page(self) -> int:
+        return self._pages.currentIndex()
+
+    def open_page(self, number: int) -> None:
+        if number == self.page():
+            return
+        if self.isVisible():
+            page = self.plan.right_page
+            self.turn.hide()
+            self.turn.begin(self.grab(page), page)
+        self.tabs[number].setChecked(True)
         self._pages.setCurrentIndex(number)
-        if self._pages.currentWidget() is self.notebook:
+        if self._pages.currentWidget().isAncestorOf(self.notebook):
             self.notebook.reload()
 
     # changes -----------------------------------------------------------------
@@ -98,6 +184,7 @@ class SettingsWindow(QWidget):
         self.saves.reload()
         for page in (self.subtitle, self.place, self.translation):
             page.reload()
+        self.left.preview.update()
 
     def _settings_replaced(self) -> None:
         self.reload()
@@ -108,8 +195,7 @@ class SettingsWindow(QWidget):
         self.settings.save()
 
     def _changed(self, engine: bool) -> None:
-        self.subtitle.preview.update()
-        self.place.preview.update()
+        self.left.preview.update()
         self._save_timer.start()
         self.look_changed.emit()
         if engine:
@@ -118,6 +204,7 @@ class SettingsWindow(QWidget):
     def _game_opened(self) -> None:
         for page in (self.subtitle, self.place, self.translation):
             page.reload()
+        self.left.preview.update()
         self._save_timer.start()
         self._engine_timer.stop()
         self.look_changed.emit()
@@ -133,10 +220,10 @@ class SettingsWindow(QWidget):
         self.place.set_own_place(x, y)
 
     def ask_key(self) -> None:
-        text, accepted = QInputDialog.getText(
-            self if self.isVisible() else None, APP_NAME,
-            "Gemini API anahtarını yapıştır.\nAnahtar sadece bu bilgisayarda saklanır.\n"
-            "Boş bırakırsan çevrimdışı çeviri kullanılır.", QLineEdit.Password)
+        text, accepted = slips.ask_text(
+            self if self.isVisible() else None,
+            "Gemini API anahtarını yapıştır. Anahtar sadece bu bilgisayarda saklanır. "
+            "Boş bırakırsan çevrimdışı çeviri kullanılır.", secret=True)
         if accepted and text.strip():
             self.settings.data["gemini_key"] = text.strip()
             self.save_now()
@@ -162,8 +249,10 @@ class SettingsWindow(QWidget):
         """left is None when Gemini is not used at all."""
         count = ("" if left is None else "Gemini: bugünkü hak bitti" if left == 0
                  else f"Gemini: bugün yaklaşık {left} soru kaldı")
-        for label, text in zip(self._status, (state, game, f"Çeviren: {engine}", count)):
-            label.setText(text)
+        self.left.note.show_texts((state, game, f"Çeviren: {engine}", count))
 
     def status_text(self) -> str:
-        return " | ".join(x.text() for x in self._status if x.text())
+        return " | ".join(x for x in self.left.note.texts if x)
+
+    def show_talk(self, english: str, turkish: str) -> None:
+        self.left.live.show_talk(english, turkish)
