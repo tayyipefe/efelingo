@@ -130,7 +130,7 @@ class EyeService : Service() {
             tell(if (problem == null) "Çalışıyor" else "Çeviri dili indirilemedi. İnternete bağlı mısın?")
             if (problem != null) Log.w(TAG, "model", problem)
         }
-        if (settings.task == "solo") openDoor()
+        openDoor()          // a reader too: the laptop copies the texts of the game to it once
         loop = Thread({ read(got) }, "eye-loop").apply { start() }
     }
 
@@ -319,7 +319,7 @@ class EyeService : Service() {
     }
 
     // showing what others send --------------------------------------------------------------
-    private fun about() = mapOf("app" to "Efelingo", "kind" to "tv", "name" to settings.deviceName, "port" to LINK_PORT)
+    private fun about() = mapOf("app" to "Efelingo", "kind" to (if (settings.task == "reader") "reader" else "tv"), "name" to settings.deviceName, "port" to LINK_PORT)
 
     private fun startScreen() {
         if (openDoor()) tell("Altyazı bekleniyor. Kod: ${settings.code}")
