@@ -167,6 +167,8 @@ class Link:
                 answer = post(target[0], target[1], "/subtitle", {"code": target[2], **body})
                 if answer.get("solo"):
                     raise LinkError("Televizyonda görev \"Yalnız ekran\" olmalı")
+                if answer.get("waiting") and not body["hide"]:
+                    raise LinkError("Televizyonda BAŞLAT'a bas")
                 self._told_at = -AGAIN
             except LinkError as error:
                 if time.monotonic() - self._told_at > AGAIN:

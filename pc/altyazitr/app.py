@@ -383,6 +383,9 @@ class AltyaziApp(QObject):
         worker.whole_told.connect(self.card.say)
         worker.talked.connect(self.history.add)
         worker.said.connect(self.tv.show)
+        worker.screen.connect(self.tv.show_screen)
+        worker.moved.connect(self.tv.follow)
+        worker.whole.connect(self.tv.show_whole)
         worker.status.connect(self._set_status)
         self._worker = worker
         worker.start()

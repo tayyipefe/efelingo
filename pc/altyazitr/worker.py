@@ -494,7 +494,7 @@ class SubtitleWorker(QThread):
         items = []
         speech = self._speech.show(now)
         if speech is not None:
-            items.append(self._speech_item(speech, picture, now))
+            items.append(replace(self._speech_item(speech, picture, now), talk=True))
         self._tell_now(speech)
         self._blocks = [p.block for p in shown] + ([speech.block] if speech else [])
         how = self._profile["menus"]

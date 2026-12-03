@@ -9,6 +9,7 @@ from .log import get_logger
 from .settings import Settings
 from .tv_link import (LINK_PORT, HelpServer, Link, LinkError, find_screens, my_address, new_token,
                       post)
+from .tv_pictures import Pictures, game_area, item_on_game, on_game
 
 PACK_TIMEOUT = 30.0
 REACH = 0.15             # how far the ruler moves the Turkish, as a share of the screen
@@ -31,7 +32,10 @@ class TvControl(QObject):
     def __init__(self, settings: Settings, translate, pack):
         super().__init__()
         self._settings, self._translate, self._pack = settings, translate, pack
-        self._link = Link(self._tell)
+        self._link, self._pictures = Link(self._tell), Pictures(self._tell)
+        self._items: list = []             # what stands on the laptop, without the talk
+        self._whole: list | None = None    # the whole screen that was asked for
+        self._area = (0.0, 0.0, 1.0, 1.0)  # the game inside its window
         self._server: HelpServer | None = None
         self._now, self._box = ("", "", None), SAMPLE_BOX
         self.sample_ms = 5000
@@ -46,7 +50,9 @@ class TvControl(QObject):
     def apply(self) -> None:
         tv = self._tv
         on = tv["send"] and tv["address"] and tv["code"]
-        self._link.use(tv["address"] if on else "", tv["port"], tv["code"])
+        for way in (self._link, self._pictures):
+            way.use(tv["address"] if on else "", tv["port"], tv["code"])
+        self._push()
         if tv["help"] and self._server is None:
             tv["token"] = tv["token"] or new_token()
             try:
@@ -63,7 +69,26 @@ class TvControl(QObject):
         self.asked_at = time.monotonic()
         return self._translate(texts)
 
+    # what is on the laptop now ---------------------------------------------------------
+    def follow(self, window) -> None:
+        self._area = game_area(window)
+
+    def show_screen(self, items: list) -> None:
+        self._items = [i for i in items if not i.talk]
+        if self._whole is None:
+            self._push()
+
+    def show_whole(self, items: list | None) -> None:
+        self._whole = items or None
+        self._push()
+
+    def _push(self) -> None:
+        items = (self._whole or self._items) if self._tv["all"] else []
+        self._pictures.show([item_on_game(i, self._area) for i in items],
+                            dict(self._settings.profile))
+
     def show(self, english: str, turkish: str, box) -> None:
+        box = on_game(box, self._area) if box else None
         if (english, turkish, box) != self._now:
             self._now = (english, turkish, box)
             self._box = box or self._box
@@ -73,7 +98,7 @@ class TvControl(QObject):
     def sample(self) -> None:
         """The player moves the Turkish and looks at the television meanwhile."""
         if not self._link.on:
-            self._tell("Önce televizyonu bağla ve \"Altyazıyı televizyona gönder\"i işaretle")
+            self._tell("Önce televizyonu bağla ve \"Çeviriyi televizyona gönder\"i işaretle")
             return
         spot = tv_spot(self._settings.profile)
         if self._now[1]:
@@ -126,7 +151,12 @@ class TvControl(QObject):
 
     def _connect(self) -> None:
         address, port, code = self._place()
-        answer = post(address, port, "/note", {"code": code, "text": ""})
+        try:
+            answer = post(address, port, "/note", {"code": code, "text": ""})
+        except LinkError as error:
+            if "ulaşılamadı" not in str(error):
+                raise
+            raise LinkError(f"{error}. Televizyonda bir kez Efelingo'yu aç") from None
         name = answer.get("name") or address
         if self._tv["help"] and self._server is not None:
             answer = post(address, port, "/hello", {
@@ -135,7 +165,8 @@ class TvControl(QObject):
             if answer.get("taken"):
                 raise LinkError("Televizyonda başka laptop kayıtlı. Televizyonun Bağlantı "
                                 "sayfasında onu sil, sonra yeniden bağlan")
-        self._tell(f"{name} bağlandı")
+        opened = post(address, port, "/open", {"code": code}).get("opened")
+        self._tell(f"{name} bağlandı" + (". Televizyonda BAŞLAT'a bas" if opened else ""))
 
     def _send_pack(self) -> None:
         address, port, code = self._place()
@@ -150,6 +181,7 @@ class TvControl(QObject):
 
     def close(self) -> None:
         self._link.close()
+        self._pictures.close()
         if self._server is not None:
             self._server.close()
             self._server = None

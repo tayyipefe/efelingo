@@ -171,3 +171,11 @@ def test_what_is_shown_is_told_to_the_television(make):
     assert (english, turkish) == ("line 1", "cümle 1")
     assert 0.75 < box[1] < 0.85 and 0.2 < box[0] < 0.5
     assert said[1] == ("", "", None) and len(said) == 2
+
+
+def test_only_the_talk_is_marked_as_one(make):
+    """The television writes the talk itself; everything else comes as a picture."""
+    worker = make()
+    watch(worker, 2.0, ONE)
+    shown = [i for _, items in worker.seen for i in items]
+    assert shown and all(i.talk for i in shown if i.text.startswith("cümle"))

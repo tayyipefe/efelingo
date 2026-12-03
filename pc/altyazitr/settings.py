@@ -65,7 +65,8 @@ DEFAULTS = {
     "requests_per_minute": 15,  # the limit of free Gemini keys
     "window_title": "PS Remote Play",
     "intro": True,              # the opening film
-    "tv": {"address": "", "port": 8765, "name": "", "code": "", "send": False, "help": False,
+    "tv": {"address": "", "port": 8765, "name": "", "code": "", "send": False, "all": True,
+           "help": False,
            "token": ""},        # Efelingo on a television
     "active_profile": GENERAL["game"],
     "profiles": [GENERAL, HOBBIT],
@@ -116,6 +117,8 @@ class Settings:
                 data.update(json.loads(path.read_text(encoding="utf-8")))
             except (ValueError, TypeError):
                 path.replace(path.with_name("settings.bozuk.json"))
+        kept = data["tv"] if isinstance(data["tv"], dict) else {}
+        data["tv"] = {**DEFAULTS["tv"], **kept}      # an older file lacks the newer choices
         return cls(path, data)
 
     def save(self) -> None:

@@ -98,3 +98,17 @@ def test_reading_from_pictures_is_on_by_default_also_for_old_settings(tmp_path):
 
 def test_questions_per_minute_start_at_the_free_limit(tmp_path):
     assert Settings.load(tmp_path / "settings.json").data["requests_per_minute"] == 15
+
+
+def test_old_settings_get_new_choices_for_the_television(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"tv": {"address": "192.168.1.20", "send": True}}), encoding="utf-8")
+    tv = Settings.load(path).data["tv"]
+    assert tv["address"] == "192.168.1.20" and tv["send"] is True
+    assert tv["all"] is True and tv["port"] == 8765
+
+
+def test_broken_settings_of_the_television_are_started_anew(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"tv": None}), encoding="utf-8")
+    assert Settings.load(path).data["tv"]["all"] is True

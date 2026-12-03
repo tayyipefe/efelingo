@@ -128,7 +128,7 @@ def test_a_television_out_of_reach_is_told(settings, control, monkeypatch):
     settings.data["tv"].update(address="192.168.1.20", code="4321")
     control.connect_now()
     until(lambda: control.told_all)
-    assert control.told_all[-1] == "Televizyona ulaşılamadı"
+    assert control.told_all[-1].startswith("Televizyona ulaşılamadı")
 
 
 def test_the_texts_of_the_game_are_sent(settings, control, calls):
@@ -164,6 +164,9 @@ def test_the_page_keeps_what_was_chosen(settings, window):
     page.code.setText("4321")
     page.send.setChecked(True)
     page.help.setChecked(True)
+    assert page.all.isChecked()              # everything, as on the laptop
+    page.all.setChecked(False)
+    assert settings.data["tv"]["all"] is False
     assert settings.data["tv"]["address"] == "192.168.1.20"
     assert settings.data["tv"]["code"] == "4321"
     assert settings.data["tv"]["send"] and settings.data["tv"]["help"]

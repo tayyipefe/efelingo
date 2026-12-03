@@ -49,6 +49,7 @@ class Item:
     beside: bool = False                                 # the English stays
     scene: object = field(default=None, compare=False)   # small blurred game around it, BGR
     scene_box: tuple | None = None
+    talk: bool = False                                   # somebody speaks
 
 
 @dataclass(frozen=True)
@@ -75,53 +76,8 @@ def _shared(a: QRect, b: QRect) -> float:
     return both.width() * both.height() / max(1, min(a.width() * a.height(), b.width() * b.height()))
 
 
-class FullOverlay(QWidget):
-    def __init__(self, profile: dict, hide_from_capture: bool = True):
-        super().__init__()
-        self._profile, self._hide_from_capture = profile, hide_from_capture
-        self._picture: Rect | None = None
-        self.items: list[Item] = []
-        self._placed: list[Placed] = []
-        self._hidden = False
-        self._sides: list[tuple[QRect, str]] = []  # where texts beside their English stand
-        self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
-                            | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus)
-        self.setAttribute(Qt.WA_TranslucentBackground)
-        self.setAttribute(Qt.WA_ShowWithoutActivating)
-
-    def apply(self, profile: dict) -> None:
-        self._profile = profile
-        self._refresh()
-
-    def follow(self, picture: Rect) -> None:
-        if picture == self._picture:
-            return
-        self._picture = picture
-        ratio = QGuiApplication.primaryScreen().devicePixelRatio()
-        self.setGeometry(*(round(v / ratio) for v in
-                           (picture.left, picture.top, picture.width, picture.height)))
-        self._refresh()
-
-    def show_items(self, items: list[Item]) -> None:
-        if items == self.items:
-            return
-        self.items = items
-        self._refresh()
-        if items and not self.isVisible():
-            self.show()
-
-    def set_hidden(self, hidden: bool) -> None:
-        self._hidden = hidden
-        self.update()
-
-    def showEvent(self, event):
-        super().showEvent(event)
-        if self._hide_from_capture:
-            user32.SetWindowDisplayAffinity(int(self.winId()), WDA_EXCLUDEFROMCAPTURE)
-
-    def _refresh(self) -> None:
-        self._placed = self.place(self.items) if self._picture else []
-        self.update()
+class ItemPainter:
+    """Finds a place for every text and paints it; needs a `width`, a `height` and a `_profile`."""
 
     def place(self, items: list[Item]) -> list[Placed]:
         """Choose a font and a box for every item without overlapping its neighbours."""
@@ -358,10 +314,7 @@ class FullOverlay(QWidget):
         color = QColor(*parse_color(chosen))
         return color if ink.lightness() > 127 else color.darker(240)
 
-    def paintEvent(self, event):
-        if self._hidden:
-            return
-        painter = QPainter(self)
+    def paint(self, painter: QPainter) -> None:
         # whole-screen boxes are always solid, like cover mode
         look = {**self._profile, "mode": "cover"}
         pen = {**self._profile, "outline": False, "shadow": False} if self._on_paper else self._profile
@@ -388,6 +341,61 @@ class FullOverlay(QWidget):
                 continue
             draw_box(painter, placed.rect, placed.lines, placed.font,
                      make_colors(look, placed.item.background), look)
+
+
+class FullOverlay(ItemPainter, QWidget):
+    def __init__(self, profile: dict, hide_from_capture: bool = True):
+        super().__init__()
+        self._profile, self._hide_from_capture = profile, hide_from_capture
+        self._picture: Rect | None = None
+        self.items: list[Item] = []
+        self._placed: list[Placed] = []
+        self._hidden = False
+        self._sides: list[tuple[QRect, str]] = []  # where texts beside their English stand
+        self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
+                            | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setAttribute(Qt.WA_ShowWithoutActivating)
+
+    def apply(self, profile: dict) -> None:
+        self._profile = profile
+        self._refresh()
+
+    def follow(self, picture: Rect) -> None:
+        if picture == self._picture:
+            return
+        self._picture = picture
+        ratio = QGuiApplication.primaryScreen().devicePixelRatio()
+        self.setGeometry(*(round(v / ratio) for v in
+                           (picture.left, picture.top, picture.width, picture.height)))
+        self._refresh()
+
+    def show_items(self, items: list[Item]) -> None:
+        if items == self.items:
+            return
+        self.items = items
+        self._refresh()
+        if items and not self.isVisible():
+            self.show()
+
+    def set_hidden(self, hidden: bool) -> None:
+        self._hidden = hidden
+        self.update()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self._hide_from_capture:
+            user32.SetWindowDisplayAffinity(int(self.winId()), WDA_EXCLUDEFROMCAPTURE)
+
+    def _refresh(self) -> None:
+        self._placed = self.place(self.items) if self._picture else []
+        self.update()
+
+    def paintEvent(self, event):
+        if self._hidden:
+            return
+        painter = QPainter(self)
+        self.paint(painter)
         if any(p.item.offline for p in self._placed):
             small = QFont("Segoe UI")
             small.setPixelSize(12)
