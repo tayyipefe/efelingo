@@ -7,6 +7,7 @@ from PySide6.QtCore import QElapsedTimer, QPointF, QRect, QRectF, QSizeF, Qt, QT
 from PySide6.QtGui import QCursor, QFont, QGuiApplication, QPainter, QPixmap
 from PySide6.QtWidgets import QWidget
 
+from .badge import dress
 from .intro_film import PAGE, Film
 from .intro_script import LENGTH, STEPS, soft
 from .intro_sound import make_sound, make_whoosh
@@ -57,6 +58,7 @@ class Intro(QWidget):
     def start(self, prepare=None) -> None:
         screen = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
         self.setGeometry(screen.geometry())
+        dress(self)
         self.show()
         self.raise_()
         self.activateWindow()

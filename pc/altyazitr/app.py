@@ -5,12 +5,13 @@ import threading
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QRect, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtGui import QAction, QActionGroup
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
-from . import ink, sketch, slips
+from . import ink, slips
 from .area_picker import AreaPicker
+from .badge import dress, make_icon
 from .cache import TranslationCache
 from .full_overlay import FullOverlay
 from .hotkeys import Hotkeys
@@ -45,33 +46,6 @@ STATUS_MS = 1500     # how often the open window shows the newest state
 LANGUAGES = (("both", "İkisi birden"), ("tr", "Yalnız Türkçe"),
              ("english_first", "Önce İngilizce"))
 log = get_logger()
-
-
-def make_icon() -> QIcon:
-    """The closed notebook: blue cardboard, the white edge of the pages, wire and a golden E."""
-    icon = QIcon()
-    for size in (16, 24, 32, 48, 64, 256):
-        pixmap = QPixmap(size, size)
-        pixmap.fill(Qt.transparent)
-        painter = QPainter(pixmap)
-        painter.setRenderHint(QPainter.Antialiasing)
-        painter.scale(size / 64, size / 64)
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(sketch.COVER.darker(125))
-        painter.drawRoundedRect(12, 4, 48, 58, 6, 6)
-        painter.setBrush(sketch.PAPER)
-        painter.drawRect(14, 6, 43, 53)
-        painter.setBrush(sketch.COVER.lighter(125))
-        painter.drawRoundedRect(11, 2, 45, 56, 6, 6)
-        painter.setPen(QPen(QColor("#dfe4ee"), 4, Qt.SolidLine, Qt.RoundCap))
-        for y in (13, 24, 35, 46):
-            painter.drawLine(6, y, 15, y)
-        painter.setPen(sketch.GOLD)
-        painter.setFont(sketch.title(50))
-        painter.drawText(QRect(13, 0, 44, 58), Qt.AlignCenter, "E")
-        painter.end()
-        icon.addPixmap(pixmap)
-    return icon
 
 
 class AltyaziApp(QObject):
@@ -353,6 +327,7 @@ class AltyaziApp(QObject):
             self._intro.leave()     # opens the window itself
             return
         self.window.reload()
+        dress(self.window)
         self.window.show()
         self._refresh_window()
         self.window.raise_()
