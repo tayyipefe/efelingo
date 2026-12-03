@@ -83,6 +83,21 @@ def test_screens_in_the_network_answer_with_their_name(monkeypatch):
     box.close()
 
 
+def test_a_phone_that_reads_is_found_too(monkeypatch):
+    box = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    box.bind(("127.0.0.1", 0))
+    monkeypatch.setattr(tv_link, "FIND_PORT", box.getsockname()[1])
+
+    def answer():
+        _, sender = box.recvfrom(100)
+        for kind in ("reader", "other"):
+            box.sendto(json.dumps({"app": "Efelingo", "kind": kind, "name": kind, "port": 8765}).encode(), sender)
+
+    threading.Thread(target=answer, daemon=True).start()
+    assert [(s.name, s.kind) for s in find_screens(0.6, ["127.0.0.1"])] == [("reader", "reader")]
+    box.close()
+
+
 def test_nobody_there_is_an_empty_list(monkeypatch):
     monkeypatch.setattr(tv_link, "FIND_PORT", 9)
     assert find_screens(0.2, ["127.0.0.1"]) == []

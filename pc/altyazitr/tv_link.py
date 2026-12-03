@@ -18,6 +18,7 @@ from .log import get_logger
 from .packs import GamePack
 
 LINK_PORT = 8765             # the television listens here
+KINDS = ("tv", "reader")     # a television, a phone that reads for it
 FIND_PORT = 8766             # "who is there?"
 HELP_PORT = 8767             # the laptop listens here
 FIND_WORD = b"EFELINGO?"
@@ -103,9 +104,9 @@ def find_screens(wait: float = 2.0, targets: list[str] | None = None) -> list[Sc
             try:
                 raw, (address, _) = box.recvfrom(2048)
                 data = json.loads(raw)
-                if data.get("app") == "Efelingo" and data.get("kind") == "tv":
+                if data.get("app") == "Efelingo" and data.get("kind") in KINDS:
                     found[address] = Screen(address, int(data.get("port", LINK_PORT)),
-                                            str(data.get("name", ""))[:40], "tv")
+                                            str(data.get("name", ""))[:40], data["kind"])
             except (OSError, ValueError, AttributeError, TypeError):
                 continue
     return list(found.values())
