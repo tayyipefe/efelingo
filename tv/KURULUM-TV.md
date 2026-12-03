@@ -67,7 +67,7 @@ Efelingo'da **Görev** üç tane. Yukarıdan başla, olmazsa bir alttakine geç.
 2. Laptopta Remote Play ve Efelingo açık olsun. Efelingo'da **TV** sayfası:
    **Televizyonu ara**, listeden seç, 4 rakamı yaz, **Bağlan**. Televizyonda açılış filmi oynar.
 3. **Çeviriyi televizyona gönder**'i işaretle. Laptopta çevrilen her şey televizyonda da çıkar;
-   yalnız konuşmaları istersen **Menüleri ve öbür yazıları da gönder**'in işaretini kaldır.
+   yalnız konuşmaları istersen televizyondaki Efelingo'da **Her şeyi çevir**'i **Kapalı** yap.
 4. Televizyonda **BAŞLAT**'a bas: PS5 görüntüsüne dönülür, Türkçe üstünde çıkar.
 5. Altyazının yeri oyuna uymuyorsa laptopta **Altyazının televizyondaki yeri** çubuğunu oynat.
    Yazı televizyonda anında kayar. Her oyunun yeri ayrı saklanır.

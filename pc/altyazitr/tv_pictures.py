@@ -125,6 +125,7 @@ class Pictures:
         self._next: tuple | None = None
         self._there: set[str] = set()
         self._sent, self._sent_at = None, -REMIND
+        self._wanted = True         # "Her şeyi çevir" is on there
         self._ready, self._running = threading.Event(), True
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
@@ -153,8 +154,10 @@ class Pictures:
             wanted, target = self._next, self._target
             if wanted is None or target is None:
                 continue
+            if not self._wanted and time.monotonic() - self._sent_at < self.remind:
+                continue
             try:
-                self._send(self._paint(*wanted), target)
+                self._send(self._paint(*wanted) if self._wanted else [], target)
             except LinkError as error:
                 self._sent = None
                 self._tell(str(error))
@@ -165,7 +168,8 @@ class Pictures:
     def _send(self, pieces: list[Piece], target: tuple[str, int, str]) -> None:
         now = time.monotonic()
         names = [(p.name, p.box) for p in pieces]
-        if names == self._sent and (not names or now - self._sent_at < self.remind):
+        if self._wanted and names == self._sent and (
+                not names or now - self._sent_at < self.remind):
             return
         answer = self._post(pieces, target)
         missing = set(answer.get("missing") or ())
@@ -176,6 +180,9 @@ class Pictures:
             raise LinkError("Televizyonda görev \"Yalnız ekran\" olmalı")
         self._there = {p.name for p in pieces}
         self._sent, self._sent_at = names, now
+        self._wanted = answer.get("all", True)
+        if not self._wanted:
+            self._sent = None        # sent anew when it is switched on again
         if answer.get("waiting") and pieces:
             self._tell("Televizyonda BAŞLAT'a bas")
         else:

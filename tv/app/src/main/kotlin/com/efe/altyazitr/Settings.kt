@@ -20,6 +20,8 @@ class Settings(private val context: Context) {
     var place: String get() = text("stand", "below"); set(v) = put("stand", v)
     /** On a screen that waits for a laptop: BAŞLAT was pressed. */
     var playing: Boolean get() = prefs.getBoolean("playing", false); set(v) = prefs.edit().putBoolean("playing", v).apply()
+    /** Everything the laptop translates, or only what is said. */
+    var all: Boolean get() = prefs.getBoolean("all", true); set(v) = prefs.edit().putBoolean("all", v).apply()
     var english: Boolean get() = prefs.getBoolean("english", false); set(v) = prefs.edit().putBoolean("english", v).apply()
     var size: Int get() = prefs.getInt("size", 100); set(v) = prefs.edit().putInt("size", v).apply()
     var game: String get() = text("game", ""); set(v) = put("game", v)

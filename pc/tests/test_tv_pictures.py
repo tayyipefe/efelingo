@@ -96,7 +96,7 @@ class Television:
     """What the app keeps, and what it is asked to show."""
 
     def __init__(self):
-        self.bodies, self.kept, self.error, self.waits = [], set(), None, False
+        self.bodies, self.kept, self.error, self.waits, self.all = [], set(), None, False, True
 
     def post(self, address, port, path, body, timeout=2.5):
         if self.error:
@@ -106,7 +106,7 @@ class Television:
         self.bodies.append(body)
         self.kept |= {p["name"] for p in body["pieces"] if "data" in p}
         missing = [p["name"] for p in body["pieces"] if p["name"] not in self.kept]
-        return {"ok": True, "missing": missing, "waiting": self.waits}
+        return {"ok": True, "missing": missing, "waiting": self.waits, "all": self.all}
 
     @property
     def shown(self):
@@ -205,15 +205,19 @@ def test_menus_go_as_pictures_and_the_talk_goes_its_own_way(tv, control):
     assert len(tv.shown) == 1
 
 
-def test_only_subtitles_when_the_player_wants_that(tv, control):
-    control.show_screen([item("Yeni Oyun")])
-    until(lambda: tv.shown)
-    control.settings_of_test.data["tv"]["all"] = False
-    control.apply()
-    until(lambda: tv.shown == [])
-    control.show_screen([item("Başka")])
-    time.sleep(0.2)
-    assert tv.shown == []
+def test_the_button_of_the_television_spares_the_work(tv, pictures):
+    """Switched off there, nothing is painted; switched on, everything comes at once."""
+    painted, paint = [], pictures._paint
+    pictures._paint = lambda names, look: painted.append(names) or paint(names, look)
+    pictures.remind, tv.all = 0.2, False
+    pictures.show(["a"], {})
+    until(lambda: tv.bodies)
+    for _ in range(5):
+        pictures.show(["b"], {})
+        time.sleep(0.02)
+    assert len(painted) == 1 and len(tv.bodies) == 1
+    tv.all = True
+    until(lambda: pictures.show(["b"], {}) or tv.shown == ["b"])
 
 
 def test_the_whole_screen_once_is_on_the_television_too(tv, control):

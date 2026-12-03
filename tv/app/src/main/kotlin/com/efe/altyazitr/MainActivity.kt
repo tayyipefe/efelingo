@@ -127,6 +127,7 @@ class MainActivity : Activity() {
                         else -> "Bu cihaz ekrandaki İngilizceyi kendisi okur ve Türkçesini üstüne yazar. PS Remote Play bu cihazda açık olmalı."
                     }
                 },
+                Row.Choice("Her şeyi çevir", listOf("yes" to "Açık", "no" to "Kapalı"), { if (settings.all) "yes" else "no" }) { changeAll(it == "yes") },
                 Row.Choice("Oyun", games, { settings.game }) { settings.game = it; stopIfWorks() },
                 Row.Action("Deneme sahnesi", { "oyunsuz dene: önce BAŞLAT" }) { startActivity(Intent(this, DemoActivity::class.java)) },
                 Row.Action("Örnek altyazı") { sample() })),
@@ -167,6 +168,17 @@ class MainActivity : Activity() {
                         "3. Bitince buraya dön, DURDUR'a bas.\n\nİzin ayarı açılmıyorsa laptopta \"TVye-Kur.bat\" dosyasını çalıştır; izni o verir."
                 })),
         )
+    }
+
+    /** Menus and all other texts of the laptop, or only what is said. */
+    private fun changeAll(on: Boolean) {
+        settings.all = on
+        EyeService.renew()
+        toast(when {
+            !isScreen -> "Bu, \"Yalnız ekran\" görevinde çalışır"
+            on -> "Laptopta çevrilen her şey burada da çıkacak"
+            else -> "Yalnız konuşmalar çıkacak"
+        })
     }
 
     private fun stopIfWorks() {

@@ -528,6 +528,7 @@ def main() -> int:
     note_start(APP_DIR / "acik")
     altyazi = AltyaziApp(app, show_in_capture="--show-in-capture" in sys.argv)
     single.asked.connect(altyazi.open_settings)
+    single.replaced.connect(app.quit)
     begin(altyazi, sys.argv)
     code = app.exec()
     altyazi.close()

@@ -83,7 +83,7 @@ class TvControl(QObject):
         self._push()
 
     def _push(self) -> None:
-        items = (self._whole or self._items) if self._tv["all"] else []
+        items = self._whole or self._items
         self._pictures.show([item_on_game(i, self._area) for i in items],
                             dict(self._settings.profile))
 

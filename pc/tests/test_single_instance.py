@@ -72,3 +72,42 @@ def test_start_after_the_first_was_killed(app, tmp_path):
     one = SingleInstance(tmp_path, name)
     assert one.take()
     one.leave()
+
+
+def test_a_newer_program_takes_the_place_of_the_older(app, tmp_path):
+    """The window may be closed while the program goes on; the player thinks it was started anew."""
+    import threading
+    name, asked, leaving = f"t{uuid.uuid4().hex}", [], []
+    old = SingleInstance(tmp_path, name, stamp=100)
+    assert old.take()
+    old.asked.connect(lambda: asked.append(1))
+    old.replaced.connect(lambda: (leaving.append(1), old.leave()))
+    got = []
+
+    def start():
+        new = SingleInstance(tmp_path, name, stamp=200)
+        got.append(new.take())
+        new.leave()
+    thread = threading.Thread(target=start)
+    thread.start()
+    wait(app, lambda: got, 5)
+    thread.join(5)
+    assert leaving == [1] and got == [True] and asked == []
+
+
+@pytest.mark.parametrize("stamp", [100, 50])
+def test_the_same_or_an_older_program_only_shows_the_window(app, tmp_path, stamp):
+    name, asked, leaving = f"t{uuid.uuid4().hex}", [], []
+    one = SingleInstance(tmp_path, name, stamp=100)
+    assert one.take()
+    one.asked.connect(lambda: asked.append(1))
+    one.replaced.connect(lambda: leaving.append(1))
+    assert not SingleInstance(tmp_path, name, stamp=stamp).take()
+    wait(app, lambda: asked)
+    assert asked == [1] and leaving == []
+    one.leave()
+
+
+def test_the_stamp_is_the_newest_file_of_the_program():
+    from altyazitr.single_instance import HERE, newest
+    assert newest() == max(int(p.stat().st_mtime) for p in HERE.glob("*.py"))

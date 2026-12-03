@@ -29,7 +29,6 @@ class TvPage(Page):
         self.join, self.state = Button("Bağlan", main=True), QLabel()
         self.state.setWordWrap(True)
         self.send = Check("Çeviriyi televizyona gönder")
-        self.all = Check("Menüleri ve öbür yazıları da gönder")
         self.help = Check("Televizyona çeviride yardım et")
         self.pack = Button("Bu oyunun yazılarını gönder")
         self.stand = Choice([("İngilizcenin altı", "below"), ("Üstü", "above"), ("Sabit yer", "fixed")])
@@ -42,7 +41,6 @@ class TvPage(Page):
         self.address.textChanged.connect(lambda v: self._keep("address", v.strip()))
         self.code.textChanged.connect(lambda v: self._keep("code", v.strip()))
         self.send.toggled.connect(lambda on: self._keep("send", on))
-        self.all.toggled.connect(lambda on: self._keep("all", on))
         self.help.toggled.connect(lambda on: self._keep("help", on))
         self.join.clicked.connect(self.connect_requested)
         self.pack.clicked.connect(self.pack_requested)
@@ -61,9 +59,9 @@ class TvPage(Page):
                                    self.join))
         column.addWidget(part("Ne yapılsın?"))
         column.addWidget(self.send)
-        column.addWidget(self.all)
         column.addWidget(note("Oyunu bu laptop okur; burada çevrilen televizyonda da çıkar. "
-                              "Televizyonda görev \"Yalnız ekran\" olmalı."))
+                              "Yalnız konuşmaları istersen televizyonda \"Her şeyi çevir\"i "
+                              "kapat. Televizyonda görev \"Yalnız ekran\" olmalı."))
         column.addWidget(part("Altyazının televizyondaki yeri"))
         column.addLayout(self._row(self.stand))
         column.addLayout(self._row(QLabel("Yukarı"), self.move_ruler, QLabel("Aşağı"), self.look))
@@ -97,7 +95,6 @@ class TvPage(Page):
             if field.text() != tv[key]:
                 field.setText(tv[key])
         self.send.setChecked(tv["send"])
-        self.all.setChecked(tv["all"])
         self.help.setChecked(tv["help"])
         self.stand.set_value(profile["tv_place"])
         self.move_ruler.setValue(profile["tv_moves"].get(profile["tv_place"], 0))

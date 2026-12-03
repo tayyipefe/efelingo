@@ -55,6 +55,7 @@ class EyeService : Service() {
     private var sent = Sent()
     private var pieces: List<Piece<Bitmap>> = emptyList()
     private val shelf = Shelf(::picture)
+    private var seen = 0
 
     private fun now() = System.nanoTime() / 1e9
 
@@ -341,7 +342,7 @@ class EyeService : Service() {
         if (settings.task != "screen") return
         val now = if (quiet) Sent() else sent
         overlay?.show(now.turkish, if (settings.english) now.english else "", now.box, now.place)
-        overlay?.showPieces(if (quiet) emptyList() else pieces)
+        overlay?.showPieces(if (quiet || !settings.all) emptyList() else pieces)
     }
 
     /** Only pictures that fit on this screen; a bad one must not fill the memory. */
@@ -396,9 +397,14 @@ class EyeService : Service() {
             }
             "/screen" -> {       // everything else the laptop translated
                 if (settings.task != "screen") return JSONObject().put("ok", false).put("solo", true)
-                val (shown, missing) = shelf.take(body.optJSONArray("pieces") ?: JSONArray())
+                val all = settings.all
+                val (shown, missing) = shelf.take(body.optJSONArray("pieces")?.takeIf { all } ?: JSONArray())
                 ui.post { pieces = shown; refresh() }
-                return JSONObject().put("ok", true).put("missing", JSONArray(missing)).put("waiting", !settings.playing)
+                if (shown.size != seen) {
+                    seen = shown.size
+                    Log.i(TAG, "Laptoptan $seen resim")
+                }
+                return JSONObject().put("ok", true).put("missing", JSONArray(missing)).put("waiting", !settings.playing).put("all", all)
             }
             "/open" -> return JSONObject().put("ok", true).put("opened", settings.task == "screen" && openNotebook())
             "/hello" -> {        // a laptop that may be asked for translations
