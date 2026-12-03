@@ -99,7 +99,7 @@ class TvPage(Page):
             item.setData(Qt.UserRole, screen)
             self.list.addItem(item)
         self.list.setVisible(bool(screens))
-        self.state.setText("Listeden seç, kodunu yaz" if screens else
+        self.state.setText("Adresi televizyonda yazanla aynı olanı seç, kodunu yaz" if screens else
                            "Televizyon bulunamadı. Adresini elle yazabilirsin")
 
     def _picked(self, item, old=None) -> None:

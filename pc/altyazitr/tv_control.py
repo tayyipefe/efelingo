@@ -37,7 +37,8 @@ class TvControl(QObject):
         if tv["help"] and self._server is None:
             tv["token"] = tv["token"] or new_token()
             try:
-                self._server = HelpServer(tv["token"], self._answer)
+                self._server = HelpServer(tv["token"], self._answer,
+                                          allowed=lambda: self._tv["address"])
             except OSError:
                 log.exception("TV yardımı başlatılamadı")
                 self._tell("Çeviri yardımı başlatılamadı, kapı başka bir programda")

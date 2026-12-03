@@ -21,6 +21,7 @@ LINK_PORT = 8765             # the television listens here
 FIND_PORT = 8766             # "who is there?"
 HELP_PORT = 8767             # the laptop listens here
 FIND_WORD = b"EFELINGO?"
+CODE_HEADER = "X-Efelingo-Code"     # looked at before the texts of a whole game are taken in
 MOST_TEXTS, LONGEST = 40, 2000
 MOST_BYTES = 200_000
 AGAIN = 60.0                 # seconds before a missing television is told again
@@ -57,7 +58,8 @@ def post(address: str, port: int, path: str, body: dict, timeout: float = 2.5) -
     _check_home(address)
     request = urllib.request.Request(
         f"http://{address}:{port}{path}", json.dumps(body, ensure_ascii=False).encode(),
-        {"Content-Type": "application/json; charset=utf-8"}, method="POST")
+        {"Content-Type": "application/json; charset=utf-8",
+         CODE_HEADER: str(body.get("code", ""))}, method="POST")
     # a proxy would carry the question out of the house
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
@@ -160,7 +162,9 @@ class Link:
             if body is None or target is None:
                 continue
             try:
-                post(target[0], target[1], "/subtitle", {"code": target[2], **body})
+                answer = post(target[0], target[1], "/subtitle", {"code": target[2], **body})
+                if answer.get("solo"):
+                    raise LinkError("Televizyonda görev \"Yalnız ekran\" olmalı")
                 self._told_at = -AGAIN
             except LinkError as error:
                 if time.monotonic() - self._told_at > AGAIN:
@@ -170,9 +174,10 @@ class Link:
 
 
 class HelpServer:
-    """Answers the television's questions; nobody without the token gets an answer."""
+    """Answers the chosen television's questions; nobody else and nobody without the token."""
 
-    def __init__(self, token: str, translate, port: int = HELP_PORT, host: str = "0.0.0.0"):
+    def __init__(self, token: str, translate, port: int = HELP_PORT, host: str = "0.0.0.0",
+                 allowed=None):
         class Handler(BaseHTTPRequestHandler):
             timeout = 10
 
@@ -194,6 +199,8 @@ class HelpServer:
                     given = str(body.get("code", ""))
                 except (ValueError, AttributeError):
                     return 400, {}
+                if allowed is not None and self.client_address[0] != allowed():
+                    return 403, {}
                 if not hmac.compare_digest(given.encode(), token.encode()):
                     return 403, {}
                 texts = body.get("texts")

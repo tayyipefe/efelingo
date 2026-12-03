@@ -16,9 +16,10 @@ class LinkTest {
 
     @After fun stop() = server.stop()
 
-    private fun post(path: String, body: String): Int {
+    private fun post(path: String, body: String, code: String? = null): Int {
         val c = URL("http://127.0.0.1:${server.port}$path").openConnection() as HttpURLConnection
         c.requestMethod = "POST"; c.doOutput = true
+        code?.let { c.setRequestProperty(CODE_HEADER, it) }
         c.outputStream.use { it.write(body.toByteArray()) }
         return c.responseCode
     }
@@ -44,9 +45,24 @@ class LinkTest {
         assertEquals("Salon TV", JSONObject(text).getString("name"))
     }
 
+    @Test fun onlyAGameMayBeBigAndOnlyForWhoKnowsTheCode() {
+        val big = """{"code":"4711","x":"${"x".repeat(LinkServer.USUAL)}"}"""
+        assertEquals(413, post("/subtitle", big, "4711"))
+        assertEquals(413, post("/pack", big))
+        assertEquals(403, post("/pack", big, "0000"))
+        assertTrue(got.isEmpty())
+        assertEquals(200, post("/pack", big, "4711"))
+    }
+
+    @Test fun guessingWithABigGameIsStoppedToo() {
+        val big = "x".repeat(LinkServer.USUAL + 1)
+        repeat(10) { post("/pack", big, "000$it") }
+        assertEquals(429, post("/pack", big, "4711"))
+    }
+
     @Test fun nonsenseDoesNotBreakTheServer() {
         assertEquals(400, post("/subtitle", "{{{"))
-        assertEquals(413, post("/pack", "x".repeat(LinkServer.MOST + 1)))
+        assertEquals(413, post("/pack", "x".repeat(LinkServer.MOST + 1), "4711"))
         assertEquals(200, post("/subtitle", """{"code":"4711","turkish":"hâlâ çalışıyor"}"""))
     }
 }

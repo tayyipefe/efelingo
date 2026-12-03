@@ -18,6 +18,7 @@ import java.util.concurrent.Executors
 const val LINK_PORT = 8765           // subtitles arrive here
 const val FIND_PORT = 8766           // "who is there?"
 const val FIND_WORD = "EFELINGO?"
+const val CODE_HEADER = "X-Efelingo-Code"    // a whole game is taken in only after this was right
 
 /** A small server in the home network; everything but "who is there" needs the code on the screen. */
 class LinkServer(
@@ -62,12 +63,15 @@ class LinkServer(
             val first = readLine(input).split(' ')
             if (first.size < 2) return@use
             var length = 0
+            var early: String? = null
             while (true) {
                 val head = readLine(input)
                 if (head.isEmpty()) break
-                if (head.lowercase().startsWith("content-length:")) length = head.substringAfter(':').trim().toIntOrNull() ?: 0
+                val value = head.substringAfter(':').trim()
+                if (head.startsWith("content-length:", true)) length = value.toIntOrNull() ?: 0
+                if (head.startsWith("$CODE_HEADER:", true)) early = value
             }
-            val (status, answer) = answer(first[0], first[1], length, input)
+            val (status, answer) = answer(first[0], first[1], length, early, input)
             val bytes = answer.toString().toByteArray()
             client.getOutputStream().apply {
                 write(("HTTP/1.1 $status x\r\nContent-Type: application/json; charset=utf-8\r\n" +
@@ -77,35 +81,44 @@ class LinkServer(
             }
             // a sender that still writes would otherwise not see the answer
             client.shutdownOutput()
-            if (status == 413) runCatching { drain(input) }
+            if (status != 200) runCatching { drain(input) }
         } catch (_: IOException) {
         }
     }
 
-    private fun answer(method: String, path: String, length: Int, input: InputStream): Pair<Int, JSONObject> {
+    private fun answer(method: String, path: String, length: Int, early: String?, input: InputStream): Pair<Int, JSONObject> {
         if (method == "GET" && path == "/efelingo") return 200 to JSONObject(about())
         if (method != "POST") return 404 to JSONObject()
         if (length > MOST || length < 0) return 413 to JSONObject()
+        if (length > USUAL) {
+            if (path != "/pack" || early == null) return 413 to JSONObject()
+            refuse(early)?.let { return it to JSONObject() }
+        }
         val body = try {
             JSONObject(String(readExactly(input, length), Charsets.UTF_8))
         } catch (_: org.json.JSONException) {
             return 400 to JSONObject()
         }
-        synchronized(this) {
-            val now = System.currentTimeMillis()
-            if (now < lockedUntil) return 429 to JSONObject()
-            if (body.optString("code") != code()) {
-                if (++wrong >= TRIES) {
-                    lockedUntil = now + lockMs
-                    lockMs = minOf(2 * lockMs, LONGEST_LOCK_MS)    // guessing all codes would take years
-                    wrong = 0
-                }
-                return 403 to JSONObject()
-            }
-            wrong = 0
-            lockMs = LOCK_MS
-        }
+        refuse(body.optString("code"))?.let { return it to JSONObject() }
         return 200 to handle(path, body)
+    }
+
+    /** The status for a wrong code; null when it is right. */
+    @Synchronized
+    private fun refuse(given: String): Int? {
+        val now = System.currentTimeMillis()
+        if (now < lockedUntil) return 429
+        if (given != code()) {
+            if (++wrong >= TRIES) {
+                lockedUntil = now + lockMs
+                lockMs = minOf(2 * lockMs, LONGEST_LOCK_MS)    // guessing all codes would take years
+                wrong = 0
+            }
+            return 403
+        }
+        wrong = 0
+        lockMs = LOCK_MS
+        return null
     }
 
     private fun readLine(input: InputStream): String {
@@ -132,10 +145,12 @@ class LinkServer(
 
     private fun drain(input: InputStream) {
         val rest = ByteArray(8192)
-        while (input.read(rest) >= 0) Unit
+        val end = System.currentTimeMillis() + 2000
+        while (System.currentTimeMillis() < end && input.read(rest) >= 0) Unit
     }
 
     companion object {
+        const val USUAL = 64_000
         const val MOST = 12_000_000     // the texts of a whole game
         private const val TRIES = 10
         private const val LOCK_MS = 60_000L

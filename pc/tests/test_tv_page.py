@@ -42,8 +42,9 @@ def calls(monkeypatch):
 class FakeServer:
     made = []
 
-    def __init__(self, token, translate, port=0):
+    def __init__(self, token, translate, port=0, allowed=None):
         self.token, self.translate, self.port, self.closed = token, translate, 8767, False
+        self.allowed = allowed
         FakeServer.made.append(self)
 
     def close(self):
@@ -107,6 +108,7 @@ def test_helping_gives_the_television_a_secret_of_its_own(settings, control, cal
     assert hello["token"] == settings.data["tv"]["token"] == FakeServer.made[0].token
     assert len(hello["token"]) == 32
     assert FakeServer.made[0].translate(["run"]) == ["run!"]
+    assert FakeServer.made[0].allowed() == "192.168.1.20"
     settings.data["tv"]["help"] = False
     control.apply()
     assert FakeServer.made[0].closed
@@ -173,6 +175,7 @@ def test_found_televisions_can_be_chosen(settings, window):
     page.chosen.connect(chosen.append)
     page.show_found([SCREEN, Screen("192.168.1.30", 8765, "Telefon", "tv")])
     assert page.list.count() == 2 and "192.168.1.20" in page.list.item(0).text()
+    assert "aynı" in page.state.text()      # the address is compared with the television's screen
     page.list.setCurrentRow(1)
     assert chosen[-1].address == "192.168.1.30"
     assert page.address.text() == "192.168.1.30"

@@ -20,17 +20,20 @@ class Television:
     """A small stand-in for the app on the TV."""
 
     def __init__(self, code="4321", wait=0.0):
-        self.code, self.wait, self.got = code, wait, []
+        self.code, self.wait, self.got, self.solo = code, wait, [], False
+        self.heads = []
         tv = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 time.sleep(tv.wait)
+                tv.heads.append(self.headers.get(tv_link.CODE_HEADER))
                 right = body.get("code") == tv.code
                 if right:
                     tv.got.append((self.path, body))
-                answer = json.dumps({"ok": True, "name": "TCL", "lines": 2}).encode()
+                answer = json.dumps({"ok": False, "solo": True} if tv.solo else
+                                    {"ok": True, "name": "TCL", "lines": 2}).encode()
                 self.send_response(200 if right else 403)
                 self.send_header("Content-Length", str(len(answer)))
                 self.end_headers()
@@ -151,6 +154,23 @@ def test_a_missing_television_is_told_once():
     link.close()
 
 
+def test_the_code_stands_in_front_of_a_big_game(tv):
+    """The television looks at the code before it takes in everything else."""
+    post("127.0.0.1", tv.port, "/pack", {"code": "4321", "pack": {}})
+    assert tv.heads == ["4321"]
+
+
+def test_a_television_that_reads_itself_is_told(tv):
+    told = []
+    tv.solo = True
+    link = Link(told.append)
+    link.use("127.0.0.1", tv.port, "4321")
+    link.show("Run!", "Koş!", None)
+    until(lambda: told)
+    assert "Yalnız ekran" in told[0]
+    link.close()
+
+
 # helping -----------------------------------------------------------------------
 def ask(port, body):
     request = urllib.request.Request(f"http://127.0.0.1:{port}/translate",
@@ -175,6 +195,16 @@ def test_the_laptop_translates_for_the_television():
 def test_only_the_right_token_and_small_questions_are_answered(body, status):
     server = HelpServer("a" * 32, lambda texts: texts, port=0)
     assert ask(server.port, body) == status
+    server.close()
+
+
+def test_only_the_chosen_television_may_ask():
+    """A token alone is worth nothing to another device."""
+    chosen = ["192.168.1.20"]
+    server = HelpServer("a" * 32, lambda texts: texts, port=0, allowed=lambda: chosen[0])
+    assert ask(server.port, {"code": "a" * 32, "texts": ["run"]}) == 403
+    chosen[0] = "127.0.0.1"
+    assert ask(server.port, {"code": "a" * 32, "texts": ["run"]}) == {"texts": ["run"]}
     server.close()
 
 
