@@ -129,7 +129,7 @@ class MainActivity : Activity() {
     private fun pages(): List<Page> {
         listGames()
         return listOf(
-            Page("Başla", "Başla", listOf(
+            Page("Başla", "Başla", listOfNotNull(
                 Row.Choice("Görev", listOf("solo" to "Tek başına", "screen" to "Yalnız ekran", "reader" to "Okuyucu"), { settings.task }) { settings.task = it; stopIfWorks() },
                 Row.Info {
                     when (settings.task) {
@@ -139,10 +139,11 @@ class MainActivity : Activity() {
                         else -> "Bu cihaz ekrandaki İngilizceyi kendisi okur ve Türkçesini üstüne yazar. PS Remote Play bu cihazda açık olmalı."
                     }
                 },
-                Row.Choice("Her şeyi çevir", listOf("yes" to "Açık", "no" to "Kapalı"), { if (settings.all) "yes" else "no" }) { changeAll(it == "yes") },
+                Row.Pictures("Son görülenler (yalnız bu cihazda)") { if (settings.task == "reader") EyeService.album.all() else emptyList() },
+                if (!isTelevision) null else Row.Choice("Her şeyi çevir", listOf("yes" to "Açık", "no" to "Kapalı"), { if (settings.all) "yes" else "no" }) { changeAll(it == "yes") },
                 Row.Choice("Oyun", games, { settings.game }) { settings.game = it; stopIfWorks() },
                 Row.Action("Deneme sahnesi", { "oyunsuz dene: önce BAŞLAT" }) { startActivity(Intent(this, DemoActivity::class.java)) },
-                Row.Action("Örnek altyazı") { sample() })),
+                if (!isTelevision) null else Row.Action("Örnek altyazı") { sample() })),
             Page("Görünüm", "Altyazının görünüşü", listOf(
                 Row.Choice("Arka plan", listOf("soft" to "Koyu kutu", "paper" to "Defter kâğıdı"), { settings.style }) { settings.style = it },
                 Row.Choice("Yer", listOf("below" to "İngilizcenin altı", "above" to "Üstü", "bottom" to "En alt", "top" to "En üst"), { settings.place }) { settings.place = it },

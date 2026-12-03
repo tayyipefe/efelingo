@@ -2,6 +2,7 @@ package com.efe.altyazitr
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -17,6 +18,7 @@ sealed class Row(val label: String) {
     class Choice(label: String, val options: List<Pair<String, String>>, val get: () -> String, val set: (String) -> Unit) : Row(label)
     class Action(label: String, val value: () -> String = { "" }, val run: () -> Unit) : Row(label)
     class Info(val text: () -> String) : Row("")
+    class Pictures(label: String, val all: () -> List<Bitmap>) : Row(label)
 }
 
 class Page(val name: String, val heading: String, val rows: List<Row>)
@@ -55,7 +57,7 @@ class NotebookView(
         strokeWidth = size * u * 0.018f
     }
 
-    private fun usable(n: Int) = pages[page].rows.getOrNull(n)?.let { it !is Row.Info } ?: false
+    private fun usable(n: Int) = pages[page].rows.getOrNull(n)?.let { it is Row.Choice || it is Row.Action } ?: false
     private fun firstUsable() = pages[page].rows.indices.firstOrNull { usable(it) } ?: 0
 
     fun openPage(n: Int) {
@@ -217,8 +219,25 @@ class NotebookView(
                 is Row.Info -> text(c, row.text(), r.left + 1.5f * u, y + 3 * u, r.width() - 3 * u, ink(2.75f, Sketch.FAINT), 9) + 0.5f * u
                 is Row.Choice -> drawChoice(c, row, r, y, n, chosen)
                 is Row.Action -> drawAction(c, row, r, y, n, chosen)
+                is Row.Pictures -> drawPictures(c, row, r, y)
             }
         }
+    }
+
+    private fun drawPictures(c: Canvas, row: Row.Pictures, r: RectF, top: Float): Float {
+        val all = row.all()
+        if (all.isEmpty()) return top
+        Sketch.write(c, row.label, r.left + 1.5f * u, top + 3.4f * u, ink(2.6f, Sketch.FAINT))
+        val wide = (r.width() - 6 * u) / 4
+        val tall = wide * all[0].height / all[0].width
+        all.forEachIndexed { n, picture ->
+            val x = r.left + 1.5f * u + n * (wide + u)
+            val area = RectF(x, top + 5 * u, x + wide, top + 5 * u + tall)
+            c.drawRect(RectF(area.left - 0.5f * u, area.top - 0.5f * u, area.right + 0.5f * u, area.bottom + 0.5f * u), Sketch.fill(Color.WHITE).apply { setShadowLayer(0.8f * u, 0f, 0.3f * u, Color.argb(90, 0, 0, 0)) })
+            c.drawBitmap(picture, null, area, Paint(Paint.FILTER_BITMAP_FLAG))
+            c.drawPath(Sketch.box(area, n, 0.2f * u), Sketch.pen(Sketch.PENCIL, 0.25f * u))
+        }
+        return top + tall + 7.5f * u
     }
 
     private fun mark(c: Canvas, area: RectF, n: Int) {

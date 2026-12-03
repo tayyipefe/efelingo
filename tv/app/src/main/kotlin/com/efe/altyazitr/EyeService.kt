@@ -133,6 +133,7 @@ class EyeService : Service() {
         projection = got
         forTv = settings.task == "reader"
         sight = Sight()
+        album.clear()
         got.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() { ui.post { tell("Ekran okuma durduruldu"); stopSelf() } }
         }, ui)
@@ -195,20 +196,22 @@ class EyeService : Service() {
         Thread({ showing(tracker) }, "eye-show").start()
         while (running) {
             val began = now()
-            if (front) {         // the notebook is no game
+            val away = notebook || upright
+            if (away) {          // the notebook and the list of programs are no game
                 eye.next()?.recycle()
-                sight.pause(began)
+                if (notebook) sight.rest(began) else sight.pause(began)
                 black = 0
                 change.forget()
                 lines = emptyList()
             }
             // a screen that stands still gives no new picture
-            val picture = if (front) null else eye.next()?.let(::game) ?: if (wholeAsked) lastPicture else null
+            val picture = if (away) null else eye.next()?.let(::game) ?: if (wholeAsked) lastPicture else null
             if (picture != null) {
                 lastPicture = picture
                 seenAny = true
-                val dark = cells(picture, 0f, 1f).all { it < BLACK }
-                sight.look(began, dark, picture.width, picture.height)
+                val dark = isBlack(cells(picture, 0f, 1f))
+                if (sight.look(began, dark, picture.width, picture.height)) album.clear()
+                album.offer(began) { Bitmap.createScaledBitmap(picture, SMALL_WIDE, SMALL_WIDE * picture.height / picture.width, true) }
                 black = if (dark) black + 1 else 0
                 if (black == BLACK_PICTURES) {
                     Log.w(TAG, "Görüntü siyah (${settings.method})")
@@ -228,7 +231,7 @@ class EyeService : Service() {
                     sight.read(reader.lastMs, lines.map { it.text })
                     Log.d(TAG, "okuma ${reader.lastMs} ms | " + lines.joinToString(" / ") { it.text })
                 }
-            } else if (!seenAny && !front && now() - started > 6) {
+            } else if (!seenAny && !away && now() - started > 6) {
                 started = now()
                 tell("Görüntü gelmiyor. Okuma sayfasından okuma yolunu değiştir.")
             }
@@ -243,6 +246,17 @@ class EyeService : Service() {
             val took = now() - began
             Thread.sleep((1000 * maxOf(0.12 - took, 0.35 * took)).toLong().coerceIn(20, 600))
         }
+    }
+
+    /** It stays on the screen for a moment after it was left. */
+    private val notebook get() = front || now() - leftAt < LEAVING
+
+    /** A phone held upright shows no game that could be read. */
+    private val upright: Boolean get() {
+        val metrics = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        getSystemService(WindowManager::class.java).defaultDisplay.getRealMetrics(metrics)
+        return metrics.heightPixels > metrics.widthPixels
     }
 
     /** The game without the bars of a long phone, so that its places are right on the television. */
@@ -315,7 +329,8 @@ class EyeService : Service() {
     /** Tells at once whether the television is there; one that waits for its button opens the notebook. */
     private fun greetTv() = sender.execute {
         val sent = toTv("/subtitle", JSONObject().put("hide", true))
-        tell(tvState(sent))
+        // a language that is still on its way is the more important news
+        if (sent.getOrNull()?.optBoolean("waiting") != false || device?.ready == true) tell(tvState(sent))
         if (sent.getOrNull()?.optBoolean("waiting") == true) toTv("/open", JSONObject())
     }
 
@@ -368,7 +383,8 @@ class EyeService : Service() {
     }
 
     // showing what others send --------------------------------------------------------------
-    private fun about() = mapOf("app" to "Efelingo", "kind" to (if (settings.task == "reader") "reader" else "tv"), "name" to settings.deviceName, "port" to LINK_PORT)
+    private fun about() = mapOf("app" to "Efelingo", "kind" to (if (settings.task == "reader") "reader" else "tv"), "name" to settings.deviceName, "port" to LINK_PORT,
+        "look" to sight.numbers().joinToString("/"))        // three numbers, no text
 
     private fun startScreen() {
         if (openDoor()) tell("Laptop bekleniyor. Kod: ${settings.code}")
@@ -516,19 +532,27 @@ class EyeService : Service() {
         private const val WIDEST = 1920f
         private const val LINES = 1080
         private const val LINES_CODEC = 720
-        private const val BLACK = 4f
+        private const val LEAVING = 1.5
+        private const val SMALL_WIDE = 320
         private const val BLACK_PICTURES = 10
         private const val WHOLE_SECONDS = 20.0
         @Volatile var self: EyeService? = null
         /** The notebook is on the screen, so nothing is written over it. */
         @Volatile var front = false
-            set(v) { field = v; renew() }
+            set(v) {
+                if (field && !v) leftAt = System.nanoTime() / 1e9
+                field = v
+                renew()
+            }
+        @Volatile private var leftAt = -1e9
 
         fun renew() { self?.let { it.ui.post { it.refresh() } } }
 
         /** How many times the laptop sent the texts of a game. */
         @Volatile var packsCame = 0
         @Volatile var sight = Sight()
+        /** What was seen last, only to be looked at in the notebook; it is never saved or sent. */
+        val album = Album<Bitmap>(5.0, 4)
         @Volatile var status = "Kapalı"
         @Volatile var last: Pair<String, String>? = null
         fun sample(turkish: String, english: String) {

@@ -25,10 +25,35 @@ fun gameArea(wide: Int, tall: Int): Box {
 /** A place in the game as a place on the whole picture. */
 fun Box.within(area: Box) = Box(area.x + x * area.w, area.y + y * area.h, w * area.w, h * area.h)
 
+private const val BLACK = 4f
+private const val LIT_SHARE = 0.02f         // the line and the clock of a phone stay lit over a black game
+
+fun isBlack(cells: FloatArray): Boolean = cells.count { it >= BLACK } <= cells.size * LIT_SHARE
+
+/** The last pictures, with some time between them. */
+class Album<T>(private val every: Double, private val most: Int) {
+    private var pictures = listOf<T>()
+    private var last = Double.NEGATIVE_INFINITY
+
+    @Synchronized fun offer(now: Double, make: () -> T) {
+        if (now - last < every) return
+        last = now
+        pictures = (pictures + make()).takeLast(most)
+    }
+
+    @Synchronized fun clear() {
+        pictures = emptyList()
+        last = Double.NEGATIVE_INFINITY
+    }
+
+    @Synchronized fun all() = pictures
+}
+
 /** What the reading saw since the notebook was left, for the player who comes back to it. */
 class Sight {
     private var begun = false
-    private var paused = true
+    private var rested = true       // the notebook was open, so the next picture begins a new try
+    private var running = false
     private var black = false
     private var since = 0.0
     private var blackSeconds = 0.0
@@ -38,25 +63,34 @@ class Sight {
     private var readings = 0
     private var lastText = ""
 
-    /** A new picture came. One that stands still stays true until the next. */
-    @Synchronized fun look(now: Double, black: Boolean, wide: Int, tall: Int) {
-        if (paused) {                       // a new try
+    /** A new picture came; one that stands still stays true until the next. Tells whether a new try begins. */
+    @Synchronized fun look(now: Double, black: Boolean, wide: Int, tall: Int): Boolean {
+        val fresh = rested
+        if (fresh) {
             blackSeconds = 0.0
             seenSeconds = 0.0
             readings = 0
             lastText = ""
-            paused = false
+            rested = false
             begun = true
-        } else count(now)
+        } else if (running) count(now)
+        running = true
         since = now
         this.black = black
         size = "${wide}x$tall"
+        return fresh
     }
 
+    /** Nothing of the game can be seen now, for example as the phone stands upright. */
     @Synchronized fun pause(now: Double) {
-        if (paused) return
-        count(now)
-        paused = true
+        if (running) count(now)
+        running = false
+    }
+
+    /** The notebook is open. */
+    @Synchronized fun rest(now: Double) {
+        pause(now)
+        rested = true
     }
 
     @Synchronized fun read(ms: Long, lines: List<String>) {
@@ -69,13 +103,18 @@ class Sight {
         if (black) blackSeconds += now - since else seenSeconds += now - since
     }
 
+    private val all get() = (blackSeconds + seenSeconds).toInt()
+
+    /** Seconds, black seconds, readings. */
+    @Synchronized fun numbers() = listOf(all, blackSeconds.toInt(), readings)
+
     @Synchronized fun text(): String {
         if (!begun) return "Henüz görüntü yok. PS Remote Play'i aç, yarım dakika oyna, sonra buraya dön."
-        val all = (blackSeconds + seenSeconds).toInt()
+        val dark = "${blackSeconds.toInt()} saniyesi siyah"
         // the way to the game is seen even when the game itself is black
-        if (blackSeconds >= SURELY_BLACK && blackSeconds > seenSeconds / 3) return "Görüntü SİYAH: $all saniyenin ${blackSeconds.toInt()} saniyesi siyah geldi."
+        if (blackSeconds >= SURELY_BLACK && blackSeconds > seenSeconds / 3) return "Görüntü SİYAH: $all saniyenin $dark geldi."
         val words = if (lastText.isEmpty()) "Henüz yazı okunmadı." else "Son okunan: ${lastText.take(LONGEST)}"
-        return "Görüntü geliyor: $size, $all saniye. Bir okuma $ms ms, $readings kez okundu.\n$words"
+        return "Görüntü geliyor: $size, $all saniye ($dark). Bir okuma $ms ms, $readings kez okundu.\n$words"
     }
 
     private companion object {
