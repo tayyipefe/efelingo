@@ -1,0 +1,241 @@
+package com.efe.altyazitr
+
+import android.Manifest
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionConfig
+import android.media.projection.MediaProjectionManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.text.InputType
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.Toast
+import java.net.Inet4Address
+import java.net.NetworkInterface
+import kotlin.concurrent.thread
+
+class MainActivity : Activity() {
+    private lateinit var settings: Settings
+    private lateinit var book: NotebookView
+    private var film: FilmView? = null
+    private var learning = false
+
+    override fun onCreate(saved: Bundle?) {
+        super.onCreate(saved)
+        settings = Settings(this)
+        book = NotebookView(this, pages(), { EyeService.status }, { EyeService.last }, { EyeService.works }, ::toggle)
+        val root = FrameLayout(this)
+        root.addView(book, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        setContentView(root)
+        book.requestFocus()
+        if (saved == null && !EyeService.works) {
+            film = FilmView.make(this) { film?.let(root::removeView); film = null; book.requestFocus() }
+                ?.also { root.addView(it, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) }
+        }
+        when (intent.getStringExtra("open")) {
+            "start" -> book.post { if (!EyeService.works) toggle() }
+            "demo" -> startActivity(Intent(this, DemoActivity::class.java))
+        }
+        intent.getIntExtra("page", -1).takeIf { it >= 0 }?.let { film?.let(root::removeView); film = null; book.openPage(it) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        EyeService.listener = { book.invalidate() }
+        book.invalidate()
+        hideBars()
+    }
+
+    override fun onPause() {
+        EyeService.listener = null
+        super.onPause()
+    }
+
+    private fun hideBars() {
+        if (Build.VERSION.SDK_INT >= 30) window.insetsController?.hide(WindowInsets.Type.systemBars())
+        else @Suppress("DEPRECATION") {
+            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        film?.let { if (event.action == KeyEvent.ACTION_DOWN) it.skip(); return true }
+        if (learning && event.action == KeyEvent.ACTION_DOWN) {
+            learning = false
+            settings.key = if (event.keyCode in FIXED) 0 else event.keyCode
+            toast(if (settings.key == 0) "Bu tuş kullanılamaz, başka bir tuş seç" else "Tuş seçildi: ${keyName()}")
+            book.invalidate()
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun keyName() = if (settings.key == 0) "seçilmedi" else KeyEvent.keyCodeToString(settings.key).removePrefix("KEYCODE_").replace('_', ' ')
+
+    private fun address(): String = runCatching {
+        NetworkInterface.getNetworkInterfaces().asSequence().filter { it.isUp && !it.isLoopback }
+            .flatMap { it.inetAddresses.asSequence() }.filterIsInstance<Inet4Address>().firstOrNull { it.isSiteLocalAddress }?.hostAddress
+    }.getOrNull() ?: "ağa bağlı değil"
+
+    private fun keysOn(): Boolean = (android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: "")
+        .contains(packageName)
+
+    private fun pages(): List<Page> {
+        val games = listOf("" to "Her oyun") + settings.packs().map { it.game to it.game }
+        return listOf(
+            Page("Başla", "Başla", listOf(
+                Row.Choice("Görev", listOf("solo" to "Tek başına", "screen" to "Yalnız ekran", "reader" to "Okuyucu"), { settings.task }) { settings.task = it; stopIfWorks() },
+                Row.Info {
+                    when (settings.task) {
+                        "screen" -> "Bu ekran yalnız Türkçeyi gösterir. Oyunu laptop ya da telefon okur.\nBu ekranın kodu: ${settings.code}     Adresi: ${address()}"
+                        "reader" -> "Bu cihaz oyunu okur, Türkçesini televizyona gönderir. Önce Bağlantı sayfasından televizyonu seç."
+                        else -> "Bu cihaz ekrandaki İngilizceyi kendisi okur ve Türkçesini üstüne yazar. PS Remote Play bu cihazda açık olmalı."
+                    }
+                },
+                Row.Choice("Oyun", games, { settings.game }) { settings.game = it; stopIfWorks() },
+                Row.Action("Deneme sahnesi", { "oyunsuz dene: önce BAŞLAT" }) { startActivity(Intent(this, DemoActivity::class.java)) },
+                Row.Action("Örnek altyazı") { sample() })),
+            Page("Görünüm", "Altyazının görünüşü", listOf(
+                Row.Choice("Arka plan", listOf("soft" to "Koyu kutu", "paper" to "Defter kâğıdı"), { settings.style }) { settings.style = it },
+                Row.Choice("Yer", listOf("above" to "İngilizcenin üstü", "bottom" to "En alt", "top" to "En üst"), { settings.place }) { settings.place = it },
+                Row.Choice("Yazı boyu", listOf("80" to "Küçük", "100" to "Orta", "125" to "Büyük", "155" to "Çok büyük"), { settings.size.toString() }) { settings.size = it.toInt() },
+                Row.Choice("İngilizcesi de", listOf("no" to "Görünmesin", "yes" to "Altına yazılsın"), { if (settings.english) "yes" else "no" }) { settings.english = it == "yes" },
+                Row.Action("Örnek altyazı") { sample() })),
+            Page("Okuma", "Okuma ve çeviri", listOf(
+                Row.Choice("Okunan yer", listOf("low" to "Alt yarı", "lower" to "Alt şerit", "wide" to "Geniş"), { settings.area }) { settings.area = it; stopIfWorks() },
+                Row.Choice("Okuma yolu", listOf("plain" to "Normal", "codec" to "Uyumluluk"), { settings.method }) { settings.method = it; stopIfWorks() },
+                Row.Info { "Görüntü siyah gelirse Uyumluluk'u seç." },
+                Row.Choice("Ne okudu", listOf("no" to "Gösterme", "yes" to "Köşede göster"), { if (settings.watch) "yes" else "no" }) { settings.watch = it == "yes" },
+                Row.Action("Ekranı çevirme tuşu", { if (learning) "şimdi bir tuşa bas..." else keyName() + if (settings.key != 0 && !keysOn()) " (izin gerekli)" else "" }) { learning = true },
+                Row.Action("Tuş izni", { if (keysOn()) "verildi" else "ayarı aç" }) { open(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS) },
+                Row.Action("Gemini anahtarı", { if (settings.geminiKey.isEmpty()) "yok (isteğe bağlı)" else "kayıtlı" }) {
+                    ask("Gemini anahtarı", "", true) { settings.geminiKey = it.trim(); stopIfWorks() }
+                })),
+            Page("Bağlantı", "Laptop ve telefon", listOf(
+                Row.Info { "Bu ekranın kodu: ${settings.code}     Adresi: ${address()}" },
+                Row.Action("Laptop", { settings.laptopName.ifEmpty { "bağlı değil" } }) {
+                    toast("Laptopta Efelingo > TV sayfasını aç ve bu ekranın kodunu yaz. Önce burada \"Yalnız ekran\" ile BAŞLAT'a bas.")
+                },
+                Row.Info { "Laptop bağlanınca çeviriyi laptoptaki yama, Gemini ve Qwen yapar; laptop kapalıysa bu cihaz kendisi çevirir." },
+                Row.Action("Televizyonu bul", { settings.tvName.ifEmpty { "seçilmedi" } }) { findTv() },
+                Row.Action("Televizyonun kodu", { settings.tvCode.ifEmpty { "yazılmadı" } }) {
+                    ask("Televizyonun ekranındaki 4 rakam", settings.tvCode, false) { settings.tvCode = it.trim() }
+                },
+                Row.Info { "Telefon \"Okuyucu\" görevindeyken televizyonu bulmalı. İkisi aynı Wi-Fi ağında olmalı." })),
+            Page("Yardım", "Yardım", listOf(
+                Row.Action("Üstte gösterme izni", { if (android.provider.Settings.canDrawOverlays(this)) "verildi" else "ayarı aç" }) { askOverlay() },
+                Row.Info {
+                    "1. Görevi seç ve BAŞLAT'a bas, sorulan izni ver (\"Tüm ekran\").\n2. Ana ekran tuşuyla çık, PS Remote Play'i aç ve oyna.\n" +
+                        "3. Bitince buraya dön, DURDUR'a bas.\n\nİzin ayarı açılmıyorsa laptopta \"TVye-Kur.bat\" dosyasını çalıştır; izni o verir."
+                })),
+        )
+    }
+
+    private fun stopIfWorks() {
+        if (EyeService.works) { stopService(Intent(this, EyeService::class.java)); toast("Değişiklik için yeniden BAŞLAT'a bas") }
+    }
+
+    private fun sample() {
+        if (!EyeService.works || settings.task == "reader") { toast("Önce \"Tek başına\" ya da \"Yalnız ekran\" ile BAŞLAT'a bas"); return }
+        EyeService.sample("CAL: İçimde bu konuda kötü bir his var. Yanımdan ayrılma.", "CAL - I have a bad feeling about this. Stay close to me.")
+    }
+
+    // starting ------------------------------------------------------------------------------
+    private fun toggle() {
+        if (EyeService.works) { stopService(Intent(this, EyeService::class.java)); return }
+        if (settings.task != "reader" && !android.provider.Settings.canDrawOverlays(this)) { askOverlay(); return }
+        if (settings.task == "reader" && settings.tv.isEmpty()) { toast("Önce Bağlantı sayfasından televizyonu bul"); book.openPage(3); return }
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), ASK_NOTE)      // goes on whatever is answered
+            return
+        }
+        begin()
+    }
+
+    override fun onRequestPermissionsResult(code: Int, names: Array<out String>, results: IntArray) {
+        if (code == ASK_NOTE) begin()
+    }
+
+    private fun begin() {
+        if (settings.task == "screen") { startForegroundService(Intent(this, EyeService::class.java)); soon(); return }
+        val manager = getSystemService(MediaProjectionManager::class.java)
+        val ask = if (Build.VERSION.SDK_INT >= 34) manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+        else manager.createScreenCaptureIntent()
+        try {
+            @Suppress("DEPRECATION") startActivityForResult(ask, ASK_SCREEN)
+        } catch (_: ActivityNotFoundException) {
+            say("Bu cihaz ekran okuma iznini sormuyor. \"Yalnız ekran\" görevini seç; oyunu laptop ya da telefon okusun.")
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        if (code != ASK_SCREEN) return
+        if (result != RESULT_OK || data == null) { toast("Ekran okuma izni verilmedi"); return }
+        startForegroundService(Intent(this, EyeService::class.java).putExtra("data", data))
+        soon()
+    }
+
+    private fun soon() = book.postDelayed({ book.invalidate() }, 400)
+
+    private fun askOverlay() {
+        if (android.provider.Settings.canDrawOverlays(this)) { toast("İzin zaten verilmiş"); return }
+        val exact = Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+        for (way in listOf(exact, Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION))) {
+            try { startActivity(way); return } catch (_: ActivityNotFoundException) { }
+        }
+        say("Bu televizyonda izin ayarı gizli. Laptopta \"TVye-Kur.bat\" dosyasını çalıştır; izni o verir.\n\n" +
+            "Elle vermek için: adb shell appops set com.efe.altyazitr SYSTEM_ALERT_WINDOW allow")
+    }
+
+    private fun open(action: String) {
+        try { startActivity(Intent(action)) } catch (_: ActivityNotFoundException) { say("Bu cihazda bu ayar sayfası yok. Laptopta \"TVye-Kur.bat\" izni verebilir.") }
+    }
+
+    private fun findTv() {
+        toast("Televizyon aranıyor...")
+        thread {
+            val found = runCatching { findOthers() }.getOrDefault(emptyList()).filter { it.kind == "tv" }
+            runOnUiThread {
+                if (found.isEmpty()) {
+                    ask("Televizyon bulunamadı. Adresini yaz (örnek 192.168.1.20)", settings.tv.substringBefore(':'), false) {
+                        if (it.isNotBlank()) { settings.tv = "${it.trim()}:$LINK_PORT"; settings.tvName = it.trim() }
+                    }
+                } else AlertDialog.Builder(this).setTitle("Televizyonu seç").setItems(found.map { "${it.name} (${it.address})" }.toTypedArray()) { _, n ->
+                    settings.tv = "${found[n].address}:${found[n].port}"
+                    settings.tvName = found[n].name
+                    book.invalidate()
+                }.show()
+            }
+        }
+    }
+
+    private fun ask(title: String, now: String, secret: Boolean, done: (String) -> Unit) {
+        val field = EditText(this).apply {
+            setText(now)
+            inputType = if (secret) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        AlertDialog.Builder(this).setTitle(title).setView(field)
+            .setPositiveButton("Tamam") { _, _ -> done(field.text.toString()); book.invalidate() }
+            .setNegativeButton("Vazgeç", null).show()
+    }
+
+    private fun say(text: String) = AlertDialog.Builder(this).setMessage(text).setPositiveButton("Tamam", null).show()
+    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+
+    private companion object {
+        const val ASK_SCREEN = 1
+        const val ASK_NOTE = 2
+        val FIXED = setOf(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_POWER)
+    }
+}

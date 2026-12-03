@@ -1,0 +1,89 @@
+package com.efe.altyazitr
+
+import org.json.JSONObject
+import java.io.File
+
+/** Something that translates. Returns null for a text it cannot translate, throws when it is out of reach. */
+interface Engine {
+    val name: String
+    fun translate(texts: List<String>): List<String?>
+}
+
+data class Answer(val text: String, val engine: String)
+
+const val ROUGH = "Cihaz"            // the engine in the device itself; its answers are not kept
+
+/** Good translations, kept in a file between two starts. */
+class TextCache(private val file: File?, private val most: Int = 4000) {
+    private val texts = object : LinkedHashMap<String, String>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > most
+    }
+
+    init {
+        if (file != null && file.exists()) {
+            file.forEachLine { line ->
+                runCatching { JSONObject(line) }.getOrNull()?.let { texts[it.getString("e")] = it.getString("t") }
+            }
+        }
+    }
+
+    @Synchronized fun get(english: String): String? = texts[squeeze(english)]
+
+    @Synchronized fun put(english: String, turkish: String) {
+        val key = squeeze(english)
+        if (key.isEmpty() || texts.put(key, turkish) == turkish) return
+        runCatching { file?.appendText(JSONObject().put("e", key).put("t", turkish).toString() + "\n") }
+    }
+}
+
+/** A translation that leaves most of the English as it is is no translation. */
+fun differs(turkish: String, english: String): Boolean {
+    if (turkish.isBlank() || squeeze(turkish) == squeeze(english)) return false
+    val known = english.split(Regex("\\s+")).map(::squeeze).filter { it.length >= 4 }.toSet()
+    val words = turkish.split(Regex("\\s+")).map(::squeeze).filter { it.length >= 4 }
+    return words.isEmpty() || words.count { it in known } <= 0.5 * words.size
+}
+
+class Translator(
+    private val pack: GamePack,
+    private val cache: TextCache,
+    private val engines: List<Engine>,
+    private val clock: () -> Double = { System.nanoTime() / 1e9 },
+) {
+    private val restsUntil = HashMap<String, Double>()
+
+    fun known(english: String): Answer? = pack.find(english)?.let { Answer(it, "Paket") }
+
+    fun translate(english: String): Answer? = translate(listOf(english))[0]
+
+    fun translate(texts: List<String>): List<Answer?> {
+        val out = arrayOfNulls<Answer>(texts.size)
+        val parts = texts.map { splitSpeaker(pack.fixSpeaker(it)) }
+        fun whole(n: Int, body: String) = parts[n].first?.let { "$it: $body" } ?: body
+        for (n in texts.indices) {
+            val body = parts[n].second
+            out[n] = pack.find(body)?.let { Answer(whole(n, it), "Paket") }
+                ?: cache.get(body)?.let { Answer(whole(n, it), "Bellek") }
+        }
+        for (engine in engines) {
+            val open = texts.indices.filter { out[it] == null }
+            if (open.isEmpty()) break
+            synchronized(restsUntil) { if (clock() < (restsUntil[engine.name] ?: 0.0)) null else true } ?: continue
+            val answers = try {
+                engine.translate(open.map { parts[it].second })
+            } catch (problem: Exception) {
+                synchronized(restsUntil) { restsUntil[engine.name] = clock() + REST }
+                continue
+            }
+            for ((n, answer) in open.zip(answers)) {
+                val body = parts[n].second
+                if (answer == null || !differs(answer, body)) continue
+                out[n] = Answer(whole(n, answer.trim()), engine.name)
+                if (engine.name != ROUGH) cache.put(body, answer.trim())
+            }
+        }
+        return out.toList()
+    }
+
+    private companion object { const val REST = 30.0 }
+}

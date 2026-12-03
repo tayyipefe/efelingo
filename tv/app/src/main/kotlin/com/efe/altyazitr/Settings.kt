@@ -1,0 +1,64 @@
+package com.efe.altyazitr
+
+import android.content.Context
+import android.os.Build
+import java.io.File
+
+const val TAG = "AltyaziTR"
+
+/** Everything the player chose. Stays on this device. */
+class Settings(private val context: Context) {
+    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    private fun text(key: String, usual: String) = prefs.getString(key, usual) ?: usual
+    private fun put(key: String, value: String) = prefs.edit().putString(key, value).apply()
+
+    /** solo: reads this screen | screen: shows what others send | reader: reads here, shows on the TV */
+    var task: String get() = text("task", "solo"); set(v) = put("task", v)
+    var style: String get() = text("style", "soft"); set(v) = put("style", v)
+    var place: String get() = text("place", "above"); set(v) = put("place", v)
+    var english: Boolean get() = prefs.getBoolean("english", false); set(v) = prefs.edit().putBoolean("english", v).apply()
+    var size: Int get() = prefs.getInt("size", 100); set(v) = prefs.edit().putInt("size", v).apply()
+    var game: String get() = text("game", ""); set(v) = put("game", v)
+    var area: String get() = text("area", "low"); set(v) = put("area", v)
+    var method: String get() = text("method", "plain"); set(v) = put("method", v)
+    var watch: Boolean get() = prefs.getBoolean("watch", false); set(v) = prefs.edit().putBoolean("watch", v).apply()
+    var key: Int get() = prefs.getInt("key", 0); set(v) = prefs.edit().putInt("key", v).apply()
+    var geminiKey: String get() = text("gemini", ""); set(v) = put("gemini", v)
+    var laptop: String get() = text("laptop", ""); set(v) = put("laptop", v)          // address:port
+    var laptopToken: String get() = text("laptopToken", ""); set(v) = put("laptopToken", v)
+    var laptopName: String get() = text("laptopName", ""); set(v) = put("laptopName", v)
+    var tv: String get() = text("tv", ""); set(v) = put("tv", v)                      // address:port
+    var tvCode: String get() = text("tvCode", ""); set(v) = put("tvCode", v)
+    var tvName: String get() = text("tvName", ""); set(v) = put("tvName", v)
+    var filmSeen: Long get() = prefs.getLong("film", 0); set(v) = prefs.edit().putLong("film", v).apply()
+
+    /** The four digits others need before they may write on this screen. */
+    val code: String get() = text("code", "").ifEmpty {
+        "%04d".format(java.security.SecureRandom().nextInt(10000)).also { put("code", it) }
+    }
+
+    val deviceName: String get() = Build.MANUFACTURER.replaceFirstChar { it.uppercase() } + " " + Build.MODEL
+
+    /** Top and bottom of the part of the picture that is read. */
+    val band: Pair<Float, Float> get() = when (area) {
+        "lower" -> 0.74f to 1f
+        "wide" -> 0.45f to 1f
+        else -> 0.58f to 1f
+    }
+
+    val packsFolder: File get() = File(context.filesDir, "packs").apply { mkdirs() }
+    val cacheFile: File get() = File(context.filesDir, "cache.jsonl")
+
+    /** The packs that came with the app and those the laptop sent. */
+    fun packs(): List<GamePack> {
+        val shipped = (context.assets.list("") ?: emptyArray()).filter { it.endsWith(".json") }.map { name ->
+            context.assets.open(name).use { it.readBytes().toString(Charsets.UTF_8) }
+        }
+        val sent = (packsFolder.listFiles() ?: emptyArray()).filter { it.extension == "json" }.map { it.readText() }
+        return (shipped + sent).mapNotNull { runCatching { GamePack.parse(it) }.getOrNull() }
+            .groupBy { it.game }.map { (_, same) -> same.reduce { a, b -> a + b } }.filter { it.game.isNotEmpty() }.sortedBy { it.game }
+    }
+
+    fun pack(): GamePack = packs().firstOrNull { it.game == game } ?: GamePack()
+}

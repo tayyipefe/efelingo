@@ -1,0 +1,7 @@
+<resources>
+    <string name="keys_about">Oyun açıkken seçtiğin tek tuşu dinler ve ekrandaki yazıları Türkçeye çevirir. Başka tuşlara karışmaz, ekranı okumaz.</string>
+    <style name="Book" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowFullscreen">true</item>
+    </style>
+</resources>
