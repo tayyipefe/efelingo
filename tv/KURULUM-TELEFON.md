@@ -16,7 +16,8 @@ Laptop yalnız kurulumda ve oyunun yazılarını kopyalarken gerekir.
 2. Pencerede yazan adresi telefonda **Chrome**'a yaz (örnek: `192.168.1.115:8768`).
 3. **Efelingo'yu indir**'e bas, inen dosyayı aç.
 4. "Bu kaynaktan yüklemeye izin ver" çıkarsa izin ver, **Yükle**'ye bas.
-5. Play Protect ya da Xiaomi uyarırsa ayrıntıyı aç, **Yine de yükle** de.
+5. Play Protect uyarırsa **Diğer ayrıntılar**'ı (ya da küçük oku) aç, **Yine de yükle** de.
+   Play Protect'i kapatma. Telefon dosyası bunun için az izin ister (`Efelingo-Telefon.apk`).
 6. Laptoptaki pencereyi kapat. Chrome'a verdiğin yükleme iznini de geri alabilirsin.
 
 ## 2. Ayarla
@@ -62,4 +63,4 @@ Bundan sonra laptop kapalıyken de yamadaki çeviri kullanılır. Yamada olmayan
 ## Bilinenler
 
 - Telefonla yalnız **konuşmalar** televizyona gider. Menüler için laptop gerekir.
-- Dosya bütün telefonlara uyar: Android 9 ve üstü.
+- Telefon dosyası 64 bit telefonlar içindir: Android 9 ve üstü.

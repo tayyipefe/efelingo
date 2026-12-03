@@ -21,6 +21,12 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
         }
+        // for a phone: asks for less (src/phone), as phones refuse a program that wants to see the keys
+        create("phone") {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debug")
+            ndk { abiFilters += listOf("arm64-v8a") }
+        }
     }
     sourceSets {
         getByName("main") { assets.directories.add(rootProject.file("../pc/packs").path) }

@@ -1,6 +1,6 @@
 # Efelingo'yu televizyona kurma
 
-Kurulacak dosya: **`Efelingo-TV.apk`** (bu klasörde). Aynı dosya telefona da kurulur.
+Kurulacak dosya: **`Efelingo-TV.apk`** (bu klasörde). Telefon için ayrı dosya var: `KURULUM-TELEFON.md`.
 
 Üç yol var. **En kolayı 1. yol**, çünkü izinleri de kendisi verir.
 

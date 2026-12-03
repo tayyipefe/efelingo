@@ -13,7 +13,7 @@ from .tv_link import my_address
 PORT = 8768
 OPEN_SECONDS = 15 * 60
 PAGE_WORD = "Efelingo'yu indir"
-FILE = Path(__file__).resolve().parents[2] / "tv" / "Efelingo-TV.apk"
+FILE = Path(__file__).resolve().parents[2] / "tv" / "Efelingo-Telefon.apk"
 PAGE = f"""<!doctype html><html lang="tr"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Efelingo</title>
 <body style="margin:0;background:#39404a;font:20px/1.5 sans-serif;text-align:center">
@@ -83,7 +83,7 @@ class ApkDoor(ThreadingHTTPServer):
 
 def main() -> int:
     if not FILE.exists():
-        print("Efelingo-TV.apk bulunamadı.")
+        print("Efelingo-Telefon.apk bulunamadı.")
         return 1
     address = my_address("192.168.1.1")
     if not at_home(address) or address.startswith("127."):

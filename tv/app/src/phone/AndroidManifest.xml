@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application>
+        <!-- the key of a remote control; a phone has none -->
+        <service
+            android:name=".KeyService"
+            tools:node="remove" />
+    </application>
+</manifest>

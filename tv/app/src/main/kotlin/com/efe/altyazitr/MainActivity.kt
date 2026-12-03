@@ -149,14 +149,14 @@ class MainActivity : Activity() {
                 Row.Choice("Yazı boyu", listOf("80" to "Küçük", "100" to "Orta", "125" to "Büyük", "155" to "Çok büyük"), { settings.size.toString() }) { settings.size = it.toInt() },
                 Row.Choice("İngilizcesi de", listOf("no" to "Görünmesin", "yes" to "Altına yazılsın"), { if (settings.english) "yes" else "no" }) { settings.english = it == "yes" },
                 Row.Action("Örnek altyazı") { sample() })),
-            Page("Okuma", "Okuma ve çeviri", listOf(
+            Page("Okuma", "Okuma ve çeviri", listOfNotNull(
                 Row.Choice("Okunan yer", listOf("low" to "Alt yarı", "lower" to "Alt şerit", "wide" to "Geniş"), { settings.area }) { settings.area = it; stopIfWorks() },
                 Row.Choice("Okuma yolu", listOf("plain" to "Normal", "codec" to "Uyumluluk"), { settings.method }) { settings.method = it; stopIfWorks() },
                 Row.Info { "Görüntü siyah gelirse Uyumluluk'u seç." },
                 Row.Info { if (isScreen) "" else EyeService.sight.text() },
                 Row.Choice("Ne okudu", listOf("no" to "Gösterme", "yes" to "Köşede göster"), { if (settings.watch) "yes" else "no" }) { settings.watch = it == "yes" },
-                Row.Action("Ekranı çevirme tuşu", { if (learning) "şimdi bir tuşa bas..." else keyName() + if (settings.key != 0 && !keysOn()) " (izin gerekli)" else "" }) { learning = true },
-                Row.Action("Tuş izni", { if (keysOn()) "verildi" else "ayarı aç" }) { open(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS) },
+                if (!isTelevision) null else Row.Action("Ekranı çevirme tuşu", { if (learning) "şimdi bir tuşa bas..." else keyName() + if (settings.key != 0 && !keysOn()) " (izin gerekli)" else "" }) { learning = true },
+                if (!isTelevision) null else Row.Action("Tuş izni", { if (keysOn()) "verildi" else "ayarı aç" }) { open(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS) },
                 Row.Action("Gemini anahtarı", { if (settings.geminiKey.isEmpty()) "yok (isteğe bağlı)" else "kayıtlı" }) {
                     ask("Gemini anahtarı", "", true) { settings.geminiKey = it.trim(); stopIfWorks() }
                 })),
