@@ -53,6 +53,12 @@ def test_both_stand_in_the_menu(program):
     assert any("Ctrl+Alt+F" in t for t in texts) and any("Ctrl+Alt+R" in t for t in texts)
 
 
+def test_every_key_is_explained_in_the_window(program):
+    from PySide6.QtWidgets import QLabel
+    shown = {w.text() for w in program.window.subtitle.findChildren(QLabel)}
+    assert {f"Ctrl+Alt+{letter}" for letter in program.keys} <= shown
+
+
 def test_f_asks_the_worker(program):
     program._worker = Worker()
     program.keys["F"]()

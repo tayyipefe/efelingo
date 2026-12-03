@@ -435,16 +435,19 @@ class _RowPen(QStyledItemDelegate):
         super().__init__(parent)
         self._kind = kind
         self._big = sketch.hand(16 if kind == "game" else TEXT + 1)
-        self._small = sketch.hand(13 if kind != "pair" else TEXT + 1)
+        self._two = kind in ("pair", "check")        # two columns
+        self._small = sketch.hand(TEXT + 1 if self._two else 13)
+        self._tiny = sketch.hand(12)
 
-    def _parts(self, index) -> tuple[str, str]:
+    def _parts(self, index) -> tuple[str, str, str]:
         first, _, second = str(index.data() or "").partition("\n")
-        return first, second
+        second, _, third = second.partition("\n") if self._kind == "check" else (second, "", "")
+        return first, second, third
 
     def _places(self, rect: QRect) -> tuple[QRect, QRect]:
         """Where the two texts stand; words and their Turkish stand side by side."""
         left, wide = rect.left() + 16, rect.width() - 28
-        if self._kind == "pair":
+        if self._two:
             half = wide // 2
             return (QRect(left, rect.top() + 7, half - 14, rect.height()),
                     QRect(left + half + 12, rect.top() + 7, wide - half - 12, rect.height()))
@@ -457,18 +460,25 @@ class _RowPen(QStyledItemDelegate):
         view = option.widget
         wide = view.viewport().width() if view is not None else 300
         upper, lower = self._places(QRect(0, 0, wide, 1000))
-        first, second = self._parts(index)
+        first, second, third = self._parts(index)
         flags = int(Qt.TextWordWrap)
         a = QFontMetrics(self._big).boundingRect(upper, flags, first).height()
         b = QFontMetrics(self._small).boundingRect(lower, flags, second).height()
-        return QSize(wide, (max(a, b) if self._kind == "pair" else a + b) + 16)
+        return QSize(wide, (max(a, b) if self._two else a + b) + 16 + self._below(wide, third))
+
+    def _below(self, wide: int, text: str) -> int:
+        """Height of the note under both columns."""
+        if not text:
+            return 0
+        return QFontMetrics(self._tiny).boundingRect(QRect(0, 0, wide - 28, 1000),
+                                                     int(Qt.TextWordWrap), text).height() + 2
 
     def paint(self, p: QPainter, option, index) -> None:
         p.save()
         p.setRenderHint(QPainter.Antialiasing)
         rect = option.rect
-        first, second = self._parts(index)
-        seed = seed_of(first)
+        first, second, third = self._parts(index)
+        seed, below = seed_of(first), self._below(rect.width(), third)
         if option.state & QStyle.State_Selected:
             sketch.mark(p, QRectF(rect).adjusted(8, 5, -8, -5), MARKER, seed, 165)
         elif option.state & QStyle.State_MouseOver:
@@ -477,9 +487,9 @@ class _RowPen(QStyledItemDelegate):
         sketch.stroke(p, sketch.line(QPointF(rect.left() + 8, low), QPointF(rect.right() - 8, low),
                                      seed, 0.5), QColor(150, 176, 210, 170), 1, False)
         upper, lower = self._places(rect)
-        if self._kind == "pair":
-            x = lower.left() - 11.0
-            sketch.stroke(p, sketch.line(QPointF(x, rect.top()), QPointF(x, rect.bottom()), seed, 0.5),
+        if self._two:
+            x, end = lower.left() - 11.0, rect.bottom() - below
+            sketch.stroke(p, sketch.line(QPointF(x, rect.top()), QPointF(x, end), seed, 0.5),
                           QColor(215, 52, 43, 120), 1.2, False)
         else:
             self._bullet(p, QRectF(rect.left() + 14, rect.center().y() - 11, 22, 22), seed,
@@ -490,6 +500,11 @@ class _RowPen(QStyledItemDelegate):
         p.setFont(self._small)
         p.setPen(PENCIL)
         p.drawText(lower, Qt.TextWordWrap, second)
+        if third:
+            p.setFont(self._tiny)
+            p.setPen(RED if index.data(Qt.UserRole + 1) else PENCIL)
+            p.drawText(QRect(rect.left() + 16, rect.bottom() - below - 4, rect.width() - 28, below),
+                       Qt.TextWordWrap, third)
         p.restore()
 
     def _bullet(self, p: QPainter, rect: QRectF, seed: int, chosen: bool) -> None:
@@ -505,7 +520,10 @@ class _RowPen(QStyledItemDelegate):
 
 
 class Rows(QListWidget):
-    """A list on ruled paper. Kinds: game, pair (two languages side by side), save."""
+    """A list on ruled paper.
+
+    Kinds: game, pair (two languages side by side), check (the same with a note below), save.
+    """
 
     def __init__(self, kind: str):
         super().__init__()

@@ -5,6 +5,7 @@ from PySide6.QtWidgets import QButtonGroup, QStackedWidget, QVBoxLayout, QWidget
 
 from . import ink, paper_book, slips
 from .left_page import LeftPage
+from .page_check import CheckPage
 from .page_games import GamesPage
 from .page_notebook import NotebookPage
 from .page_place import PlacePage
@@ -13,6 +14,7 @@ from .page_subtitle import SubtitlePage
 from .page_translation import TranslationPage
 from .page_tv import TvPage
 from .paper_book import Knob, Plan, Tab, Turn
+from .records import Records
 from .saves import Saves
 from .settings import APP_NAME, Settings
 from .talks import History, Notebook
@@ -32,7 +34,8 @@ class SettingsWindow(QWidget):
     sample_requested = Signal()
     intro_requested = Signal()
 
-    def __init__(self, settings: Settings, book: Notebook, history: History, saves: Saves):
+    def __init__(self, settings: Settings, book: Notebook, history: History, saves: Saves,
+                 records: Records | None = None):
         super().__init__()
         self.settings, self.book, self.history = settings, book, history
         self.setWindowTitle(APP_NAME)
@@ -54,6 +57,7 @@ class SettingsWindow(QWidget):
         self.translation = TranslationPage(settings)
         self.tv = TvPage(settings)
         self.saves = SavesPage(settings, saves)
+        self.check = CheckPage(records or Records())
         self.tabs: list[Tab] = []
         self._build_pages()
         self._connect()
@@ -73,7 +77,8 @@ class SettingsWindow(QWidget):
                  ("Defter", "Kelime defterim", "pencil", self.notebook),
                  ("Çeviri", "Çeviri", "talk", self.translation),
                  ("TV", "Televizyonda oyna", "television", self.tv),
-                 ("Kayıt", "Kayıtlarım", "disk", self.saves))
+                 ("Kayıt", "Kayıtlarım", "disk", self.saves),
+                 ("Kontrol", "Çeviri kontrolü", "glass", self.check))
         for number, (name, heading, doodle, page) in enumerate(pages):
             sheet = QWidget()
             lines = QVBoxLayout(sheet)
@@ -180,6 +185,7 @@ class SettingsWindow(QWidget):
         self._pages.setCurrentIndex(number)
         if self._pages.currentWidget().isAncestorOf(self.notebook):
             self.notebook.reload()
+        self.check.reload()
 
     # changes -----------------------------------------------------------------
     def reload(self) -> None:

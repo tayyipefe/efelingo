@@ -23,6 +23,7 @@ from .packs import squeeze
 from .private import KEEP, SAME_PLACE, paint_over
 from .placement import Slots
 from .reading import reread, steady_picture
+from .records import Records
 from .soft_patch import soft_patch
 from .beside import scene_around
 from .talk import TalkPlaces, spoken_line
@@ -131,6 +132,7 @@ class SubtitleWorker(QThread):
     def __init__(self, service: TranslationService, profile: dict, window_title: str):
         super().__init__()
         self._service, self._profile, self._title = service, profile, window_title
+        self.records = Records()        # for the page that shows how well it goes
         self._running, self.paused = True, False
         self._generation = 0
         self._picture = None  # newest whole game picture, for the area picker
@@ -360,10 +362,8 @@ class SubtitleWorker(QThread):
             once.answers.update(zip(numbers, results))
             self._show_whole(once)
             for number, result in zip(numbers, results):
-                engine = ("önbellek" if result.cached else "Argos" if result.offline
-                          else "Gemini" if service.online_ready() else "Qwen")
-                log.info("EKRAN %s | OCR %.0f ms, çeviri %.2f sn | %s => %s", engine, read_ms,
-                         time.monotonic() - asked_at, texts[number], result.text)
+                self._note("Ekran", once.blocks[number].text, texts[number], result, service,
+                           read_ms, asked_at)
 
     def _show_whole(self, once: OnceView) -> None:
         answers = dict(once.answers)
@@ -526,6 +526,8 @@ class SubtitleWorker(QThread):
                 known = self._service.known(speech.reading)
             if known:
                 speech.take(Answer(known, False, now), speech.version)
+                self.records.add("Konuşma", speech.text, speech.reading, known, "Paket",
+                                 self._screen_ms, 0.0)
             else:
                 self._pool.submit(self._translate_speech, speech, speech.version, self._service,
                                   now, self._screen_ms)
@@ -559,6 +561,8 @@ class SubtitleWorker(QThread):
             speech.take(Answer(turkish, offline, now), version)
             log.info("KONUŞMA %s | OCR %.0f ms, cevap %.2f sn | %s => %s => %s", engine, read_ms,
                      now - asked_at, speech.text, source, turkish or "-")
+            self.records.add("Konuşma", speech.text, source, turkish, engine, read_ms,
+                             now - asked_at)
             self.wake.set()
 
     @staticmethod
@@ -728,9 +732,13 @@ class SubtitleWorker(QThread):
                         place.answer = Answer(rough.text, True, now)
                 engine = ("cevap yok" if place.answer is None else "Argos" if result is None
                           else "önbellek" if result.cached else result.engine)
+                turkish = place.answer.text if place.answer else ""
                 log.info("RESİM %s | OCR %.0f ms, cevap %.2f sn | %s => %s => %s", engine, read_ms,
                          now - asked_at, place.block.text, result.source if result else "-",
-                         place.answer.text if place.answer else "-")
+                         turkish or "-")
+                if turkish or result is None:   # an engine that saw no text there is no fault
+                    self.records.add("Yazı", place.block.text, result.source if result else "",
+                                     turkish, engine, read_ms, now - asked_at)
             self._note_doubt([r for p, r in zip(places, results) if not p.clear])
         except Exception:
             log.exception("Resimler okunamadı")
@@ -835,10 +843,17 @@ class SubtitleWorker(QThread):
         for (key, text), result in zip(sources.items(), results):
             known.put(key, (result.text, result.offline, time.monotonic()))
             if result.text:
-                engine = ("önbellek" if result.cached else "Argos" if result.offline
-                          else "Gemini")
-                log.info("EKRAN %s | OCR %.0f ms, çeviri %.2f sn | %s => %s", engine, read_ms,
-                         time.monotonic() - asked_at, text, result.text)
+                self._note("Ekran", key, text, result, service, read_ms, asked_at)
+
+    def _note(self, kind: str, read: str, text: str, result, service: TranslationService,
+              read_ms: float, asked_at: float) -> None:
+        """For the log and for the page that shows how well it goes."""
+        engine = ("önbellek" if result.cached else "Argos" if result.offline
+                  else "Gemini" if service.online_ready() else "Qwen")
+        took = time.monotonic() - asked_at
+        log.info("%s %s | OCR %.0f ms, çeviri %.2f sn | %s => %s", kind.upper(), engine, read_ms,
+                 took, text, result.text)
+        self.records.add(kind, read, text, result.text, engine, read_ms, took)
 
     def _emit_screen(self, shape) -> None:
         height, width = self._size = shape[:2]
@@ -906,19 +921,18 @@ class SubtitleWorker(QThread):
             piece = cut_text(self._picture, box, min(box[3], LINE_HEIGHT * height))
 
         def job():
-            started = time.perf_counter()
+            asked_at = time.monotonic()
             result = service.read_many([piece], [text])[0] if piece else None
             result = result or service.translate(text)
-            took = (time.perf_counter() - started) * 1000
             if generation != self._generation or not result.text:
                 return  # a newer subtitle is already on screen
             self.translated.emit(result.text, result.offline, spot)
             self._said = (text, result.text)
             self.said.emit(text, result.text, spot.box if spot else None)
             self.talked.emit(f"{generation}-{id(service)}", text, result.text)
-            engine = "önbellek" if result.cached else "Argos" if result.offline else "Gemini"
-            log.info("%s | OCR %.0f ms, çeviri %.0f ms, toplam %.2f sn | %s => %s", engine,
-                     ocr_ms, took, time.monotonic() - first_seen, text, result.text)
+            log.info("toplam %.2f sn", time.monotonic() - first_seen)
+            self._note("Altyazı", text, getattr(result, "source", text), result, service, ocr_ms,
+                       asked_at)
 
         self._pool.submit(job)
 

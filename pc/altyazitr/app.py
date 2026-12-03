@@ -24,6 +24,7 @@ from .patch_file import PatchError, read_patch
 from .place_editor import PlaceEditor
 from .private import PrivateWords
 from .recall_card import RecallCard
+from .records import Records
 from .saves import Saves
 from .settings import APP_DIR, APP_NAME, GENERAL, Settings
 from .settings_window import SettingsWindow
@@ -94,7 +95,9 @@ class AltyaziApp(QObject):
         self.history, self.book = History(), Notebook(APP_DIR / "defter.json")
         self._usage = Usage(APP_DIR / "usage.json")
         self.saves = Saves(APP_DIR / "kayitlar.json")
-        self.window = SettingsWindow(self.settings, self.book, self.history, self.saves)
+        self.records = Records()
+        self.window = SettingsWindow(self.settings, self.book, self.history, self.saves,
+                                     self.records)
         self._state = "Başlıyor"
         self._editor: PlaceEditor | None = None
         self._intro: Intro | None = None
@@ -257,6 +260,8 @@ class AltyaziApp(QObject):
             self.window.show_talk(talk.english, talk.turkish)
         if self.window.notebook.isVisible():
             self.window.notebook.reload()
+        if self.window.check.isVisible():
+            self.window.check.reload()
 
     def _toggle_hidden(self) -> None:
         self._hidden = not self._hidden
@@ -390,6 +395,7 @@ class AltyaziApp(QObject):
     def _start_worker(self) -> None:
         worker = SubtitleWorker(self._make_service(), self.settings.profile,
                                 self.settings.data["window_title"])
+        worker.records = self.records
         worker.translated.connect(self.overlay.show_text)
         worker.cleared.connect(self.overlay.hide_text)
         worker.hide_subtitle.connect(self.overlay.hide_text)

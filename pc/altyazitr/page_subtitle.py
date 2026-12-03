@@ -7,6 +7,14 @@ from .settings import Settings
 from .window_page import Page
 from .window_parts import note, part
 
+KEYS = (("F", "Ekranın tamamını bir kez çevirir. Yeniden basınca kapanır."),
+        ("R", "Son sözü iki dilde gösterir. Yeniden basınca bir öncekini gösterir."),
+        ("K", "Son konuşmayı deftere kaydeder."),
+        ("L", "Altyazı dilini değiştirir."),
+        ("M", "Okunan yazıları değiştirir."),
+        ("H", "Türkçeyi gizler ve geri getirir."),
+        ("T", "Çeviriyi duraklatır ve sürdürür."))
+
 
 class SubtitlePage(Page):
     def __init__(self, settings: Settings):
@@ -70,6 +78,9 @@ class SubtitlePage(Page):
         form.addRow("Kutu rengi", self.background)
         form.addRow("Kutu doluluğu", self._row(self.opacity, self.opacity_label))
         form.addRow("Yazı boyutu", self.font_size)
+        form.addRow(part("Oyundaki tuşlar"))
+        for letter, text in KEYS:
+            form.addRow(f"Ctrl+Alt+{letter}", note(text))
         self.scroll(form)
         self.reload()
 
