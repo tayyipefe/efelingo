@@ -2,6 +2,7 @@
 import ctypes
 import sys
 import threading
+import time
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QRect, Qt, QTimer, Signal
@@ -28,6 +29,8 @@ from .settings_window import SettingsWindow
 from .single_instance import SingleInstance
 from .talks import History, Notebook
 from .translation import ArgosTranslator, GeminiTranslator, TranslationService, build_prompt
+from .tv_control import TvControl
+from .tv_link import pack_for_tv
 from .usage import Usage
 from .window_finder import Rect, find_game_window
 from .worker import SubtitleWorker
@@ -35,6 +38,7 @@ from .worker import SubtitleWorker
 SAMPLE = "Gandalf: Tanrı aşkına! Thorin, ona haritayı göster!"
 SAMPLE_SPOT = Spot((0.25, 0.82, 0.5, 0.045), (30, 26, 22))
 SAMPLE_MS = 5000
+TV_QUIET = 600.0      # seconds without a question of the television
 STATUS_MS = 1500     # how often the open window shows the newest state
 LANGUAGES = (("both", "İkisi birden"), ("tr", "Yalnız Türkçe"),
              ("english_first", "Önce İngilizce"))
@@ -95,6 +99,11 @@ class AltyaziApp(QObject):
         self._worker: SubtitleWorker | None = None
         self._picker: AreaPicker | None = None
         self._build_tray()
+        self.tv = TvControl(self.settings, self._translate_for_tv, lambda: pack_for_tv(self._pack))
+        self._tv_rest = QTimer(self, interval=60_000)
+        self._tv_rest.timeout.connect(self._rest_for_tv)
+        self._tv_rest.start()
+        self._connect_tv()
         self.problem.connect(self._show_problem)
         self.window.look_changed.connect(self._apply_look)
         self.window.engine_changed.connect(self._apply_engine)
@@ -365,9 +374,38 @@ class AltyaziApp(QObject):
         worker.moved.connect(self.overlay.follow)
         worker.moved.connect(self.full.follow)
         worker.talked.connect(self.history.add)
+        worker.said.connect(self.tv.show)
         worker.status.connect(self._set_status)
         self._worker = worker
         worker.start()
+
+    # the television -----------------------------------------------------------------
+    def _connect_tv(self) -> None:
+        page = self.window.tv
+        page.changed.connect(self.tv.apply)
+        page.chosen.connect(self.tv.choose)
+        page.search_requested.connect(self.tv.look_for)
+        page.connect_requested.connect(self.tv.connect_now)
+        page.pack_requested.connect(self.tv.send_pack)
+        self.tv.found.connect(page.show_found)
+        self.tv.told.connect(page.state.setText)
+        self.tv.apply()
+
+    def _translate_for_tv(self, texts: list[str]) -> list[str]:
+        service = self._service
+        if service is None:
+            return [""] * len(texts)
+        service.game_started()       # the model of this computer may sleep
+        return [answer.text for answer in service.translate_many(texts)]
+
+    def _rest_for_tv(self) -> None:
+        """The graphics card is free again when the television has been quiet for long."""
+        at = self.tv.asked_at
+        if at is None or time.monotonic() - at < TV_QUIET:
+            return
+        self.tv.asked_at = None
+        if self._service is not None and not (self._worker and self._worker.sees_game):
+            self._service.game_ended()
 
     def _apply_look(self) -> None:
         self.overlay.apply(self.settings.profile)
@@ -437,6 +475,7 @@ class AltyaziApp(QObject):
 
     def close(self) -> None:
         self._hotkeys.close()
+        self.tv.close()
         self.window.save_now()
         if self._builder is not None:
             self._builder.stop()

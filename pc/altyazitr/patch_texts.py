@@ -49,6 +49,9 @@ class PatchTexts:
     def __len__(self) -> int:
         return len(self._texts)
 
+    def all(self) -> dict[int, str]:
+        return dict(self._texts)
+
     def find(self, text: str, repair: bool = True) -> tuple[str, str] | None:
         """(Turkish, the English it belongs to)"""
         seen = _plain(text)

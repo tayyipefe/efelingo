@@ -30,6 +30,7 @@ class LinkServer(
     private val pool = Executors.newFixedThreadPool(4)
     private var wrong = 0
     private var lockedUntil = 0L
+    private var lockMs = LOCK_MS
     val port get() = socket!!.localPort
 
     fun start() {
@@ -94,10 +95,15 @@ class LinkServer(
             val now = System.currentTimeMillis()
             if (now < lockedUntil) return 429 to JSONObject()
             if (body.optString("code") != code()) {
-                if (++wrong >= TRIES) { lockedUntil = now + LOCK_MS; wrong = 0 }
+                if (++wrong >= TRIES) {
+                    lockedUntil = now + lockMs
+                    lockMs = minOf(2 * lockMs, LONGEST_LOCK_MS)    // guessing all codes would take years
+                    wrong = 0
+                }
                 return 403 to JSONObject()
             }
             wrong = 0
+            lockMs = LOCK_MS
         }
         return 200 to handle(path, body)
     }
@@ -130,9 +136,10 @@ class LinkServer(
     }
 
     companion object {
-        const val MOST = 2_000_000
+        const val MOST = 12_000_000     // the texts of a whole game
         private const val TRIES = 10
         private const val LOCK_MS = 60_000L
+        private const val LONGEST_LOCK_MS = 3_600_000L
     }
 }
 

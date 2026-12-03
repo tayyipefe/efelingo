@@ -354,7 +354,7 @@ def test_status_row_without_gemini_has_no_count(window):
 
 
 # the notebook -----------------------------------------------------------------------
-TITLES = ["Oyunlar", "Altyazı", "Yer", "Defter", "Çeviri", "Kayıt"]
+TITLES = ["Oyunlar", "Altyazı", "Yer", "Defter", "Çeviri", "TV", "Kayıt"]
 
 
 def see(window):
@@ -373,7 +373,7 @@ def test_the_window_is_the_notebook_itself(window):
 
 
 def test_every_page_has_a_divider(window):
-    assert [t.text() for t in window.tabs][:6] == TITLES
+    assert [t.text() for t in window.tabs] == TITLES
     for number, tab in enumerate(window.tabs):
         tab.click()
         assert window.page() == number and tab.isChecked()

@@ -160,3 +160,14 @@ def test_the_turkish_goes_on_while_nothing_is_read(make):
     worker._running = True
     worker._rest(4.0)
     assert worker.seen[-1][1] == []
+
+
+def test_what_is_shown_is_told_to_the_television(make):
+    worker, said = make(), []
+    worker.said.connect(lambda *what: said.append(what))
+    watch(worker, 2.0, ONE)
+    watch(worker, 3.5)
+    english, turkish, box = said[0]
+    assert (english, turkish) == ("line 1", "cümle 1")
+    assert 0.75 < box[1] < 0.85 and 0.2 < box[0] < 0.5
+    assert said[1] == ("", "", None) and len(said) == 2

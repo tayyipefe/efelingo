@@ -122,6 +122,7 @@ class SubtitleWorker(QThread):
     hide_subtitle = Signal()
     moved = Signal(object)      # picture Rect
     talked = Signal(str, str, str)  # key, English and Turkish of something that was said
+    said = Signal(str, str, object)  # English, Turkish and place of what is shown now
     status = Signal(str)
 
     def __init__(self, service: TranslationService, profile: dict, window_title: str):
@@ -147,6 +148,7 @@ class SubtitleWorker(QThread):
         self._newer_picture = None     # gives a newer one between two readings
         self._slots, self._patches = Slots(), 0
         self._talks, self._speech = TalkPlaces(), Conversation()
+        self._said = ("", "")
         self._hidden: list[tuple] = []  # boxes of names that are kept, and when they were read
         self.wake = threading.Event()  # a new answer waits to be shown
         self._english_at = time.monotonic()  # when clear English was last read
@@ -159,6 +161,10 @@ class SubtitleWorker(QThread):
         self._full, self._places = (GridWatch(), ScreenTracker()), CaptionTracker()
         self._speech = Conversation()
         self._doubt_gap = self._doubt_after = 0.0
+
+    @property
+    def sees_game(self) -> bool:
+        return self._game_seen is not None
 
     def picture(self):
         return None if self._picture is None else self._picture.copy()
@@ -370,6 +376,7 @@ class SubtitleWorker(QThread):
         speech = self._speech.show(now)
         if speech is not None:
             items.append(self._speech_item(speech, picture, now))
+        self._tell_now(speech)
         self._blocks = [p.block for p in shown] + ([speech.block] if speech else [])
         how = self._profile["menus"]
         for caption in shown:
@@ -466,6 +473,18 @@ class SubtitleWorker(QThread):
                              speech.answer.text)
         return self._caption_item(caption, [caption], self._profile["language"] != "tr", picture,
                                   now)
+
+    def _tell_now(self, speech: Speech | None) -> None:
+        """For a television: only what changed."""
+        now = ("", "", None)
+        if speech is not None:
+            x, y, w, h = speech.block.box
+            height, width = self._size
+            now = (speech.source or speech.text, speech.answer.text,
+                   (x / width, y / height, w / width, h / height))
+        if now[:2] != self._said:
+            self._said = now[:2]
+            self.said.emit(*now)
 
     def _is_talk(self, text: str, box, now: float) -> bool:
         return self._talks.decide(text, box, (self._size[1], self._size[0]), now)
@@ -773,6 +792,8 @@ class SubtitleWorker(QThread):
             if generation != self._generation or not result.text:
                 return  # a newer subtitle is already on screen
             self.translated.emit(result.text, result.offline, spot)
+            self._said = (text, result.text)
+            self.said.emit(text, result.text, spot.box if spot else None)
             engine = "önbellek" if result.cached else "Argos" if result.offline else "Gemini"
             log.info("%s | OCR %.0f ms, çeviri %.0f ms, toplam %.2f sn | %s => %s", engine,
                      ocr_ms, took, time.monotonic() - first_seen, text, result.text)
@@ -787,3 +808,4 @@ class SubtitleWorker(QThread):
         self._newer_picture = None
         self.screen.emit([])
         self.cleared.emit()
+        self._tell_now(None)

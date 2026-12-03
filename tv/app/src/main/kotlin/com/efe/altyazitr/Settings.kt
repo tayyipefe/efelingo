@@ -60,5 +60,16 @@ class Settings(private val context: Context) {
             .groupBy { it.game }.map { (_, same) -> same.reduce { a, b -> a + b } }.filter { it.game.isNotEmpty() }.sortedBy { it.game }
     }
 
-    fun pack(): GamePack = packs().firstOrNull { it.game == game } ?: GamePack()
+    fun savePack(game: String, json: String, patch: String) {
+        val name = squeeze(game).ifEmpty { "oyun" }
+        packsFolder.resolve("$name.json").writeText(json)
+        packsFolder.resolve("$name.patch").apply { if (patch.isEmpty()) delete() else writeText(patch) }
+    }
+
+    /** The texts of the chosen game; a patch is large, so it is read only here. */
+    fun pack(): GamePack {
+        val pack = packs().firstOrNull { it.game == game } ?: return GamePack()
+        val patch = packsFolder.resolve("${squeeze(game).ifEmpty { "oyun" }}.patch")
+        return if (patch.exists()) pack.with(PatchTexts(PatchTexts.parse(patch.readText()))) else pack
+    }
 }

@@ -41,6 +41,7 @@ class EyeService : Service() {
     @Volatile private var running = false
     private var loop: Thread? = null
     @Volatile private var translator: Translator? = null
+    @Volatile private var pack = GamePack()
     @Volatile private var conversation = Conversation()
     private val pool = ThreadPoolExecutor(3, 3, 1, TimeUnit.MINUTES, ArrayBlockingQueue(64), ThreadPoolExecutor.DiscardOldestPolicy())
     private val sender = ThreadPoolExecutor(1, 1, 1, TimeUnit.MINUTES, ArrayBlockingQueue(8), ThreadPoolExecutor.DiscardOldestPolicy())
@@ -121,24 +122,30 @@ class EyeService : Service() {
         got.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() { ui.post { tell("Ekran okuma durduruldu"); stopSelf() } }
         }, ui)
-        val pack = settings.pack()
         val local = DeviceEngine().also { device = it }
-        val engines = mutableListOf<Engine>()
-        settings.laptop.takeIf { it.contains(':') && settings.laptopToken.isNotEmpty() }?.let {
-            engines += LaptopEngine(it.substringBefore(':'), it.substringAfter(':').toIntOrNull() ?: 0, settings.laptopToken)
-        }
-        if (settings.geminiKey.isNotEmpty()) engines += GeminiEngine(settings.geminiKey, pack)
-        engines += local
-        translator = Translator(pack, TextCache(settings.cacheFile), engines)
+        pack = settings.pack()
+        chooseEngines()
         tell("Çeviri dili hazırlanıyor (ilk seferde yaklaşık 30 MB iner)")
         local.prepare { problem ->
             tell(if (problem == null) "Çalışıyor" else "Çeviri dili indirilemedi. İnternete bağlı mısın?")
             if (problem != null) Log.w(TAG, "model", problem)
         }
-        loop = Thread({ read(got, pack) }, "eye-loop").apply { start() }
+        if (settings.task == "solo") openDoor()
+        loop = Thread({ read(got) }, "eye-loop").apply { start() }
     }
 
-    private fun read(source: MediaProjection, pack: GamePack) {
+    /** A laptop translates best; without one Gemini, and without that this device. */
+    private fun chooseEngines() {
+        val engines = mutableListOf<Engine>()
+        settings.laptop.takeIf { it.contains(':') && settings.laptopToken.isNotEmpty() }?.let {
+            engines += LaptopEngine(it.substringBefore(':'), it.substringAfter(':').toIntOrNull() ?: 0, settings.laptopToken)
+        }
+        if (settings.geminiKey.isNotEmpty()) engines += GeminiEngine(settings.geminiKey, pack)
+        device?.let { engines += it }
+        translator = Translator(pack, TextCache(settings.cacheFile), engines)
+    }
+
+    private fun read(source: MediaProjection) {
         val reader = Reader()
         var eye: Eye? = null
         try {
@@ -152,7 +159,7 @@ class EyeService : Service() {
             eye = if (settings.method == "codec") CodecEye(source, wide, tall / 16 * 16, metrics.densityDpi)
             else PlainEye(source, wide, tall, metrics.densityDpi)
             Log.i(TAG, "Yakalama başladı: ${wide}x$tall, yöntem ${settings.method}")
-            watch(eye, reader, pack)
+            watch(eye, reader)
         } catch (problem: Exception) {
             Log.e(TAG, "Okuma durdu", problem)
             tell("Okuma durdu: ${problem.message}")
@@ -162,7 +169,7 @@ class EyeService : Service() {
         }
     }
 
-    private fun watch(eye: Eye, reader: Reader, pack: GamePack) {
+    private fun watch(eye: Eye, reader: Reader) {
         val tracker = TalkTracker()
         val change = ChangeWatch()
         val (top, bottom) = settings.band
@@ -203,7 +210,7 @@ class EyeService : Service() {
             }
             for (talk in tracker.feed(lines, began, reader.slow)) {
                 conversation.add(talk)
-                ask(talk, pack)
+                ask(talk)
             }
             if (settings.watch) {
                 val text = "okuma ${reader.lastMs} ms\n" + lines.joinToString("\n") { it.text }
@@ -233,7 +240,7 @@ class EyeService : Service() {
         }
     }
 
-    private fun ask(talk: Talk, pack: GamePack) {
+    private fun ask(talk: Talk) {
         val version = talk.version
         val english = pack.fixSpeaker(talk.english)
         val begun = now()
@@ -315,21 +322,28 @@ class EyeService : Service() {
     private fun about() = mapOf("app" to "Efelingo", "kind" to "tv", "name" to settings.deviceName, "port" to LINK_PORT)
 
     private fun startScreen() {
+        if (openDoor()) tell("Altyazı bekleniyor. Kod: ${settings.code}")
+    }
+
+    /** Lets the laptop in: it sends subtitles, texts of a game, or helps to translate. */
+    private fun openDoor(): Boolean {
         lock = (applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager)
             .createMulticastLock("efelingo").apply { setReferenceCounted(false); acquire() }
-        try {
+        return try {
             server = LinkServer(LINK_PORT, { settings.code }, ::about, ::received).also { it.start() }
             finder = FindAnswer(::about).also { it.start() }
-            tell("Altyazı bekleniyor. Kod: ${settings.code}")
+            true
         } catch (problem: Exception) {
             Log.w(TAG, "server", problem)
-            tell("Ağa bağlanılamadı: ${problem.message}")
+            if (settings.task == "screen") tell("Ağa bağlanılamadı: ${problem.message}")
+            false
         }
     }
 
     private fun received(path: String, body: JSONObject): JSONObject {
         when (path) {
             "/subtitle" -> {
+                if (settings.task != "screen") return JSONObject().put("ok", false).put("solo", true)
                 val turkish = if (body.optBoolean("hide")) "" else body.optString("turkish").take(600)
                 val english = body.optString("english").take(600)
                 if (turkish.isNotEmpty()) last = english to turkish
@@ -342,18 +356,33 @@ class EyeService : Service() {
                 tell("Çalışıyor")
             }
             "/hello" -> {        // a laptop that may be asked for translations
-                val address = body.optString("address")
-                settings.laptop = "$address:${body.optInt("port")}"
-                settings.laptopToken = body.optString("token")
-                settings.laptopName = body.optString("name")
+                val token = body.optString("token")
+                val address = "${body.optString("address")}:${body.optInt("port")}"
+                // another laptop takes the place only after the old one was removed on this screen
+                if (token.length < 16 || settings.laptopToken.isNotEmpty() && settings.laptopToken != token) {
+                    tell("Başka bir laptop bağlanmak istedi. Önce Bağlantı sayfasında eskisini sil.")
+                    return JSONObject().put("ok", false).put("taken", true)
+                }
+                settings.laptop = address
+                settings.laptopToken = token
+                settings.laptopName = body.optString("name").take(40)
+                if (translator != null) chooseEngines()
                 tell("${settings.laptopName} bağlandı")
             }
             "/pack" -> {
-                val text = body.optJSONObject("pack")?.toString() ?: return JSONObject().put("ok", false)
-                val pack = GamePack.parse(text)
+                val data = body.optJSONObject("pack") ?: return JSONObject().put("ok", false)
+                val patch = data.optString("patch")
+                data.remove("patch")
+                val pack = GamePack.parse(data.toString())
                 if (pack.game.isEmpty()) return JSONObject().put("ok", false)
-                settings.packsFolder.resolve(squeeze(pack.game) + ".json").writeText(text)
-                return JSONObject().put("ok", true).put("lines", pack.size)
+                settings.savePack(pack.game, data.toString(), patch)
+                val all = pack.size + PatchTexts.parse(patch).size
+                if (translator != null && pack.game == settings.game) {
+                    this.pack = settings.pack()
+                    chooseEngines()
+                }
+                tell("${pack.game}: $all yazı geldi")
+                return JSONObject().put("ok", true).put("lines", all)
             }
             "/note" -> ui.post { overlay?.showNote(body.optString("text").take(120)) }
             else -> return JSONObject().put("ok", false)

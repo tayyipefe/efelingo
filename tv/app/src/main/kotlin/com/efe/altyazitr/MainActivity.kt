@@ -123,7 +123,10 @@ class MainActivity : Activity() {
             Page("Bağlantı", "Laptop ve telefon", listOf(
                 Row.Info { "Bu ekranın kodu: ${settings.code}     Adresi: ${address()}" },
                 Row.Action("Laptop", { settings.laptopName.ifEmpty { "bağlı değil" } }) {
-                    toast("Laptopta Efelingo > TV sayfasını aç ve bu ekranın kodunu yaz. Önce burada \"Yalnız ekran\" ile BAŞLAT'a bas.")
+                    if (settings.laptopToken.isEmpty()) say("Önce burada BAŞLAT'a bas. Sonra laptopta Efelingo'nun TV sayfasını aç, \"Ara\"ya bas ve bu ekranın kodunu yaz.")
+                    else AlertDialog.Builder(this).setMessage("${settings.laptopName} silinsin mi?")
+                        .setPositiveButton("Sil") { _, _ -> settings.laptop = ""; settings.laptopToken = ""; settings.laptopName = ""; stopIfWorks(); book.invalidate() }
+                        .setNegativeButton("Vazgeç", null).show()
                 },
                 Row.Info { "Laptop bağlanınca çeviriyi laptoptaki yama, Gemini ve Qwen yapar; laptop kapalıysa bu cihaz kendisi çevirir." },
                 Row.Action("Televizyonu bul", { settings.tvName.ifEmpty { "seçilmedi" } }) { findTv() },
@@ -210,7 +213,7 @@ class MainActivity : Activity() {
                     ask("Televizyon bulunamadı. Adresini yaz (örnek 192.168.1.20)", settings.tv.substringBefore(':'), false) {
                         if (it.isNotBlank()) { settings.tv = "${it.trim()}:$LINK_PORT"; settings.tvName = it.trim() }
                     }
-                } else AlertDialog.Builder(this).setTitle("Televizyonu seç").setItems(found.map { "${it.name} (${it.address})" }.toTypedArray()) { _, n ->
+                } else AlertDialog.Builder(this).setTitle("Televizyonu seç (adresi televizyonda yazanla aynı olmalı)").setItems(found.map { "${it.name} (${it.address})" }.toTypedArray()) { _, n ->
                     settings.tv = "${found[n].address}:${found[n].port}"
                     settings.tvName = found[n].name
                     book.invalidate()

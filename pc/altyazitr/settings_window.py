@@ -11,6 +11,7 @@ from .page_place import PlacePage
 from .page_saves import SavesPage
 from .page_subtitle import SubtitlePage
 from .page_translation import TranslationPage
+from .page_tv import TvPage
 from .paper_book import Knob, Plan, Tab, Turn
 from .saves import Saves
 from .settings import APP_NAME, Settings
@@ -51,6 +52,7 @@ class SettingsWindow(QWidget):
         self.place = PlacePage(settings)
         self.notebook = NotebookPage(settings, book, history)
         self.translation = TranslationPage(settings)
+        self.tv = TvPage(settings)
         self.saves = SavesPage(settings, saves)
         self.tabs: list[Tab] = []
         self._build_pages()
@@ -66,10 +68,11 @@ class SettingsWindow(QWidget):
         group = QButtonGroup(self)
         group.setExclusive(True)
         pages = (("Oyunlar", "Oyunlarım", "gamepad", self.games),
-                 ("Altyazı", "Altyazı", "television", self.subtitle),
+                 ("Altyazı", "Altyazı", "lines", self.subtitle),
                  ("Yer", "Altyazının yeri", "pin", self.place),
                  ("Defter", "Kelime defterim", "pencil", self.notebook),
                  ("Çeviri", "Çeviri", "talk", self.translation),
+                 ("TV", "Televizyonda oyna", "television", self.tv),
                  ("Kayıt", "Kayıtlarım", "disk", self.saves))
         for number, (name, heading, doodle, page) in enumerate(pages):
             sheet = QWidget()
@@ -101,6 +104,7 @@ class SettingsWindow(QWidget):
         self.translation.key_requested.connect(self.ask_key)
         self.saves.replaced.connect(self._settings_replaced)
         self.saves.changed.connect(self._save_timer.start)
+        self.tv.changed.connect(self._save_timer.start)
         self.saves.intro_requested.connect(self.intro_requested)
 
     # the paper ------------------------------------------------------------------

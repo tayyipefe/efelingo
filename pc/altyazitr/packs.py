@@ -72,6 +72,14 @@ class GamePack:
     def patched(self) -> int:
         return len(self._patch)
 
+    @property
+    def patch_texts(self) -> dict[int, str]:
+        return self._patch.all()
+
+    @property
+    def pairs(self) -> list[list[str]]:
+        return [[english, turkish] for _, english, turkish in self._lines]
+
     def _add(self, english: str, turkish: str) -> bool:
         key = squeeze(english)
         if not key or not turkish.strip() or key in self._exact:

@@ -14,19 +14,20 @@ class GamePack(
     val names: List<String> = emptyList(),
     val terms: Map<String, String> = emptyMap(),
     private val lines: List<Pair<String, String>> = emptyList(),
+    private val patch: PatchTexts = PatchTexts(),
 ) {
     private val keys = lines.map { squeeze(it.first) }
     private val exact = HashMap<String, Int>().also { map -> keys.forEachIndexed { n, k -> if (k.isNotEmpty()) map.putIfAbsent(k, n) } }
     private val index = HashMap<String, MutableList<Int>>().also { map ->
         keys.forEachIndexed { n, k -> grams(k).forEach { map.getOrPut(it) { mutableListOf() } += n } }
     }
-    val size get() = lines.size
+    val size get() = lines.size + patch.size
 
     private fun grams(key: String) = if (key.length < 3) emptySet() else (0..key.length - 3).map { key.substring(it, it + 3) }.toSet()
 
     fun find(english: String): String? {
         val (speaker, body) = splitSpeaker(english)
-        val found = findBody(body) ?: return null
+        val found = findBody(body) ?: patch.find(body) ?: return null
         return if (speaker == null) found else "${speaker}: $found"
     }
 
@@ -59,7 +60,10 @@ class GamePack(
     private fun squeezeLook(name: String) = squeeze(name).replace('i', 'l').replace('1', 'l').replace('0', 'o')
 
     operator fun plus(more: GamePack) = GamePack(
-        game.ifEmpty { more.game }, (names + more.names).distinct(), terms + more.terms, more.lines + lines)
+        game.ifEmpty { more.game }, (names + more.names).distinct(), terms + more.terms, more.lines + lines,
+        if (patch.size > 0) patch else more.patch)
+
+    fun with(patch: PatchTexts) = GamePack(game, names, terms, lines, patch)
 
     companion object {
         fun parse(text: String): GamePack {

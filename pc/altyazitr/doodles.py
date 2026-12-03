@@ -26,6 +26,10 @@ def television() -> list[QPainterPath]:
             _line(54, 76, 56, 88, 3), _line(22, 64, 78, 64, 4), _line(32, 55, 68, 55, 5)]
 
 
+def lines() -> list[QPainterPath]:
+    return [sketch.box(QRectF(8, 30, 84, 44), 4), _line(20, 46, 80, 46, 2), _line(20, 60, 62, 60, 5)]
+
+
 def pin() -> list[QPainterPath]:
     return [_curve((50, 92), (34, 66), (24, 48), (26, 28), (50, 14), (74, 28), (76, 48), (66, 66),
                    (50, 92)), sketch.ring(QRectF(40, 32, 20, 20), 2)]
@@ -71,7 +75,8 @@ def star() -> list[QPainterPath]:
             _line(38, 40, 50, 8, 10)]
 
 
-ALL = {f.__name__: f for f in (gamepad, television, pin, pencil, talk, disk, glass, robot, star)}
+ALL = {f.__name__: f for f in (gamepad, television, lines, pin, pencil, talk, disk, glass, robot,
+                                star)}
 
 
 def draw(p: QPainter, name: str, rect: QRectF, color: QColor, width: float = 1.6) -> None:

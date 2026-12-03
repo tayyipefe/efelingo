@@ -63,6 +63,8 @@ DEFAULTS = {
     "requests_per_minute": 15,  # the limit of free Gemini keys
     "window_title": "PS Remote Play",
     "intro": True,              # the opening film
+    "tv": {"address": "", "port": 8765, "name": "", "code": "", "send": False, "help": False,
+           "token": ""},        # Efelingo on a television
     "active_profile": GENERAL["game"],
     "profiles": [GENERAL, HOBBIT],
 }
