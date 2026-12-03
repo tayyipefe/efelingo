@@ -81,15 +81,27 @@ def make_sound() -> bytes:
     return _wav(track, PEAK)
 
 
+WAY_OUT = 2.1        # seconds
+
+
 def make_whoosh() -> bytes:
-    """The sound of the window that grows out of the film."""
-    track = np.zeros(int(1.4 * RATE))
+    """A notebook comes out of the film, lands and opens with the rustle of paper."""
+    track = np.zeros(int(WAY_OUT * RATE))
     t = np.arange(len(track)) / RATE
-    _add(track, 0, _wind(0.5), 0.5)
-    _add(track, 0.5, _drum(0.8, 48), 0.5)
+    _add(track, 0, _wind(0.6), 0.5)
+    _add(track, 0.7, _drum(0.7, 52), 0.45)
+    for k, long in enumerate((0.34, 0.22, 0.16)):
+        _add(track, 0.95 + 0.24 * k, _rustle(long, k), 0.3 - 0.07 * k)
     for k, note in enumerate((587.3, 880.0, 1174.7)):
-        _add(track, 0.5 + 0.07 * k, _bell(note, 0.8), 0.3)
-    return _wav(track * np.minimum(1, (1.4 - t) / 0.4), SOFT)
+        _add(track, 1.25 + 0.07 * k, _bell(note, 0.7), 0.24)
+    return _wav(track * np.minimum(1, (WAY_OUT - t) / 0.4), SOFT)
+
+
+def _rustle(seconds: float, seed: int) -> np.ndarray:
+    """Paper: noise without its low tones that comes and goes."""
+    noise = np.random.default_rng(seed + 3).standard_normal(int(seconds * RATE))
+    bright = noise - np.convolve(noise, np.ones(9) / 9, "same")
+    return bright * np.sin(np.pi * np.linspace(0, 1, len(bright))) ** 1.6 * 0.5
 
 
 def _wav(track: np.ndarray, peak: float) -> bytes:

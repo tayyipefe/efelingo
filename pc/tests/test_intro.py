@@ -153,26 +153,39 @@ def test_the_film_becomes_transparent_while_it_leaves(film):
     assert seen[0] > 0.98 and seen == sorted(seen, reverse=True) and seen[-1] < 0.2
 
 
-def test_the_window_grows_out_of_the_film(film):
-    window = QPixmap(400, 300)
+def way_out(film):
+    """A green window; gives back the film's picture at a part of its way out."""
+    window = QPixmap(700, 400)
     window.fill(QColor(10, 200, 30))
-    place = QRect(300, 120, 400, 300)
-    film.goal = lambda: (place.translated(film.geometry().topLeft()), window)
+    film.goal = lambda: (QRect(130, 70, 700, 400).translated(film.geometry().topLeft()), window)
     film.start()
     film._timer.stop()
     film.resize(960, 540)
     film.leave()
     film._step()
+    return lambda part: picture(film, film._left + part * EXIT)
 
-    def green(part):
-        shot = picture(film, film._left + part * EXIT)
-        return ((shot[:, 1::3].astype(int) - shot[:, 0::3] > 60)
-                & (shot[:, 1::3].astype(int) - shot[:, 2::3] > 60))
-    early, late = green(0.2).sum(), green(0.99)
-    assert 0 < early < late.sum()
+
+def green(shot):
+    return ((shot[:, 1::3].astype(int) - shot[:, 0::3] > 60)
+            & (shot[:, 1::3].astype(int) - shot[:, 2::3] > 60))
+
+
+def test_the_window_opens_out_of_the_film_like_a_book(film):
+    at = way_out(film)
+    closed, half, late = green(at(0.3)).sum(), green(at(0.66)).sum(), green(at(0.99))
+    assert closed < half < late.sum()
     rows, columns = np.where(late)
-    assert abs(rows.min() - 120) < 6 and abs(columns.min() - 300) < 6
-    assert abs(rows.max() - 419) < 6 and abs(columns.max() - 699) < 6
+    assert abs(rows.min() - 70) < 6 and abs(columns.min() - 130) < 6
+    assert abs(rows.max() - 469) < 6 and abs(columns.max() - 829) < 6
+
+
+def test_first_there_is_a_closed_blue_notebook(film):
+    shot = way_out(film)(0.34).astype(int)
+    blue = (shot[:, 2::3] - shot[:, 0::3] > 25) & (shot[:, 2::3] > 60)
+    rows, columns = np.where(blue)
+    assert blue.sum() > 20000
+    assert abs(columns.mean() - 480) < 60 and abs(rows.mean() - 270) < 40
 
 
 def test_the_hint_is_gone_once_it_leaves(film):
@@ -228,7 +241,7 @@ def test_sound_is_as_long_as_the_film_and_not_too_loud():
 
 def test_the_way_out_has_a_short_soft_sound():
     with wave.open(io.BytesIO(make_whoosh())) as sound:
-        assert 0.8 < sound.getnframes() / sound.getframerate() < 2
+        assert 0.8 < sound.getnframes() / sound.getframerate() <= EXIT + 0.1
         data = np.frombuffer(sound.readframes(sound.getnframes()), np.int16)
     assert 0.1 < np.abs(data).max() / 32767 <= 0.45
 

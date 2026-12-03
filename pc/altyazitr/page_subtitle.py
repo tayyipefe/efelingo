@@ -23,7 +23,8 @@ class SubtitlePage(Page):
         self.scale = Ruler(70, 150)
         self.scale.valueChanged.connect(lambda v: self._set("scale", v / 100))
         self.scale_label = QLabel()
-        self.style_choice = Choice([("Bulanık", "soft"), ("Dolu kutu", "box")])
+        self.style_choice = Choice([("Bulanık", "soft"), ("Dolu kutu", "box"),
+                                    ("Defter kâğıdı", "paper")])
         self.style_choice.changed.connect(lambda v: self._set("style", v))
         self.name_color = ColorBox([("Altın sarısı", "#ffd166"), ("Açık mavi", "#7fd1ff"),
                                     ("Açık yeşil", "#9be36b"), ("Pembe", "#ff9ecb"),

@@ -22,7 +22,7 @@ PROFILE_DEFAULTS = {
     "first_wait": 2.0,          # seconds the English is alone in english_first
     "scale": 1.0,               # letter size in full mode
     "mode": "above",            # above | cover | full
-    "style": "soft",            # soft: English is wiped away | box: filled box (full mode)
+    "style": "soft",            # soft: English is wiped away | box: filled | paper (full mode)
     "background": "auto",       # auto | siyah | koyu gri | lacivert | #rrggbb
     "opacity": 0.80,
     "font_family": "Segoe UI",

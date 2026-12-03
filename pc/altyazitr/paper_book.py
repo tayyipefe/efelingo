@@ -179,6 +179,60 @@ def draw_book(size: QSize, ratio: float = 1.0) -> QPixmap:
     return picture
 
 
+def _soft(x: float) -> float:
+    x = min(1.0, max(0.0, x))
+    return x * x * (3 - 2 * x)
+
+
+def closed_cover(size: QSize) -> QPixmap:
+    """The front of the notebook this window opens from."""
+    plan = Plan.of(size)
+    rect = QRectF(0, 0, plan.cover.right() - plan.spine, plan.cover.height())
+    picture = QPixmap(rect.size().toSize())
+    picture.fill(Qt.transparent)
+    p = QPainter(picture)
+    draw_cover(p, rect, named=True)
+    p.end()
+    return picture
+
+
+def draw_opening(p: QPainter, goal: QRectF, shot: QPixmap, lid: QPixmap, part: float,
+                 middle: QPointF) -> None:
+    """A closed notebook comes up and opens; in the end it is the window `shot` at `goal`."""
+    plan = Plan.of(goal.size().toSize())
+    rise, turn = _soft(part / 0.5), _soft((part - 0.44) / 0.56)
+    spine, wide = plan.spine, plan.cover.right() - plan.spine
+    closed = middle - QPointF(spine + wide / 2, plan.cover.center().y())
+    size = 0.3 + 0.7 * rise
+    ratio = shot.width() / max(1.0, goal.width())
+    p.save()
+    p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
+    p.setOpacity(_soft(part / 0.16))
+    p.translate(middle)
+    p.rotate(-8 * (1 - rise))
+    p.scale(size, size)
+    p.translate(-middle)
+    p.translate(closed * (1 - turn) + goal.topLeft() * turn)
+    right = QRectF(spine, 0, goal.width() - spine, goal.height())
+    p.drawPixmap(right, shot, QRectF(spine * ratio, 0, right.width() * ratio, shot.height()))
+    open_by = math.cos(math.pi * turn)
+    if open_by > 0:
+        target = QRectF(spine, plan.cover.top() - 8 * (1 - open_by), wide * open_by,
+                        plan.cover.height() + 16 * (1 - open_by))
+        p.drawPixmap(target, lid, QRectF(lid.rect()))
+        dark = QColor(8, 12, 30, round(120 * (1 - open_by)))
+    else:
+        far = -open_by
+        target = QRectF(spine - spine * far, -8 * (1 - far), spine * far,
+                        goal.height() + 16 * (1 - far))
+        p.drawPixmap(target, shot, QRectF(0, 0, spine * ratio, shot.height()))
+        target = target.adjusted(target.width() * EDGE / spine, EDGE, 0, -EDGE)
+        dark = QColor(8, 12, 30, round(120 * (1 - far)))
+    if dark.alpha() > 0:
+        p.fillRect(target, dark)
+    p.restore()
+
+
 class Tab(QPushButton):
     """A coloured divider that sticks out of the notebook."""
 

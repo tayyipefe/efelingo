@@ -7,10 +7,12 @@ from PySide6.QtCore import QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
+from . import sketch
 from .beside import GAP, WIDEST, at_own_place, backdrop, stand
 from .looks import best_text_color, parse_color
-from .overlay import (OFFLINE_LABEL, WDA_EXCLUDEFROMCAPTURE, Colors, draw_box, make_colors,
-                      make_font, wrap)
+from .overlay import (OFFLINE_LABEL, WDA_EXCLUDEFROMCAPTURE, Colors, draw_box, draw_text,
+                      make_colors, make_font, wrap)
+from .paper_strip import draw_strip, paper_font
 from .rich_text import cut_lines, draw_rich, even_lines, icon_shapes, line_width, plain_lines, rich_lines
 from .window_finder import Rect, user32
 
@@ -191,7 +193,7 @@ class FullOverlay(QWidget):
         size = wanted = max(MIN_PIXELS, min(line * SOFT_LETTERS, LARGEST * height)
                             * self._profile["scale"])
         while True:
-            font = make_font(self._profile, size)
+            font = self._font(size)
             rich = even_lines(text, font, room, len(item.icons), wide)
             if len(rich) <= BESIDE_LINES or size - 1 < max(MIN_PIXELS, wanted * BESIDE_SMALLEST):
                 return font, cut_lines(rich, BESIDE_LINES + 1)
@@ -205,6 +207,13 @@ class FullOverlay(QWidget):
                     self._is_layer(o) and _shared(one.rect, o.rect) > MAX_SHARED for o in kept):
                 kept.append(one)
         return [p for p in placed if any(p is k for k in kept)]
+
+    @property
+    def _on_paper(self) -> bool:
+        return self._profile["style"] == "paper"
+
+    def _font(self, pixels: float) -> QFont:
+        return paper_font(self._profile, pixels) if self._on_paper else make_font(self._profile, pixels)
 
     def _is_layer(self, placed: Placed) -> bool:
         return placed.beside or self._is_soft(placed.item)
@@ -221,7 +230,7 @@ class FullOverlay(QWidget):
         size = min(line * SOFT_LETTERS, LARGEST * height) * self._profile["scale"]
         smallest = max(MIN_PIXELS, min(size, line) * SOFT_SMALLEST)
         while True:
-            font = make_font(self._profile, max(MIN_PIXELS, size))
+            font = self._font(max(MIN_PIXELS, size))
             metrics = QFontMetrics(font)
             whole = rich_lines(text, font, 10 ** 6, len(item.icons), wide)
             room = max(w, 40) if w >= 6 * line else min(width, max(
@@ -254,7 +263,7 @@ class FullOverlay(QWidget):
         best = None
         size = wanted
         while size >= smallest - 0.5:
-            font = make_font(self._profile, max(size, MIN_PIXELS))
+            font = self._font(max(size, MIN_PIXELS))
             for lines in (wrap(item.text, font, max(own.width() - 2 * MARGIN, 40)),
                           [item.text]):
                 rect = self._grow(own, *_text_size(lines, font), width, height)
@@ -274,7 +283,7 @@ class FullOverlay(QWidget):
     def _squeeze(self, item: Item, own: QRect) -> Placed:
         """No free room: keep the English box and cut the text with an ellipsis."""
         size = max(MIN_PIXELS, min(own.height() * 0.6, 24))
-        font = make_font(self._profile, size)
+        font = self._font(size)
         metrics = QFontMetrics(font)
         lines = wrap(item.text, font, max(own.width() - 2 * MARGIN, 40))
         room = max(1, own.height() // metrics.lineSpacing())
@@ -297,6 +306,9 @@ class FullOverlay(QWidget):
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setPen(Qt.NoPen)
+        if self._on_paper:
+            draw_strip(painter, placed.rect)
+            return
         if self._profile["style"] == "box":
             painter.setBrush(self._box_colors(item).fill)
             painter.drawRoundedRect(QRectF(placed.rect), 8, 8)
@@ -320,6 +332,8 @@ class FullOverlay(QWidget):
         return make_colors({**self._profile, "mode": "above"}, item.background)
 
     def _beside_ink(self, item: Item) -> QColor:
+        if self._on_paper:
+            return sketch.BLUE
         if self._profile["style"] == "box":
             return self._box_colors(item).text
         chosen = self._profile["text_color"]
@@ -336,6 +350,8 @@ class FullOverlay(QWidget):
         return Colors(QColor(0, 0, 0, 0), QColor(*rgb))
 
     def _name_color(self, ink: QColor) -> QColor:
+        if self._on_paper:
+            return sketch.RED
         chosen = self._profile["name_color"]
         if chosen == "text":
             return ink
@@ -348,6 +364,7 @@ class FullOverlay(QWidget):
         painter = QPainter(self)
         # whole-screen boxes are always solid, like cover mode
         look = {**self._profile, "mode": "cover"}
+        pen = {**self._profile, "outline": False, "shadow": False} if self._on_paper else self._profile
         for placed in self._placed:
             if placed.beside:
                 self._paint_backdrop(painter, placed)
@@ -357,8 +374,12 @@ class FullOverlay(QWidget):
             if placed.beside:
                 ink = self._beside_ink(placed.item)
                 draw_rich(painter, placed.rect, placed.rich, placed.font, ink,
-                          self._name_color(ink), self._profile, placed.align,
-                          placed.item.icons)
+                          self._name_color(ink), pen, placed.align, placed.item.icons)
+                continue
+            if self._on_paper:
+                draw_strip(painter, placed.rect)
+                draw_text(painter, placed.rect, placed.lines, placed.font,
+                          Colors(QColor(0, 0, 0, 0), sketch.BLUE), pen)
                 continue
             if self._is_soft(placed.item):
                 ink = self._soft_colors(placed.item).text

@@ -1,8 +1,9 @@
 """A sample subtitle the player drags over the game to choose its place."""
 from PySide6.QtCore import QPoint, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QPainter, QPen
+from PySide6.QtGui import QFontMetrics, QGuiApplication, QPainter
 from PySide6.QtWidgets import QWidget
 
+from . import sketch
 from .overlay import WDA_EXCLUDEFROMCAPTURE
 from .window_finder import Rect, user32
 
@@ -24,9 +25,7 @@ class PlaceEditor(QWidget):
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setCursor(Qt.SizeAllCursor)
-        self._font = QFont("Segoe UI")
-        self._font.setPixelSize(max(16, round(self._height * 0.034)))
-        self._font.setBold(True)
+        self._font = sketch.hand(max(16, round(self._height * 0.03)), True)
         metrics = QFontMetrics(self._font)
         self.resize(metrics.horizontalAdvance(SAMPLE) + 48, metrics.lineSpacing() * 2 + 12)
         x, y = place
@@ -77,15 +76,15 @@ class PlaceEditor(QWidget):
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
-        painter.setBrush(QColor(20, 20, 20, 190))
-        painter.setPen(QPen(QColor("#ffd166"), 2, Qt.DashLine))
-        painter.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 8, 8)
+        rect = QRectF(self.rect())
+        paper = sketch.torn(rect.adjusted(5, 6, -5, -7), 8, 1.8, "lr")
+        sketch.shadow(painter, paper, 5, 50)
+        painter.fillPath(paper, sketch.PAPER)
+        sketch.stroke(painter, sketch.box(rect.adjusted(14, 10, -14, -12), 6), sketch.RED, 1.8)
         half = self.rect().height() // 2
         painter.setFont(self._font)
-        painter.setPen(QColor(255, 244, 214))
-        painter.drawText(self.rect().adjusted(0, 4, 0, -half), Qt.AlignCenter, SAMPLE)
-        small = QFont("Segoe UI")
-        small.setPixelSize(max(12, round(self._font.pixelSize() * 0.6)))
-        painter.setFont(small)
-        painter.setPen(QColor(200, 200, 200))
-        painter.drawText(self.rect().adjusted(0, half, 0, -4), Qt.AlignCenter, HELP)
+        painter.setPen(sketch.BLUE)
+        painter.drawText(self.rect().adjusted(0, 8, 0, 2 - half), Qt.AlignCenter, SAMPLE)
+        painter.setFont(sketch.hand(max(12, round(self._font.pixelSize() * 0.56))))
+        painter.setPen(sketch.PENCIL)
+        painter.drawText(self.rect().adjusted(0, half - 4, 0, -10), Qt.AlignCenter, HELP)

@@ -4,11 +4,11 @@ import sys
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QPoint, QRect, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QIcon, QPainter, QPixmap
+from PySide6.QtCore import QObject, QRect, Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
-from . import slips
+from . import ink, sketch, slips
 from .area_picker import AreaPicker
 from .cache import TranslationCache
 from .full_overlay import FullOverlay
@@ -42,21 +42,30 @@ log = get_logger()
 
 
 def make_icon() -> QIcon:
-    pixmap = QPixmap(64, 64)
-    pixmap.fill(Qt.transparent)
-    painter = QPainter(pixmap)
-    painter.setRenderHint(QPainter.Antialiasing)
-    painter.setBrush(QColor("#e2b13c"))         # a golden speech bubble with an E
-    painter.setPen(Qt.NoPen)
-    painter.drawRoundedRect(2, 4, 60, 46, 14, 14)
-    painter.drawPolygon([QPoint(14, 46), QPoint(34, 46), QPoint(14, 62)])
-    painter.setPen(QColor("#1d1f24"))
-    font = QFont("Segoe UI", weight=QFont.Black)
-    font.setPixelSize(38)
-    painter.setFont(font)
-    painter.drawText(QRect(2, 2, 60, 46), Qt.AlignCenter, "E")
-    painter.end()
-    return QIcon(pixmap)
+    """The closed notebook: blue cardboard, the white edge of the pages, wire and a golden E."""
+    icon = QIcon()
+    for size in (16, 24, 32, 48, 64, 256):
+        pixmap = QPixmap(size, size)
+        pixmap.fill(Qt.transparent)
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.scale(size / 64, size / 64)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(sketch.COVER.darker(125))
+        painter.drawRoundedRect(12, 4, 48, 58, 6, 6)
+        painter.setBrush(sketch.PAPER)
+        painter.drawRect(14, 6, 43, 53)
+        painter.setBrush(sketch.COVER.lighter(125))
+        painter.drawRoundedRect(11, 2, 45, 56, 6, 6)
+        painter.setPen(QPen(QColor("#dfe4ee"), 4, Qt.SolidLine, Qt.RoundCap))
+        for y in (13, 24, 35, 46):
+            painter.drawLine(6, y, 15, y)
+        painter.setPen(sketch.GOLD)
+        painter.setFont(sketch.title(50))
+        painter.drawText(QRect(13, 0, 44, 58), Qt.AlignCenter, "E")
+        painter.end()
+        icon.addPixmap(pixmap)
+    return icon
 
 
 class AltyaziApp(QObject):
@@ -122,6 +131,7 @@ class AltyaziApp(QObject):
     def _build_tray(self) -> None:
         self.tray = QSystemTrayIcon(make_icon())
         menu = QMenu()
+        menu.setStyleSheet(ink.STYLE)
         self._status = QAction("Başlıyor", menu)
         self._status.setEnabled(False)
         self._pause = QAction("Çeviriyi duraklat (Ctrl+Alt+T)", menu, checkable=True)
@@ -211,6 +221,9 @@ class AltyaziApp(QObject):
         gemini = bool(self.settings.gemini_key) and self.settings.data["engine"] == "gemini"
         self.window.show_status(self.settings.profile["game"], self._service.engine_now,
                                 self._usage.left() if gemini else None, self._state)
+        talk = self.history.last()
+        if talk is not None:
+            self.window.show_talk(talk.english, talk.turkish)
         if self.window.notebook.isVisible():
             self.window.notebook.reload()
 

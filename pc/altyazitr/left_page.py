@@ -187,3 +187,7 @@ class LeftPage(QWidget):
         column.addWidget(self.preview)
         column.addWidget(self.live, 1)
         column.addWidget(self.note)
+
+    def resizeEvent(self, event):
+        rest = self.height() - 98 - 128 - self.live.minimumHeight() - 4 * 8
+        self.preview.setFixedHeight(min(226, max(150, rest)))

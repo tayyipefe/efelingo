@@ -41,3 +41,11 @@ def test_settings_stay_where_they_were():
 
 def test_icon_is_drawn(app):
     assert not module.make_icon().pixmap(32, 32).isNull()
+
+
+def test_the_icon_is_a_blue_notebook_in_every_size(app):
+    from altyazitr import app as module
+    for size in (16, 32, 64, 256):
+        picture = module.make_icon().pixmap(size, size).toImage()
+        color = picture.pixelColor(picture.width() * 8 // 10, picture.height() * 8 // 10)
+        assert picture.width() == size and color.blue() > color.red() + 20

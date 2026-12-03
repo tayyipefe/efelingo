@@ -1,9 +1,10 @@
 """Draw the subtitle area with the mouse on a frozen game frame."""
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen
+from PySide6.QtGui import QColor, QFontMetrics, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
+from . import sketch
 from .settings import APP_NAME
 
 MIN_SIZE = 0.02  # smaller drags are treated as slips
@@ -73,11 +74,14 @@ class AreaPicker(QWidget):
         left, top, right, bottom = self._draft or self._region
         area = QRectF(view.x() + left * view.width(), view.y() + top * view.height(),
                       (right - left) * view.width(), (bottom - top) * view.height())
-        painter.fillRect(area, QColor(255, 60, 60, 50))
-        painter.setPen(QPen(QColor(255, 60, 60), 2))
-        painter.drawRect(area)
-        painter.setFont(QFont("Segoe UI", 12, QFont.Bold))
-        banner = self.rect().adjusted(0, 0, 0, -(self.height() - 38))
-        painter.fillRect(banner, QColor(0, 0, 0, 180))
-        painter.setPen(Qt.white)
-        painter.drawText(banner, Qt.AlignCenter, HELP)
+        painter.fillRect(area, QColor(255, 255, 255, 26))
+        sketch.stroke(painter, sketch.box(area, 4, 1.0, 7), sketch.RED, 3.0)
+        font = sketch.hand(17)
+        wide = QFontMetrics(font).horizontalAdvance(HELP) + 60
+        slip = QRectF((self.width() - wide) / 2, 10, wide, 44)
+        paper = sketch.torn(slip, 5, 2.0, "lr")
+        sketch.shadow(painter, paper, 6, 40)
+        painter.fillPath(paper, sketch.PAPER)
+        painter.setFont(font)
+        painter.setPen(sketch.BLUE)
+        painter.drawText(slip, Qt.AlignCenter, HELP)

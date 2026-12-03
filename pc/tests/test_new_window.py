@@ -143,7 +143,7 @@ def test_preview_can_be_drawn_in_every_choice(window):
     window.resize(900, 640)
     for language in ("both", "tr", "english_first"):
         for place in ("up", "down", "own"):
-            for style in ("soft", "box"):
+            for style in ("soft", "box", "paper"):
                 for mode in ("full", "above", "cover"):
                     window.settings.profile.update(language=language, place=place, style=style,
                                                    mode=mode)
@@ -476,3 +476,19 @@ def test_names_on_the_dividers_fit(window):
     see(window)
     for tab in window.tabs:
         assert tab.text_room() >= QFontMetrics(sketch.hand(13, True)).horizontalAdvance(tab.text())
+
+
+def test_the_left_page_has_room_for_everything(window):
+    see(window)
+    for size in ((1240, 780), (1170, 680)):
+        window.resize(*size)
+        QApplication.processEvents()
+        page = window.left
+        assert page.preview.geometry().bottom() <= page.live.geometry().top(), size
+        assert page.live.geometry().bottom() <= page.note.geometry().top(), size
+        assert page.note.geometry().bottom() <= page.height(), size
+
+
+def test_notebook_paper_can_be_chosen_for_the_game(window):
+    click_choice(window.subtitle.style_choice, "paper")
+    assert window.settings.profile["style"] == "paper"

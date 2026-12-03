@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QLabel, QWidget
 from . import doodles, sketch
 from .looks import parse_color
 from .overlay import Colors, draw_text, make_colors, make_font
+from .paper_strip import draw_strip, paper_font
 from .rich_text import draw_rich, line_width, rich_lines
 from .settings import Settings
 from .sketch import BLUE, MARKER, PENCIL
@@ -194,7 +195,8 @@ class Preview(QWidget):
                  height: int) -> None:
         full = profile["mode"] == "full"
         size = 20 * (profile["scale"] if full else profile["font_size"] / 30)
-        font = make_font(profile, size)
+        paper = full and profile["style"] == "paper"
+        font = paper_font(profile, size) if paper else make_font(profile, size)
         lines = rich_lines(TURKISH, font, width - 40)
         wide = round(max(line_width(x, font) for x in lines)) + 24
         tall = QFontMetrics(font).lineSpacing() * len(lines) + 6
@@ -208,6 +210,11 @@ class Preview(QWidget):
             rect.moveLeft(round(min(max(0, x * width - wide / 2), width - wide)))
             edge = round(y * height)
             rect.moveTop(min(max(0, edge if y < 0.5 else edge - tall), height - tall))
+        if paper:
+            draw_strip(painter, rect)
+            draw_rich(painter, rect, lines, font, BLUE, sketch.RED,
+                      {**profile, "outline": False, "shadow": False}, "center")
+            return
         boxed = not full or profile["style"] == "box"
         look = {**profile, "mode": "above" if both else "cover"}
         colors = make_colors(look, SCENE_COLOR)

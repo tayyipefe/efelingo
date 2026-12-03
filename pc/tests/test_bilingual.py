@@ -195,3 +195,49 @@ def test_next_text_at_the_same_place_stands_on_the_same_side(make):
     above = overlay.place([old])[0].rect.bottom()
     placed = overlay.place([old, new])
     assert [p.item for p in placed] == [new] and placed[0].rect.bottom() == above
+
+
+# notebook paper -----------------------------------------------------------------------
+def paper_pixels(overlay, rect):
+    picture = overlay.grab().toImage()
+    spots = [picture.pixelColor(x, y) for x in range(rect.left() + 14, rect.right() - 14, 3)
+             for y in range(rect.top() + 6, rect.bottom() - 6, 3)]
+    light = [c for c in spots if c.lightness() > 225 and c.alpha() == 255]
+    ink = [c for c in spots if c.blue() > c.red() + 40 and c.alpha() == 255]
+    return len(light) / len(spots), len(ink)
+
+
+def test_notebook_paper_beside_the_english(make):
+    overlay, one = make(style="paper"), talk()
+    overlay.show_items([one])
+    placed = overlay.place([one])[0]
+    light, ink = paper_pixels(overlay, placed.rect)
+    assert light > 0.4 and ink > 20
+    assert placed.rect.bottom() < english(one).top()
+
+
+def test_notebook_paper_over_the_english(make):
+    overlay, one = make(style="paper", language="tr"), talk()
+    one = Item(one.text, one.box, one.background, one.line_height, False)
+    overlay.show_items([one])
+    rect = overlay.place([one])[0].rect
+    light, ink = paper_pixels(overlay, rect)
+    assert light > 0.3 and ink > 20 and rect.contains(english(one).center())
+
+
+def test_paper_is_written_on_by_hand_unless_the_player_chose_letters(make):
+    from altyazitr import sketch
+    plain, chosen = make(style="paper"), make(style="paper", font_family="Arial")
+    assert plain.place([talk()])[0].font.family() == sketch.hand(10).family()
+    assert chosen.place([talk()])[0].font.family() == "Arial"
+    assert make(style="soft").place([talk()])[0].font.family() == "Segoe UI"
+
+
+def test_the_name_on_paper_is_red(make):
+    overlay, one = make(style="paper"), talk("CAL: Yardıma ihtiyacım var!")
+    overlay.show_items([one])
+    rect = overlay.place([one])[0].rect
+    picture = overlay.grab().toImage()
+    red = sum(1 for x in range(rect.left(), rect.right(), 2) for y in range(rect.top(), rect.bottom(), 2)
+              if picture.pixelColor(x, y).red() > picture.pixelColor(x, y).blue() + 80)
+    assert red > 15

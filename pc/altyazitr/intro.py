@@ -13,12 +13,13 @@ from PySide6.QtWidgets import QWidget
 from .intro_script import LENGTH, SCENES, credit_place, scene_at
 from .intro_sound import make_sound, make_whoosh
 from .log import get_logger
+from .paper_book import closed_cover, draw_opening
 
 SOUND_FILE = "jenerik-1.wav"     # another number when the music changes
-EXIT_FILE = "gecis-1.wav"
+EXIT_FILE = "gecis-2.wav"
 STEP_MS = 16
-EXIT = 1.4                       # seconds in which the window grows out of the film
-GROWN = 0.55                     # part of it after which the window has its size
+EXIT = 2.1                       # seconds in which the notebook comes out of the film and opens
+GROWN = 0.82                     # part of it after which the notebook is open
 DARK_MS = 80                     # the dark screen is there before anything is prepared
 SPARKS = 60
 BAR = 0.115                      # height of the black bars above and below
@@ -55,7 +56,7 @@ class Intro(QWidget):
         self.at = 0.0
         self.goal = lambda: None         # (place on the screen, picture) of the window
         self._leaving, self._left = False, None
-        self._last, self._window = None, None
+        self._last, self._window, self._lid = None, None, None
         self._clock = QElapsedTimer()
         self._timer = QTimer(self, interval=STEP_MS, timerType=Qt.PreciseTimer)
         self._timer.timeout.connect(self._tick)
@@ -155,6 +156,8 @@ class Intro(QWidget):
         self._sound(EXIT_FILE, lambda: make_whoosh())
         self.opening.emit()
         self._window = self.goal()
+        if self._window is not None:
+            self._lid = closed_cover(self._window[0].size())
         self.raise_()
         if not self._clock.isValid():
             self._clock.start()
@@ -205,45 +208,26 @@ class Intro(QWidget):
             self._hint(p, w, h, bar)
 
     def _way_out(self, p: QPainter, w: int, h: int, part: float) -> None:
-        """The last picture falls back, the window comes out of it in a frame of gold."""
-        grown = _smooth(part / GROWN)
+        """The last picture falls back, a closed notebook comes out of it and opens."""
+        back = _smooth(part / 0.42)
         p.fillRect(0, 0, w, h, Qt.black)
-        p.setOpacity(1 - 0.75 * grown)
-        zoom = 1 + 0.12 * grown
+        p.setOpacity(1 - 0.8 * back)
+        zoom = 1 + 0.12 * back
         p.drawPixmap(QRectF(w / 2 - w * zoom / 2, h / 2 - h * zoom / 2, w * zoom, h * zoom),
                      self._last, QRectF(self._last.rect()))
         p.setOpacity(1)
         middle = QPointF(w / 2, h / 2)
+        glow = QRadialGradient(middle, h * 0.75)
+        light = math.sin(math.pi * min(1.0, part / 0.8))
+        glow.setColorAt(0, QColor(255, 206, 120, round(120 * light)))
+        glow.setColorAt(1, QColor(255, 206, 120, 0))
+        p.fillRect(0, 0, w, h, glow)
         self._burst(p, middle, h, part)
         if self._window is None:
             return
         place, shot = self._window
         goal = QRectF(QRect(place).translated(-self.geometry().topLeft()))
-        size = 0.35 + 0.65 * grown
-        center = middle + (goal.center() - middle) * grown
-        rect = QRectF(center.x() - goal.width() * size / 2, center.y() - goal.height() * size / 2,
-                      goal.width() * size, goal.height() * size)
-        seen = _smooth(part / 0.3)
-        p.setBrush(Qt.NoBrush)
-        fading = 1 - _smooth((part - 0.5) / 0.4)
-        for wide, strength in ((0.05, 16), (0.03, 26), (0.014, 60), (0.004, 200)):
-            p.setPen(QPen(QColor(255, 205, 120, round(strength * seen * fading)), h * wide,
-                          Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-            p.drawRoundedRect(rect, 8, 8)
-        p.setOpacity(seen)
-        p.drawPixmap(rect, shot, QRectF(shot.rect()))
-        p.setOpacity(1)
-        shine = (part - 0.35) / 0.4
-        if 0 < shine < 1:
-            x = rect.left() + rect.width() * (1.3 * shine - 0.15)
-            light = QRadialGradient(QPointF(x, rect.center().y()), rect.height() * 0.6)
-            light.setColorAt(0, QColor(255, 240, 200, round(70 * math.sin(math.pi * shine))))
-            light.setColorAt(1, QColor(255, 240, 200, 0))
-            p.save()
-            p.setClipRect(rect)
-            p.setCompositionMode(QPainter.CompositionMode_Plus)
-            p.fillRect(rect, light)
-            p.restore()
+        draw_opening(p, goal, shot, self._lid, part / GROWN, middle)
 
     def _burst(self, p: QPainter, middle: QPointF, h: int, part: float) -> None:
         p.setPen(Qt.NoPen)
