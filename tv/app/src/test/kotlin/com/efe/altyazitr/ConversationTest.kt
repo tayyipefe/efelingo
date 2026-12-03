@@ -31,6 +31,16 @@ class ConversationTest {
         assertNull(c.show(6.9))
     }
 
+    @Test fun aTurkishThatComesFarTooLateIsLeftOut() {
+        val c = Conversation()
+        val one = talk("We have to go.", 0.0, gone = 2.0)
+        val two = talk("They are here.", 11.0)
+        c.add(one); c.add(two)
+        c.answer(one, "Gitmeliyiz.", 1)
+        c.answer(two, "Buradalar.", 1)
+        assertEquals("nine seconds after its English it would only be in the way", two, c.show(11.5))
+    }
+
     @Test fun whenTheGameIsAheadReadingTimeIsEnough() {
         val c = Conversation()
         val one = talk("We have to go.", 0.0, gone = 6.0)

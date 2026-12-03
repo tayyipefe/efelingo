@@ -78,4 +78,12 @@ class TalkTrackerTest {
         tracker.own = "Gizli haritayi onlardan once bulmaliyiz."
         repeat(3) { assertTrue(tracker.feed(read("Gizli haritayi onlardan once bulmaliyiz."), 0.2 * it).isEmpty()) }
     }
+
+    @Test fun ourOwnTurkishOfAMomentAgoIsNotReadBackEither() {
+        val tracker = TalkTracker()
+        tracker.own = "Gizli haritayi onlardan once bulmaliyiz."
+        tracker.own = "Beni takip et!"
+        tracker.own = ""
+        repeat(3) { assertTrue(tracker.feed(read("Gizli haritayi onlardan once bulmaliyiz."), 0.2 * it).isEmpty()) }
+    }
 }

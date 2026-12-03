@@ -24,7 +24,11 @@ class DeviceEngine : Engine {
     /** Fetches the language model the first time; tells how it went. */
     fun prepare(done: (Exception?) -> Unit) {
         client.downloadModelIfNeeded(DownloadConditions.Builder().build())
-            .addOnSuccessListener { ready = true; done(null) }
+            .addOnSuccessListener {
+                client.translate("Hello.")      // the first sentence takes seconds, so it is not one of the game
+                ready = true
+                done(null)
+            }
             .addOnFailureListener { done(it) }
     }
 

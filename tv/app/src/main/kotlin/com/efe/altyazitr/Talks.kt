@@ -17,13 +17,20 @@ class Talk(@Volatile var english: String, var box: Box, val bornAt: Double) {
 private const val SAME = 0.75f
 private const val SETTLED = 0.9f
 private const val OWN = 0.7f
+private const val OWNS = 3
 private const val GROWTH = 3
 private const val MIN_PART = 8
 private val WHOLE = Regex("""[.!?…]['"”’)]*$""")
 
 /** Turns readings of the screen into talks: waits until a text stands still, forgives a miss. */
 class TalkTracker {
-    @Volatile var own = ""            // the Turkish that stands on the screen, never read back
+    /** The Turkish that stands on the screen is never read back; a picture may still show the one before. */
+    @Volatile var own = ""
+        set(value) {
+            if (value.isNotEmpty() && value != owns.firstOrNull()) owns = (listOf(value) + owns).take(OWNS)
+            field = value
+        }
+    @Volatile private var owns = emptyList<String>()
 
     private class Seen(var line: Line, val since: Double) {
         var talk: Talk? = null
@@ -82,8 +89,8 @@ class TalkTracker {
     }
 
     private fun isOwn(text: String): Boolean =
-        looksTurkish(text) || own.isNotEmpty() && (similarity(squeeze(text), squeeze(own)) >= OWN ||
-            squeeze(text).let { it.length >= MIN_PART && it in squeeze(own) })
+        looksTurkish(text) || owns.any { own -> similarity(squeeze(text), squeeze(own)) >= OWN ||
+            squeeze(text).let { it.length >= MIN_PART && it in squeeze(own) } }
 
     private fun same(a: String, b: String): Boolean {
         if (similarity(a, b) >= SAME) return true
@@ -97,6 +104,7 @@ private const val MARGIN = 0.25       // between two looks at the screen
 private const val SHORTEST = 1.0      // every Turkish stays at least this long
 private const val PATIENCE = 6.0      // without an answer before the next talk may go first
 private const val CATCH_UP = 2.0      // when the next talk waits longer, reading time is enough
+private const val TOO_LATE = 8.0      // after its English is gone a Turkish is only in the way
 private const val FORGET = 40
 
 fun readingTime(text: String): Double = 0.8 + 0.045 * text.length
@@ -137,7 +145,9 @@ class Conversation {
         for (talk in talks) {
             if (talk.over || talk.shownAt != null) continue
             val turkish = talk.turkish
-            if (turkish == null) {
+            if (now - (talk.goneAt ?: now) > TOO_LATE) {
+                talk.over = true
+            } else if (turkish == null) {
                 if (now - talk.bornAt < PATIENCE) return null   // its turn comes first
             } else if (turkish.isEmpty()) {
                 talk.over = true

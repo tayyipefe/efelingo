@@ -1,0 +1,98 @@
+# Efelingo'yu televizyona kurma
+
+Kurulacak dosya: **`Efelingo-TV.apk`** (bu klasörde). Aynı dosya telefona da kurulur.
+
+Üç yol var. **En kolayı 1. yol**, çünkü izinleri de kendisi verir.
+
+---
+
+## 1. yol: Bilgisayardan (önerilen)
+
+**Televizyonda bir kez yapılacaklar:**
+
+1. **Ayarlar > Sistem > Hakkında**'ya gir.
+2. En alttaki **Android TV OS derlemesi** (Build) yazısına **7 kez** bas. "Artık geliştiricisiniz" yazar.
+3. Geri dön: **Ayarlar > Sistem > Geliştirici seçenekleri**.
+4. **USB hata ayıklama**'yı aç. Yalnızca **Kablosuz hata ayıklama** varsa onu aç.
+5. **Ayarlar > Ağ ve internet > Wi-Fi ağın** sayfasındaki **IP adresi**ni not al (örnek: 192.168.1.20).
+
+**Bilgisayarda:**
+
+1. Bilgisayar ve televizyon aynı Wi-Fi'da olsun.
+2. Bu klasördeki **`TVye-Kur.bat`** dosyasına çift tıkla.
+3. **W** yazıp Enter'a bas, sonra televizyonun adresini yaz.
+4. Televizyonda "Hata ayıklamaya izin verilsin mi?" çıkınca **Her zaman izin ver** de.
+5. Bitince Efelingo televizyonda kendiliğinden açılır.
+
+Kurulum iki soru sorar, istersen ikisine de E de:
+
+- *Her BAŞLAT'ta çıkan soru bir daha çıkmasın mı?*
+- *Kumandadaki bir tuşla bütün ekranı çevirmek ister misin?*
+
+İş bitince televizyonda **USB hata ayıklama**'yı yeniden kapat. Açık kalırsa aynı ağdaki biri televizyona bağlanmayı deneyebilir.
+
+## 2. yol: Flaş bellekle
+
+1. `Efelingo-TV.apk` dosyasını flaşa kopyala, flaşı televizyona tak.
+2. Televizyonda bir dosya yöneticisi aç. Yoksa Play Store'dan "File Commander" gibi birini kur.
+3. Flaştaki dosyayı aç. "Bilinmeyen uygulama" uyarısında dosya yöneticisine izin ver ve **Yükle** de.
+4. Efelingo'yu aç: **Yardım > Üstte gösterme izni**. Ayar açılırsa Efelingo'yu aç konumuna getir.
+5. Ayar televizyonunda gizliyse 1. yolu bir kez çalıştır; izni o verir.
+
+## 3. yol: Telefondan
+
+1. Hem telefona hem televizyona Play Store'dan **Send Files to TV** kur.
+2. `Efelingo-TV.apk` dosyasını telefona at, oradan televizyona gönder.
+3. Sonrası 2. yolun 3. adımından devam eder.
+
+---
+
+## Nasıl oynanır?
+
+Efelingo'da **Görev** üç tane. Yukarıdan başla, olmazsa bir alttakine geç.
+
+### A. Televizyon kendisi okusun: "Tek başına"
+
+1. PS Remote Play **televizyonda** kurulu olmalı. (Play Store'da yoksa B'ye geç.)
+2. Efelingo'yu aç, görev **Tek başına**, **BAŞLAT**. Sorulursa **Tüm ekran** deyip izin ver.
+3. Ana ekran tuşuna bas, Remote Play'i aç, oyna. Türkçe oyunun üstünde çıkar.
+
+İlk BAŞLAT'ta çeviri dili iner (yaklaşık 30 MB).
+
+### B. Laptop okusun, Türkçesi televizyonda çıksın: "Yalnız ekran"
+
+1. Televizyonda görev **Yalnız ekran**, **BAŞLAT**. Ekranda adres ve 4 rakam yazar.
+2. Laptopta Remote Play ve Efelingo açık olsun. Efelingo'da **TV** sayfası:
+   **Televizyonu ara**, listeden seç, 4 rakamı yaz, **Bağlan**.
+3. **Altyazıyı televizyona gönder**'i işaretle.
+
+### C. Telefon okusun: "Okuyucu"
+
+1. Televizyonda görev **Yalnız ekran**, **BAŞLAT**.
+2. Telefona da `Efelingo-TV.apk` kur. Görev **Okuyucu**.
+3. **Bağlantı** sayfasında televizyonu bul, kodunu yaz, sonra **BAŞLAT**.
+4. Telefonda Remote Play'i aç.
+
+> B ve C'de oyunu televizyondan görmek için PS5 televizyona kabloyla bağlı olabilir.
+> Remote Play bağlıyken PS5'in televizyona görüntü vermeye devam edip etmediğini henüz denemedik.
+
+## Çeviri daha iyi olsun
+
+Televizyonun kendi çevirisi kaba olur. Üç şekilde iyileşir:
+
+| Ne yapılır | Ne kazanırsın |
+| --- | --- |
+| Laptopta **TV** sayfası: **Bu oyunun yazılarını gönder** | Oyunun yaması televizyona kopyalanır, laptop kapalıyken de çalışır |
+| Laptopta **Televizyona çeviride yardım et**, sonra **Bağlan** | Cümleler laptoptaki yama, Gemini ya da Qwen ile çevrilir |
+| Televizyonda **Okuma > Gemini anahtarı** | Laptop olmadan Gemini çevirir |
+
+## Sorun çıkarsa
+
+| Sorun | Çözüm |
+| --- | --- |
+| "Görüntü siyah geliyor" | **Okuma > Okuma yolu: Uyumluluk**. Yine siyahsa B ya da C |
+| Türkçe hiç görünmüyor | **Yardım > Üstte gösterme izni** verilmiş mi bak |
+| Laptop televizyonu bulamıyor | İkisi aynı Wi-Fi'da mı? Adresi elle de yazabilirsin |
+| Windows "ağ izni" soruyor | Yalnız **Özel ağlar**'a izin ver |
+| "Başka laptop kayıtlı" | Televizyonda **Bağlantı > Laptop** satırından eskisini sil |
+| Önce oyunsuz denemek istiyorum | **BAŞLAT**, sonra **Deneme sahnesi** |
