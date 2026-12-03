@@ -106,7 +106,7 @@ class MainActivity : Activity() {
                 Row.Action("Örnek altyazı") { sample() })),
             Page("Görünüm", "Altyazının görünüşü", listOf(
                 Row.Choice("Arka plan", listOf("soft" to "Koyu kutu", "paper" to "Defter kâğıdı"), { settings.style }) { settings.style = it },
-                Row.Choice("Yer", listOf("above" to "İngilizcenin üstü", "bottom" to "En alt", "top" to "En üst"), { settings.place }) { settings.place = it },
+                Row.Choice("Yer", listOf("below" to "İngilizcenin altı", "above" to "Üstü", "bottom" to "En alt", "top" to "En üst"), { settings.place }) { settings.place = it },
                 Row.Choice("Yazı boyu", listOf("80" to "Küçük", "100" to "Orta", "125" to "Büyük", "155" to "Çok büyük"), { settings.size.toString() }) { settings.size = it.toInt() },
                 Row.Choice("İngilizcesi de", listOf("no" to "Görünmesin", "yes" to "Altına yazılsın"), { if (settings.english) "yes" else "no" }) { settings.english = it == "yes" },
                 Row.Action("Örnek altyazı") { sample() })),

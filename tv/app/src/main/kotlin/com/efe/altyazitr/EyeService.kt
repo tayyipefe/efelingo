@@ -352,7 +352,8 @@ class EyeService : Service() {
                     val v = List(4) { b.optDouble(it, 0.0).toFloat().coerceIn(0f, 1f) }
                     Box(v[0], v[1], v[2], v[3])
                 }
-                ui.post { overlay?.show(turkish, if (settings.english) english else "", at) }
+                val place = Place.sent(body.optString("place"), body.optDouble("move", 0.0))
+                ui.post { overlay?.show(turkish, if (settings.english) english else "", at, place) }
                 tell("Çalışıyor")
             }
             "/hello" -> {        // a laptop that may be asked for translations
@@ -428,7 +429,7 @@ class EyeService : Service() {
         @Volatile var last: Pair<String, String>? = null
         fun sample(turkish: String, english: String) {
             val service = self ?: return
-            service.ui.post { service.overlay?.show(turkish, english, Box(0.3f, 0.86f, 0.4f, 0.05f)) }
+            service.ui.post { service.overlay?.show(turkish, english, Box(0.3f, 0.84f, 0.4f, 0.05f)) }
             service.ui.postDelayed({ service.overlay?.show("") }, 5000)
         }
 

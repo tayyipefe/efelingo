@@ -27,6 +27,7 @@ class Overlay(context: Context, private val settings: Settings) : View(context) 
     private var turkish = ""
     private var english = ""
     private var where: Box? = null
+    private var place: Place? = null        // chosen on the laptop for this game
     private var ceiling: Float? = null      // highest English seen lately, so the Turkish does not jump
     private var patches: List<Patch> = emptyList()
     private var debug = ""
@@ -35,8 +36,9 @@ class Overlay(context: Context, private val settings: Settings) : View(context) 
     @Volatile var covered: Box? = null
         private set
 
-    fun show(turkish: String, english: String = "", where: Box? = null) {
-        if (turkish == this.turkish && where == this.where && english == this.english) return
+    fun show(turkish: String, english: String = "", where: Box? = null, place: Place? = null) {
+        if (turkish == this.turkish && where == this.where && english == this.english && place == this.place) return
+        this.place = place
         this.turkish = turkish
         this.english = english
         this.where = where
@@ -67,32 +69,37 @@ class Overlay(context: Context, private val settings: Settings) : View(context) 
         if (debug.isNotEmpty()) drawDebug(c)
     }
 
+    /** Makes the letters a little smaller before the Turkish gives up its place under the English. */
     private fun drawTalk(c: Canvas) {
+        val place = place ?: Place(settings.place)
+        if (place.kind == "below") {
+            for (size in listOf(0.040f, 0.037f, 0.034f, 0.031f)) if (drawTalk(c, place, size, 0.88f)) return
+            drawTalk(c, Place("above"), 0.040f, 0.66f)
+        } else drawTalk(c, place, 0.040f, 0.66f)
+    }
+
+    private fun drawTalk(c: Canvas, place: Place, letters: Float, room: Float): Boolean {
         val paper = settings.style == "paper"
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = if (paper) Sketch.hand else Typeface.create("sans-serif", Typeface.BOLD)
-            textSize = height * 0.040f * settings.size / 100f
+            textSize = height * letters * settings.size / 100f
             isFakeBoldText = paper          // the pen of the handwriting is too thin for a room
         }
-        var lines = wrap(turkish, paint, width * 0.66f)
+        var lines = wrap(turkish, paint, width * room)
         while (lines.size > 3 && paint.textSize > height * 0.026f) {
             paint.textSize *= 0.92f
-            lines = wrap(turkish, paint, width * 0.66f)
+            lines = wrap(turkish, paint, width * room)
         }
         val small = TextPaint(paint).apply { isFakeBoldText = false; textSize = paint.textSize * 0.62f; typeface = Typeface.create("sans-serif", Typeface.NORMAL) }
-        val extra = if (settings.english && english.isNotEmpty()) wrap(english, small, width * 0.66f) else emptyList()
+        val extra = if (settings.english && english.isNotEmpty()) wrap(english, small, width * room) else emptyList()
         val step = paint.fontSpacing
         val tall = lines.size * step + extra.size * small.fontSpacing + (if (extra.isEmpty()) 0f else step * 0.12f)
         val wide = max(lines.maxOf { Sketch.measure(paint, it) }, extra.maxOfOrNull { Sketch.measure(small, it) } ?: 0f)
         val padX = step * 0.45f
         val padY = step * 0.16f
         val middle = where?.let { it.centerX * width } ?: (width / 2f)
-        var bottom = when (settings.place) {
-            "top" -> height * 0.06f + tall + 2 * padY
-            "bottom" -> height * 0.975f
-            else -> where?.let { min(it.y, ceiling ?: it.y) * height - step * 0.35f } ?: (height * 0.93f)
-        }
-        bottom = bottom.coerceIn(tall + 2 * padY + 4, height - 4f)
+        val top = place.top(where, ceiling, (tall + 2 * padY) / height) ?: return false
+        val bottom = top * height + tall + 2 * padY
         val left = (middle - wide / 2).coerceIn(padX + 4, max(padX + 4, width - wide - padX - 4))
         val box = RectF(left - padX, bottom - tall - 2 * padY, left + wide + padX, bottom)
         covered = Box(box.left / width, box.top / height, box.width() / width, box.height() / height)
@@ -125,6 +132,7 @@ class Overlay(context: Context, private val settings: Settings) : View(context) 
             Sketch.write(c, text, left + (wide - Sketch.measure(small, text)) / 2, y, small)
             y += small.fontSpacing
         }
+        return true
     }
 
     private fun drawPatch(c: Canvas, patch: Patch) {

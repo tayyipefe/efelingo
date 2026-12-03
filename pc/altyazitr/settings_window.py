@@ -192,7 +192,7 @@ class SettingsWindow(QWidget):
         self.games.reload()
         self.notebook.reload()
         self.saves.reload()
-        for page in (self.subtitle, self.place, self.translation):
+        for page in (self.subtitle, self.place, self.translation, self.tv):
             page.reload()
         self.left.preview.update()
 
@@ -212,7 +212,7 @@ class SettingsWindow(QWidget):
             self._engine_timer.start()
 
     def _game_opened(self) -> None:
-        for page in (self.subtitle, self.place, self.translation):
+        for page in (self.subtitle, self.place, self.translation, self.tv):
             page.reload()
         self.left.preview.update()
         self._save_timer.start()

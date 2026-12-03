@@ -66,6 +66,8 @@ Efelingo'da **Görev** üç tane. Yukarıdan başla, olmazsa bir alttakine geç.
 2. Laptopta Remote Play ve Efelingo açık olsun. Efelingo'da **TV** sayfası:
    **Televizyonu ara**, listeden seç, 4 rakamı yaz, **Bağlan**.
 3. **Altyazıyı televizyona gönder**'i işaretle.
+4. Yazının yeri oyuna uymuyorsa aynı sayfada **Yazının televizyondaki yeri** çubuğunu oynat.
+   Yazı televizyonda anında kayar. Her oyunun yeri ayrı saklanır.
 
 ### C. Telefon okusun: "Okuyucu"
 

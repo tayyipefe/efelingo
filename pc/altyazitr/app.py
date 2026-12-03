@@ -395,6 +395,7 @@ class AltyaziApp(QObject):
         page.search_requested.connect(self.tv.look_for)
         page.connect_requested.connect(self.tv.connect_now)
         page.pack_requested.connect(self.tv.send_pack)
+        page.moved.connect(self.tv.sample)
         self.tv.found.connect(page.show_found)
         self.tv.told.connect(page.state.setText)
         self.tv.apply()

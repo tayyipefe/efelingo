@@ -143,6 +143,17 @@
           "minItems": 2,
           "maxItems": 2
         },
+        "tv_place": {
+          "enum": ["below", "above", "fixed"]
+        },
+        "tv_moves": {
+          "type": "object",
+          "properties": {
+            "below": { "type": "integer", "minimum": -100, "maximum": 100 },
+            "above": { "type": "integer", "minimum": -100, "maximum": 100 },
+            "fixed": { "type": "integer", "minimum": -100, "maximum": 100 }
+          }
+        },
         "tone": {
           "type": "string"
         },

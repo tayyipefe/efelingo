@@ -3,7 +3,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QRegularExpressionValidator
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QListWidgetItem, QVBoxLayout
 
-from .ink import Button, Check, Rows
+from .ink import Button, Check, Choice, Rows, Ruler
 from .settings import Settings
 from .sketch import BLUE
 from .window_page import Page
@@ -18,6 +18,7 @@ class TvPage(Page):
     search_requested = Signal()
     connect_requested = Signal()
     pack_requested = Signal()
+    moved = Signal()              # the place of the Turkish, show it
 
     def __init__(self, settings: Settings):
         super().__init__(settings)
@@ -30,6 +31,11 @@ class TvPage(Page):
         self.send = Check("Altyazıyı televizyona gönder")
         self.help = Check("Televizyona çeviride yardım et")
         self.pack = Button("Bu oyunun yazılarını gönder")
+        self.stand = Choice([("İngilizcenin altı", "below"), ("Üstü", "above"), ("Sabit yer", "fixed")])
+        self.move_ruler, self.look = Ruler(-100, 100), Button("Televizyonda göster")
+        self.stand.changed.connect(self._stand_chosen)
+        self.move_ruler.valueChanged.connect(self._ruler_moved)
+        self.look.clicked.connect(self.moved)
         self.search.clicked.connect(self._search)
         self.list.currentItemChanged.connect(self._picked)
         self.address.textChanged.connect(lambda v: self._keep("address", v.strip()))
@@ -54,6 +60,12 @@ class TvPage(Page):
         column.addWidget(self.send)
         column.addWidget(note("Oyunu bu laptop okur, Türkçesi televizyonda çıkar. Televizyonda "
                               "görev \"Yalnız ekran\" olmalı."))
+        column.addWidget(part("Yazının televizyondaki yeri"))
+        column.addLayout(self._row(self.stand))
+        column.addLayout(self._row(QLabel("Yukarı"), self.move_ruler, QLabel("Aşağı"), self.look))
+        column.addWidget(note("Her oyun için ayrı saklanır. Çubuğu oynatırken televizyona bak: "
+                              "yazı orada anında yer değiştirir."))
+        column.addWidget(part("Televizyon kendisi okursa"))
         column.addWidget(self.help)
         column.addWidget(note("Oyunu televizyon okur; cümleyi bu laptoba sorar. Cevap yama, "
                               "Gemini ya da Qwen'den gelir. Windows izin sorarsa yalnız \"Özel "
@@ -82,6 +94,26 @@ class TvPage(Page):
                 field.setText(tv[key])
         self.send.setChecked(tv["send"])
         self.help.setChecked(tv["help"])
+        self.stand.set_value(profile["tv_place"])
+        self.move_ruler.setValue(profile["tv_moves"].get(profile["tv_place"], 0))
+
+    def _stand_chosen(self, kind: str) -> None:
+        if self._loading:
+            return
+        profile = self.settings.profile
+        profile["tv_place"] = kind
+        self._loading = True      # the ruler shows what this choice had; nothing new is chosen
+        self.move_ruler.setValue(profile["tv_moves"].get(kind, 0))
+        self._loading = False
+        self.changed.emit()
+        self.moved.emit()
+
+    def _ruler_moved(self, value: int) -> None:
+        if not self._loading:
+            profile = self.settings.profile
+            profile["tv_moves"][profile["tv_place"]] = value
+            self.changed.emit()
+            self.moved.emit()
 
     def _keep(self, key: str, value) -> None:
         if not self._loading:

@@ -1,6 +1,7 @@
 package com.efe.altyazitr
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import java.io.File
 
@@ -14,9 +15,9 @@ class Settings(private val context: Context) {
     private fun put(key: String, value: String) = prefs.edit().putString(key, value).apply()
 
     /** solo: reads this screen | screen: shows what others send | reader: reads here, shows on the TV */
-    var task: String get() = text("task", "solo"); set(v) = put("task", v)
+    var task: String get() = text("task", if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) "screen" else "solo"); set(v) = put("task", v)
     var style: String get() = text("style", "soft"); set(v) = put("style", v)
-    var place: String get() = text("place", "above"); set(v) = put("place", v)
+    var place: String get() = text("stand", "below"); set(v) = put("stand", v)
     var english: Boolean get() = prefs.getBoolean("english", false); set(v) = prefs.edit().putBoolean("english", v).apply()
     var size: Int get() = prefs.getInt("size", 100); set(v) = prefs.edit().putInt("size", v).apply()
     var game: String get() = text("game", ""); set(v) = put("game", v)

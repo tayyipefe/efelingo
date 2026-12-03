@@ -35,6 +35,8 @@ PROFILE_DEFAULTS = {
     "shadow": True,
     "gap": 14,
     "offset": [0.0, 0.0],       # manual move, as picture ratios
+    "tv_place": "below",        # below | above | fixed: the Turkish on a television
+    "tv_moves": {"below": 0, "above": 0, "fixed": 84},   # -100 up .. 100 down, for each place
     "tone": "doğal ve samimi",
     "names": [],                # never translated
     "ocr_fixes": [],            # [pattern, replacement]

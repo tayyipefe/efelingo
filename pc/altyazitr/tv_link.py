@@ -140,11 +140,12 @@ class Link:
         self._target = (address, port, code) if address else None
         self._told_at = -AGAIN
 
-    def show(self, english: str, turkish: str, box) -> None:
+    def show(self, english: str, turkish: str, box, spot: tuple[str, float] | None = None) -> None:
         if self._target is None:
             return
         self._next = {"english": english, "turkish": turkish, "hide": not turkish,
-                      **({"box": [round(v, 4) for v in box]} if box else {})}
+                      **({"box": [round(v, 4) for v in box]} if box else {}),
+                      **({"place": spot[0], "move": round(spot[1], 4)} if spot else {})}
         self._ready.set()
 
     def close(self) -> None:

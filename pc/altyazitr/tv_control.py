@@ -3,7 +3,7 @@ import socket
 import threading
 import time
 
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, QTimer, Signal
 
 from .log import get_logger
 from .settings import Settings
@@ -11,7 +11,17 @@ from .tv_link import (LINK_PORT, HelpServer, Link, LinkError, find_screens, my_a
                       post)
 
 PACK_TIMEOUT = 30.0
+REACH = 0.15             # how far the ruler moves the Turkish, as a share of the screen
+SAMPLE = "CAL: Türkçe yazı burada duracak."
+SAMPLE_BOX = (0.3, 0.84, 0.4, 0.05)      # where most games write
 log = get_logger()
+
+
+def tv_spot(profile: dict) -> tuple[str, float]:
+    """Place of the Turkish on the television; a fixed one from 0 (top) to 1 (bottom)."""
+    kind = profile["tv_place"]
+    share = max(-100, min(100, profile["tv_moves"].get(kind, 0))) / 100
+    return kind, (share + 1) / 2 if kind == "fixed" else share * REACH
 
 
 class TvControl(QObject):
@@ -23,7 +33,10 @@ class TvControl(QObject):
         self._settings, self._translate, self._pack = settings, translate, pack
         self._link = Link(self._tell)
         self._server: HelpServer | None = None
-        self._now = ("", "", None)
+        self._now, self._box = ("", "", None), SAMPLE_BOX
+        self.sample_ms = 5000
+        self._sample_end = QTimer(self, singleShot=True)
+        self._sample_end.timeout.connect(self._end_sample)
         self.asked_at: float | None = None     # when the television last asked for Turkish
 
     @property
@@ -53,7 +66,24 @@ class TvControl(QObject):
     def show(self, english: str, turkish: str, box) -> None:
         if (english, turkish, box) != self._now:
             self._now = (english, turkish, box)
-            self._link.show(english, turkish, box)
+            self._box = box or self._box
+            self._sample_end.stop()
+            self._link.show(english, turkish, box, tv_spot(self._settings.profile))
+
+    def sample(self) -> None:
+        """The player moves the Turkish and looks at the television meanwhile."""
+        if not self._link.on:
+            self._tell("Önce televizyonu bağla ve \"Altyazıyı televizyona gönder\"i işaretle")
+            return
+        spot = tv_spot(self._settings.profile)
+        if self._now[1]:
+            self._link.show(*self._now, spot)
+            return
+        self._link.show("", SAMPLE, self._box, spot)
+        self._sample_end.start(self.sample_ms)
+
+    def _end_sample(self) -> None:
+        self._link.show("", "", None)
 
     def choose(self, screen) -> None:
         self._tv.update(address=screen.address, port=screen.port, name=screen.name)
