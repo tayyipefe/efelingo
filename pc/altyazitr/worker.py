@@ -18,6 +18,7 @@ from .language import english_share, looks_turkish, repair_words
 from .log import get_logger
 from .full_overlay import Item
 from .looks import sample_background
+from .once import OnceView, alignment, even_heights, parts, room_for
 from .packs import squeeze
 from .private import KEEP, SAME_PLACE, paint_over
 from .placement import Slots
@@ -124,6 +125,8 @@ class SubtitleWorker(QThread):
     talked = Signal(str, str, str)  # key, English and Turkish of something that was said
     said = Signal(str, str, object)  # English, Turkish and place of what is shown now
     status = Signal(str)
+    whole = Signal(object)      # Items of the whole screen that was asked for, None: it is over
+    whole_told = Signal(str)    # what the player should know about it
 
     def __init__(self, service: TranslationService, profile: dict, window_title: str):
         super().__init__()
@@ -153,6 +156,8 @@ class SubtitleWorker(QThread):
         self.wake = threading.Event()  # a new answer waits to be shown
         self._english_at = time.monotonic()  # when clear English was last read
         self._doubt_gap = self._doubt_after = 0.0
+        self._whole_key, self._once = threading.Event(), None
+        self._once_lock = threading.Lock()      # nothing is shown after its end
 
     def configure(self, service: TranslationService, profile: dict) -> None:
         """Swap the profile or the engine without restarting the capture."""
@@ -161,6 +166,7 @@ class SubtitleWorker(QThread):
         self._full, self._places = (GridWatch(), ScreenTracker()), CaptionTracker()
         self._speech = Conversation()
         self._doubt_gap = self._doubt_after = 0.0
+        self.end_whole()
 
     @property
     def sees_game(self) -> bool:
@@ -180,6 +186,7 @@ class SubtitleWorker(QThread):
             if window is None:
                 self._clear()
                 self._no_game()
+                self.no_game_for_whole()
                 self.status.emit("Remote Play oyunu bekleniyor")
                 time.sleep(1)
                 continue
@@ -215,7 +222,11 @@ class SubtitleWorker(QThread):
                 window = current
                 self.moved.emit(window.client)
                 frame = capture.latest()
-                if self.paused or not is_in_view(window):
+                in_view = is_in_view(window)
+                if not in_view:
+                    self._whole_key.clear()
+                    self.end_whole()
+                if not in_view or self.paused and not self._asks_whole:
                     self._clear()
                     time.sleep(INTERVAL_MS / 1000)
                     continue
@@ -228,6 +239,13 @@ class SubtitleWorker(QThread):
                         return
                     continue
                 self._picture = self._cut_picture(frame, window, by_monitor)
+                if self.whole_step(self._picture, started):
+                    # what was on the screen before is read anew afterwards
+                    text, first_seen, detector, tracker = "", 0.0, ChangeDetector(), SubtitleTracker()
+                    time.sleep(max(0.02, INTERVAL_MS / 1000 - (time.monotonic() - started)))
+                    continue
+                if self.paused:
+                    continue
                 view, whole = window, by_monitor
                 self._newer_picture = lambda: self._cut_picture(capture.latest(), view, whole)
                 if self._profile["mode"] == "full":
@@ -265,7 +283,108 @@ class SubtitleWorker(QThread):
         finally:
             self._game_seen = time.monotonic()
             capture.stop()
+            self.end_whole()
             self._clear()
+
+    # the whole screen once ----------------------------------------------------------
+    def toggle_whole(self) -> None:
+        """From the player's key: start it, or end it."""
+        self._whole_key.set()
+
+    @property
+    def _asks_whole(self) -> bool:
+        return self._whole_key.is_set() or self._once is not None
+
+    def no_game_for_whole(self) -> None:
+        if self._whole_key.is_set():
+            self._whole_key.clear()
+            self.whole_told.emit("Önce Remote Play'de oyunu aç")
+
+    def end_whole(self) -> None:
+        with self._once_lock:
+            if self._once is not None:
+                self._once = None
+                self.whole.emit(None)
+
+    def whole_step(self, picture, now: float) -> bool:
+        """True while the whole screen is shown; nothing else is read then."""
+        if self._whole_key.is_set():
+            self._whole_key.clear()
+            if self._once is None:
+                return self._begin_whole(picture, now)
+            self.end_whole()
+            return False
+        once = self._once
+        if once is None:
+            return False
+        gone = once.look(picture, now)
+        if once.over(now):
+            self.end_whole()
+            return False
+        if gone:
+            self._show_whole(once)
+        return True
+
+    def _begin_whole(self, picture, now: float) -> bool:
+        self._clear()
+        started = time.perf_counter()
+        blocks = even_heights(self._read_screen(picture, whole=True))
+        read_ms = (time.perf_counter() - started) * 1000
+        if not blocks:
+            self.whole_told.emit("Ekranda çevrilecek İngilizce yazı yok")
+            return False
+        self.whole_told.emit("Ekran çevriliyor")
+        once = OnceView(blocks, picture.copy(), now)
+        with self._once_lock:
+            self._once = once
+        clean = [n for n, b in enumerate(blocks)
+                 if reads_clean(plain(b.text)) or self._service.known(b.text)]
+        self._pool.submit(self._translate_whole, once, {n: blocks[n].text for n in clean},
+                          self._service, read_ms)
+        rest = {n: self._read_again(picture, b) for n, b in enumerate(blocks) if n not in clean}
+        if rest:
+            self._pool.submit(self._translate_whole, once, rest, self._service, read_ms)
+        return True
+
+    def _translate_whole(self, once: OnceView, texts: dict[int, str],
+                         service: TranslationService, read_ms: float) -> None:
+        for numbers in parts(list(texts), service.online_ready()):
+            if self._once is not once:
+                return
+            asked_at = time.monotonic()
+            try:
+                results = service.translate_many([texts[n] for n in numbers])
+            except Exception:
+                log.exception("Ekran çevrilemedi")
+                return
+            once.answers.update(zip(numbers, results))
+            self._show_whole(once)
+            for number, result in zip(numbers, results):
+                engine = ("önbellek" if result.cached else "Argos" if result.offline
+                          else "Gemini" if service.online_ready() else "Qwen")
+                log.info("EKRAN %s | OCR %.0f ms, çeviri %.2f sn | %s => %s", engine, read_ms,
+                         time.monotonic() - asked_at, texts[number], result.text)
+
+    def _show_whole(self, once: OnceView) -> None:
+        answers = dict(once.answers)
+        items = [self._whole_item(once, number, answers[number]) for number in sorted(once.here)
+                 if number in answers and answers[number].text.strip()
+                 and squeeze(answers[number].text) != squeeze(once.blocks[number].text)]
+        with self._once_lock:
+            if self._once is once:
+                self.whole.emit(items)
+
+    def _whole_item(self, once: OnceView, number: int, answer) -> Item:
+        block, (height, width) = once.blocks[number], once.picture.shape[:2]
+        item = self._item(block, answer.text, answer.offline, width, height)
+        align, size = alignment(block, once.blocks), (width, height, width, height)
+        if self._profile["style"] != "soft":
+            return replace(item, align=align)
+        patch, where = soft_patch(once.picture, block.box, block.line_height)
+        box = room_for(block, once.blocks, align, width)
+        return replace(item, align=align, patch=patch, patch_number=number,
+                       box=tuple(v / s for v, s in zip(box, size)),
+                       patch_box=tuple(v / s for v, s in zip(where, size)))
 
     def _watch_screen(self, picture) -> None:
         watch, tracker = self._full
@@ -659,14 +778,15 @@ class SubtitleWorker(QThread):
                 best = text
         return best
 
-    def _read_screen(self, picture, band: bool = False) -> list[Block]:
+    def _read_screen(self, picture, band: bool = False, whole: bool = False) -> list[Block]:
         height, width = picture.shape[:2]
-        left, top, right, bottom = self._profile["region"]
+        left, top, right, bottom = (0, 0, 1, 1) if whole else self._profile["region"]
+        recent = [] if whole else self._recent
         if band:
             top = max(top, BAND_TOP)
         x0, y0 = int(left * width), int(top * height)
         part = (slice(y0, int(bottom * height)), slice(x0, int(right * width)))
-        area, steady = picture[part], steady_picture([f[part] for f in self._recent] or [picture[part]])
+        area, steady = picture[part], steady_picture([f[part] for f in recent] or [picture[part]])
         lines = []
         for line in find_segments(area, screen_zoom(height), steady):
             text, boxes = find_icons(area, line)
@@ -680,13 +800,14 @@ class SubtitleWorker(QThread):
                                                for x, y, w, h in line.icons)))
         names, blocks = self._profile["names"], []
         lines = self._without_names(lines)
-        found = lines if self._service.reads_pictures else group_lines(lines)
+        as_pictures = self._service.reads_pictures and not whole
+        found = lines if as_pictures else group_lines(lines)
         for block in found:
             text = repair_words(apply_ocr_fixes(block.text, self._profile["ocr_fixes"]))
             text = tidy(fix_speaker(text, names))
             words = plain(text)
             sure = worth_translating(words, names)
-            if sure or self._service.reads_pictures and looks_like_text(words, names):
+            if sure or as_pictures and looks_like_text(words, names):
                 color = sample_background(picture, tuple(int(v) for v in block.box))
                 blocks.append(Block(text, block.box, color, block.line_height or block.box[3],
                                     sure, block.icons))
@@ -794,6 +915,7 @@ class SubtitleWorker(QThread):
             self.translated.emit(result.text, result.offline, spot)
             self._said = (text, result.text)
             self.said.emit(text, result.text, spot.box if spot else None)
+            self.talked.emit(f"{generation}-{id(service)}", text, result.text)
             engine = "önbellek" if result.cached else "Argos" if result.offline else "Gemini"
             log.info("%s | OCR %.0f ms, çeviri %.0f ms, toplam %.2f sn | %s => %s", engine,
                      ocr_ms, took, time.monotonic() - first_seen, text, result.text)

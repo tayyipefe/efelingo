@@ -23,6 +23,7 @@ from .packs import SHIPPED, GamePack, PackLibrary, read_text_file
 from .patch_file import PatchError, read_patch
 from .place_editor import PlaceEditor
 from .private import PrivateWords
+from .recall_card import RecallCard
 from .saves import Saves
 from .settings import APP_DIR, APP_NAME, GENERAL, Settings
 from .settings_window import SettingsWindow
@@ -88,6 +89,8 @@ class AltyaziApp(QObject):
         self._argos = ArgosTranslator()
         self.overlay = SubtitleOverlay(self.settings.profile, not show_in_capture)
         self.full = FullOverlay(self.settings.profile, not show_in_capture)
+        self.page = FullOverlay(self.settings.profile, not show_in_capture)  # whole screen once
+        self.card = RecallCard(not show_in_capture)
         self.history, self.book = History(), Notebook(APP_DIR / "defter.json")
         self._usage = Usage(APP_DIR / "usage.json")
         self.saves = Saves(APP_DIR / "kayitlar.json")
@@ -117,7 +120,8 @@ class AltyaziApp(QObject):
         self.overlay.offset_saved.connect(self.window.set_offset)
         self._hotkeys = Hotkeys(app, {
             "T": self._pause.toggle, "M": self._next_mode, "H": self._toggle_hidden,
-            "L": self.next_language, "K": self.keep_sentence})
+            "L": self.next_language, "K": self.keep_sentence,
+            "F": self.translate_screen, "R": self.recall})
         self._status_timer = QTimer(self, interval=STATUS_MS)
         self._status_timer.timeout.connect(self._refresh_window)
         self._status_timer.start()
@@ -156,9 +160,12 @@ class AltyaziApp(QObject):
             action.triggered.connect(lambda _=False, k=key: self.choose_language(k))
             languages.addAction(action)
             self._language_actions[key] = action
-        keep = QAction("Son konuşmayı deftere kaydet (Ctrl+Alt+K)", menu)
-        keep.triggered.connect(self.keep_sentence)
-        menu.addAction(keep)
+        for text, what in (("Ekranın tamamını çevir (Ctrl+Alt+F)", self.translate_screen),
+                           ("Son sözü göster (Ctrl+Alt+R)", self.recall),
+                           ("Son konuşmayı deftere kaydet (Ctrl+Alt+K)", self.keep_sentence)):
+            action = QAction(text, menu)
+            action.triggered.connect(what)
+            menu.addAction(action)
         modes, group = menu.addMenu("Okunan yazılar (Ctrl+Alt+M)"), QActionGroup(menu)
         self._mode_actions = {}
         for key, label in (("full", "Bütün yazılar"), ("above", "Yalnız altyazı, Türkçe üstte"),
@@ -221,6 +228,21 @@ class AltyaziApp(QObject):
         self._say("Deftere kaydedildi: " if new else "Zaten defterinde: ", talk.english)
         self.window.notebook.reload()
 
+    # the whole screen once, and what was said last ------------------------------
+    def translate_screen(self) -> None:
+        if self._worker is None:
+            self.card.say("Program daha hazır değil")
+            return
+        self._worker.toggle_whole()
+
+    def show_whole(self, items: list | None) -> None:
+        self.page.show_items(items or [])
+        if items and self.card.talk is None:
+            self.card.put_away()
+
+    def recall(self) -> None:
+        self.card.recall(self.history.all())
+
     def _say(self, text: str, more: str = "") -> None:
         self.tray.showMessage(APP_NAME, text + more, make_icon(), 1500)
 
@@ -239,6 +261,7 @@ class AltyaziApp(QObject):
     def _toggle_hidden(self) -> None:
         self._hidden = not self._hidden
         self.full.set_hidden(self._hidden)
+        self.page.set_hidden(self._hidden)
         self.overlay.set_hidden(self._hidden)
 
     # game packs ----------------------------------------------------------------
@@ -373,6 +396,10 @@ class AltyaziApp(QObject):
         worker.screen.connect(self.full.show_items)
         worker.moved.connect(self.overlay.follow)
         worker.moved.connect(self.full.follow)
+        worker.moved.connect(self.page.follow)
+        worker.moved.connect(self.card.follow)
+        worker.whole.connect(self.show_whole)
+        worker.whole_told.connect(self.card.say)
         worker.talked.connect(self.history.add)
         worker.said.connect(self.tv.show)
         worker.status.connect(self._set_status)
@@ -410,6 +437,7 @@ class AltyaziApp(QObject):
     def _apply_look(self) -> None:
         self.overlay.apply(self.settings.profile)
         self.full.apply(self.settings.profile)
+        self.page.apply(self.settings.profile)
 
     def _apply_engine(self) -> None:
         self._apply_look()
