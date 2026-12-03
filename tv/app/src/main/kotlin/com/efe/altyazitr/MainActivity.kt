@@ -33,12 +33,12 @@ class MainActivity : Activity() {
         super.onCreate(saved)
         settings = Settings(this)
         book = NotebookView(this, pages(), { EyeService.status }, { EyeService.last }, { EyeService.works }, ::toggle)
-        val root = FrameLayout(this)
+        val root = FrameLayout(this).apply { setBackgroundColor(FilmView.DESK) }
         root.addView(book, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         setContentView(root)
         book.requestFocus()
         if (saved == null && !EyeService.works) {
-            film = FilmView.make(this) { film?.let(root::removeView); film = null; book.requestFocus() }
+            film = FilmView.make(this) { film?.let(root::removeView); film = null; book.alpha = 0f; book.animate().alpha(1f).duration = 350; book.requestFocus() }
                 ?.also { root.addView(it, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) }
         }
         when (intent.getStringExtra("open")) {

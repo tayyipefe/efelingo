@@ -196,25 +196,42 @@ def closed_cover(size: QSize) -> QPixmap:
     return picture
 
 
+def lid_place(goal: QRectF, middle: QPointF) -> QRectF:
+    """Where the closed notebook lies before it opens to `goal`."""
+    plan = Plan.of(goal.size().toSize())
+    place = QRectF(0, 0, plan.cover.right() - plan.spine, plan.cover.height())
+    place.moveCenter(middle)
+    return place
+
+
 def draw_opening(p: QPainter, goal: QRectF, shot: QPixmap, lid: QPixmap, part: float,
-                 middle: QPointF) -> None:
-    """A closed notebook comes up and opens; in the end it is the window `shot` at `goal`."""
+                 middle: QPointF, risen: bool = False) -> None:
+    """A closed notebook comes up and opens; in the end it is the window `shot` at `goal`.
+
+    One that has `risen` already lies there closed and only opens.
+    """
     plan = Plan.of(goal.size().toSize())
     rise, turn = _soft(part / 0.5), _soft((part - 0.44) / 0.56)
+    if risen:
+        rise, turn = 1.0, _soft(part)
     spine, wide = plan.spine, plan.cover.right() - plan.spine
     closed = middle - QPointF(spine + wide / 2, plan.cover.center().y())
     size = 0.3 + 0.7 * rise
     ratio = shot.width() / max(1.0, goal.width())
     p.save()
     p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
-    p.setOpacity(_soft(part / 0.16))
+    p.setOpacity(1.0 if risen else _soft(part / 0.16))
     p.translate(middle)
     p.rotate(-8 * (1 - rise))
     p.scale(size, size)
     p.translate(-middle)
     p.translate(closed * (1 - turn) + goal.topLeft() * turn)
     right = QRectF(spine, 0, goal.width() - spine, goal.height())
+    if risen:
+        p.setOpacity(_soft(part / 0.2))      # the dividers come out from below the cover
     p.drawPixmap(right, shot, QRectF(spine * ratio, 0, right.width() * ratio, shot.height()))
+    if risen:
+        p.setOpacity(1)
     open_by = math.cos(math.pi * turn)
     if open_by > 0:
         target = QRectF(spine, plan.cover.top() - 8 * (1 - open_by), wide * open_by,

@@ -1,5 +1,6 @@
 package com.efe.altyazitr
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
@@ -17,13 +18,22 @@ class FilmView private constructor(context: Context, film: Int, private val done
     private var over = false
 
     init {
-        setBackgroundColor(Color.parseColor("#fbfcf8"))
+        setBackgroundColor(PAGE)
         addView(video, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER))
         video.setVideoURI(Uri.parse("android.resource://${context.packageName}/$film"))
+        video.setOnPreparedListener { film ->       // beside the film the page gets dark together with it
+            postDelayed({ if (!over) darker() }, (film.duration - GETS_DARK).coerceAtLeast(0).toLong())
+        }
         video.setOnCompletionListener { skip() }
         video.setOnErrorListener { _: MediaPlayer, _, _ -> skip(); true }
         video.start()
         setOnClickListener { skip() }
+    }
+
+    private fun darker() = ValueAnimator.ofArgb(PAGE, DESK).apply {
+        duration = 600
+        addUpdateListener { setBackgroundColor(it.animatedValue as Int) }
+        start()
     }
 
     fun skip() {
@@ -34,6 +44,10 @@ class FilmView private constructor(context: Context, film: Int, private val done
     }
 
     companion object {
+        private val PAGE = Color.parseColor("#fcfcfb")
+        val DESK = Color.parseColor("#39404a")
+        private const val GETS_DARK = 1250
+
         fun make(context: Context, done: () -> Unit): FilmView? {
             val film = context.resources.getIdentifier("acilis", "raw", context.packageName)
             return if (film == 0) null else FilmView(context, film, done)

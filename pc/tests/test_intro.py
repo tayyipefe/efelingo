@@ -1,4 +1,4 @@
-"""The opening film: a studio sign, the credits, the star and the name of the program."""
+"""The opening film: a cursor turns the letters of the name into pictures."""
 import io
 import wave
 
@@ -11,7 +11,9 @@ from PySide6.QtWidgets import QApplication
 
 from altyazitr import intro as module
 from altyazitr.intro import EXIT, Intro
-from altyazitr.intro_script import CREDITS, LENGTH, SCENES, credit_place, scene_at
+from altyazitr import intro_logo as logo
+from altyazitr.intro_film import Film
+from altyazitr.intro_script import CLICKS, KEYS, LENGTH, POPS, STEPS, WORD, part
 from altyazitr.intro_sound import make_sound, make_whoosh
 
 
@@ -54,60 +56,115 @@ def picture(film, at):
 
 
 # what is shown when --------------------------------------------------------------
-def test_everybody_who_made_it_is_efe():
-    assert len(CREDITS) >= 8
-    assert {name for _, name, _ in CREDITS} == {"EFE"}
-    assert {"YÖNETMEN", "SENARYO", "YAZILIM", "ÇEVİRİ"} <= {role for role, _, _ in CREDITS}
-
-
-def test_scenes_follow_each_other_without_a_hole():
-    assert SCENES[0].start == 0
-    for one, two in zip(SCENES, SCENES[1:]):
-        assert two.start == pytest.approx(one.start + one.length)
-    assert LENGTH == pytest.approx(SCENES[-1].start + SCENES[-1].length)
-
-
 def test_film_is_short():
-    assert 10 < LENGTH < 16
+    assert 8 < LENGTH < 12
 
 
-def test_order_is_studio_credits_star_title():
-    kinds = list(dict.fromkeys(s.kind for s in SCENES))
-    assert kinds == ["studio", "credit", "star", "title"]
-    assert SCENES[-1].name == "EFELINGO"
+def test_every_step_is_over_before_the_film_is():
+    for name, step in STEPS.items():
+        assert 0 < step.start < step.end < LENGTH, name
 
 
-def test_scene_at_a_moment():
-    assert scene_at(0.1)[0].kind == "studio"
-    scene, part = scene_at(SCENES[3].start + SCENES[3].length / 2)
-    assert scene is SCENES[3] and part == pytest.approx(0.5)
-    assert scene_at(LENGTH + 5)[0] is SCENES[-1]
+def test_the_word_is_typed_before_it_is_changed():
+    assert WORD == "Efelingo" and len(KEYS) == len(WORD)
+    assert max(KEYS) < min(CLICKS) and max(CLICKS) < LENGTH and max(POPS) < LENGTH
+    changes = ["pad left", "tail", "grow", "line", "by", "cover", "color"]
+    starts = [STEPS[name].start for name in changes]
+    assert starts == sorted(starts)
 
 
-def test_name_stands_beside_the_job():
-    for number in range(len(CREDITS)):
-        role, name, y = credit_place(number, role_width=500, name_width=520, w=1920, h=1080)
-        assert role + 250 < name - 260                       # job left, EFE right, no touching
-        assert 0 < role - 250 and name + 260 < 1920          # both on the screen
-        assert 1080 * 0.25 < y < 1080 * 0.75
+def test_a_step_goes_from_nothing_to_everything():
+    step = STEPS["grow"]
+    assert (part("grow", step.start - 1), part("grow", (step.start + step.end) / 2),
+            part("grow", step.end + 1)) == pytest.approx((0, 0.5, 1))
 
 
-def test_credits_change_their_place():
-    places = [credit_place(n, 400, 500, 1920, 1080) for n in range(4)]
-    assert all(one != two for one, two in zip(places, places[1:]))
+# the letters -----------------------------------------------------------------------
+def test_every_letter_stands_on_the_line(app):
+    for name, path in logo.letters().items():
+        box = path.boundingRect()
+        assert abs(box.left()) < 25 and abs(box.right() - logo.WIDTH[name]) < 25, name
+        assert box.bottom() < 290 if name == "g" else abs(box.bottom()) < 20, name
+
+
+def test_the_n_becomes_a_gamepad_without_a_jump(app):
+    before = logo.pad(0, 0, 0)
+    for step in range(1, 11):
+        now = logo.pad(step / 10, step / 10, step / 10)
+        assert len(now) == len(before)
+        assert max((a - b).manhattanLength() for a, b in zip(before, now)) < 90
+        before = now
+    xs = [q.x() for q in before]
+    assert max(xs) - min(xs) > 740
+
+
+def test_one_leg_at_a_time(app):
+    still, left = logo.pad(0, 0, 0), logo.pad(1, 0, 0)
+    foot = 3 * logo.SAMPLES      # of the right leg
+    assert (still[foot] - left[foot]).manhattanLength() < 1
+    assert (still[0] - left[0]).manhattanLength() > 20
+
+
+def test_both_words_fit_into_the_bubble(app):
+    for text in ("Hi", "Selam"):
+        box = logo.word_in_bubble(text).boundingRect()
+        corner = (box.width() ** 2 + box.height() ** 2) ** 0.5 / 2
+        assert corner < logo.HOLE_RADIUS, text
+        assert abs(box.center().x()) < 2 and abs(box.center().y()) < 2
+
+
+def test_letters_never_touch(app):
+    for pad, cover in ((0, 0), (1, 0), (1, 1)):
+        starts, begin, end = logo.places(WORD, pad, cover)
+        wide = [logo.PAD_WIDTH if c == "n" and pad else logo.WIDTH[c] for c in WORD]
+        for n in range(len(WORD) - 1):
+            assert starts[n + 1] - (starts[n] + wide[n]) > 30
+        assert begin <= 0 < end
+    starts, _, _ = logo.places(WORD, 1, 1)
+    assert logo.COVER.right() < starts[1] - 20
+
+
+@pytest.mark.parametrize("w, h", [(1920, 1080), (1366, 768), (2560, 1080), (3840, 2160)])
+def test_the_whole_name_is_on_the_screen(app, w, h):
+    film = Film()
+    place = film.notebook_place(w, h)
+    assert 0.05 * w < place.left() and place.top() > 0.1 * h and place.bottom() < 0.75 * h
+    image = QImage(w, h, QImage.Format_RGB888)
+    painter = QPainter(image)
+    film.draw(painter, w, h, LENGTH)
+    painter.end()
+    data = np.frombuffer(image.constBits(), np.uint8).reshape(h, image.bytesPerLine())[:, :w * 3]
+    dark = np.where(data.reshape(h, w, 3).min(axis=2) < 200)
+    left, right = dark[1].min(), w - dark[1].max()
+    assert abs(left - right) < 0.03 * w                  # in the middle
+    assert dark[0].min() > 0.08 * h and dark[0].max() < 0.92 * h
 
 
 # the window ------------------------------------------------------------------------
-def test_every_scene_shows_something(film):
-    for scene in SCENES:
-        assert picture(film, scene.start + scene.length * 0.5).max() > 150, scene
+def test_every_step_shows_something_new(film):
+    for name, step in STEPS.items():
+        before, after = picture(film, step.start - 0.01), picture(film, step.end + 0.01)
+        assert np.abs(before.astype(int) - after).max() > 60, name
 
 
-def test_film_moves(film):
-    for scene in SCENES:
-        a = picture(film, scene.start + scene.length * 0.3)
-        b = picture(film, scene.start + scene.length * 0.6)
-        assert np.abs(a.astype(int) - b).max() > 30, scene
+def test_the_page_is_white_and_the_letters_are_black(film):
+    shot = picture(film, 1.3)
+    assert shot[270, 20 * 3:60 * 3].min() > 245 and shot.min() < 20
+    assert (shot > 240).mean() > 0.8
+
+
+def test_only_the_notebook_and_the_ink_get_colour(film):
+    shot = picture(film, LENGTH - 0.1).astype(int)
+    blue = (shot[:, 2::3] - shot[:, 0::3] > 40)
+    gold = (shot[:, 0::3] - shot[:, 2::3] > 60)
+    assert blue.sum() > 1500 and gold.sum() > 500
+    assert np.where(gold)[1].max() < 960 * 0.3           # only the E
+    early = picture(film, 1.3).astype(int)
+    assert (early[:, 0::3] - early[:, 2::3] > 60).sum() == 0
+
+
+def test_it_begins_dark(film):
+    assert picture(film, 0.0).max() < 12 and picture(film, 0.4).max() > 240
 
 
 def test_it_starts_with_sound_and_ends_by_itself(film):
@@ -192,9 +249,38 @@ def test_the_hint_is_gone_once_it_leaves(film):
     film.start()
     film._timer.stop()
     film.resize(960, 540)
-    before = picture(film, 5.0)[-50:, 1500:].max()
+    before = picture(film, 5.0)[-40:, 2400:].min()
     film.leave()
-    assert before > 60 and picture(film, film._left or film.at)[-50:, 1500:].max() < 20
+    assert before < 200 and picture(film, film._left or film.at)[-40:, 2400:].min() > 240
+
+
+def test_the_notebook_of_the_name_is_the_one_that_opens(film):
+    """At first it stands where it stood in the name, nothing jumps."""
+    window = QPixmap(700, 400)
+    window.fill(QColor(10, 200, 30))
+    film.goal = lambda: (QRect(130, 70, 700, 400).translated(film.geometry().topLeft()), window)
+    film.start()
+    film._timer.stop()
+    film.resize(960, 540)
+    last = picture(film, LENGTH - 0.02).astype(int)[:480]
+    film.leave()
+    film._step()
+    first = picture(film, film._left + 0.005 * EXIT).astype(int)[:480]
+    assert np.abs(last - first).mean() < 0.6
+
+
+def test_it_can_be_left_before_there_is_a_notebook(film):
+    window = QPixmap(700, 400)
+    window.fill(QColor(10, 200, 30))
+    film.goal = lambda: (QRect(130, 70, 700, 400).translated(film.geometry().topLeft()), window)
+    film.start()
+    film._timer.stop()
+    film.resize(960, 540)
+    film.at = 2.0
+    film.leave()
+    film._step()
+    shots = [picture(film, film._left + part * EXIT) for part in (0.05, 0.3, 0.6, 0.99)]
+    assert green(shots[-1]).sum() > 200_000 and green(shots[0]).sum() == 0
 
 
 def test_preparations_come_before_the_first_sound(film):
