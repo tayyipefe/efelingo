@@ -187,11 +187,11 @@ class NotebookView(
         Sketch.write(c, "Son konuşma", r.left, r.top + 41 * u, ink(3f, Sketch.RED, true))
         c.drawPath(Sketch.line(r.left, r.top + 42.2f * u, r.left + 20 * u, r.top + 42.2f * u, 3, 0.2f * u), Sketch.pen(Sketch.RED, 0.25f * u))
         val talk = last()
-        var y = r.top + 47 * u
+        var y = r.top + 45.8f * u
         if (talk == null) y = text(c, "Oyunda biri konuşunca sözü buraya yazılır.", r.left, y, r.width(), ink(2.9f, Sketch.FAINT), 3)
         else {
-            y = text(c, talk.first, r.left, y, r.width(), ink(3f, Sketch.BLUE), 3) + 1.5f * u
-            text(c, talk.second, r.left, y, r.width(), ink(3f, Sketch.PENCIL), 3, true)
+            y = text(c, talk.first, r.left, y, r.width(), ink(2.6f, Sketch.BLUE), 2) + u
+            text(c, talk.second, r.left, y, r.width(), ink(2.6f, Sketch.PENCIL), 3, true)
         }
         val note = RectF(r.left + u, r.bottom - 17 * u, r.right - u, r.bottom - 1.5f * u)
         c.save()

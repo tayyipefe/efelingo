@@ -54,6 +54,13 @@ class LinkTest {
         assertEquals(200, post("/pack", big, "4711"))
     }
 
+    @Test fun picturesMayBeBigTooButNotAsBigAsAGame() {
+        val big = """{"code":"4711","x":"${"x".repeat(LinkServer.USUAL)}"}"""
+        assertEquals(200, post("/screen", big, "4711"))
+        assertEquals(403, post("/screen", big, "0000"))
+        assertEquals(413, post("/screen", "x".repeat(LinkServer.MOST_PICTURES + 1), "4711"))
+    }
+
     @Test fun guessingWithABigGameIsStoppedToo() {
         val big = "x".repeat(LinkServer.USUAL + 1)
         repeat(10) { post("/pack", big, "000$it") }

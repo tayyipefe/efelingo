@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -49,6 +50,12 @@ class EyeService : Service() {
     @Volatile private var wholeAsked = false
     private var sentText = ""
 
+    /** What a laptop or phone wants to have on this screen; it stays here while the notebook is open. */
+    private class Sent(val turkish: String = "", val english: String = "", val box: Box? = null, val place: Place? = null)
+    private var sent = Sent()
+    private var pieces: List<Piece<Bitmap>> = emptyList()
+    private val shelf = Shelf(::picture)
+
     private fun now() = System.nanoTime() / 1e9
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -69,15 +76,17 @@ class EyeService : Service() {
                 return START_NOT_STICKY
             }
         }
-        if (running) return START_NOT_STICKY
         val reads = settings.task != "screen"
+        // a screen comes back by itself when the memory was needed for something else
+        val after = if (reads) START_NOT_STICKY else START_STICKY
+        if (running) return after
         if (!goForeground(reads)) { stopSelf(); return START_NOT_STICKY }
         running = true
         self = this
         // a phone that only reads for the TV shows nothing itself
         overlay = Overlay(this, settings).also { runCatching { it.attach() }.onFailure { e -> Log.w(TAG, "overlay", e) } }
         if (settings.task == "screen") startScreen() else startReading(intent)
-        return START_NOT_STICKY
+        return after
     }
 
     private fun goForeground(reads: Boolean): Boolean {
@@ -322,7 +331,39 @@ class EyeService : Service() {
     private fun about() = mapOf("app" to "Efelingo", "kind" to (if (settings.task == "reader") "reader" else "tv"), "name" to settings.deviceName, "port" to LINK_PORT)
 
     private fun startScreen() {
-        if (openDoor()) tell("Altyazı bekleniyor. Kod: ${settings.code}")
+        if (openDoor()) tell("Laptop bekleniyor. Kod: ${settings.code}")
+    }
+
+    /** Whether the player wants to see anything over the game now. */
+    private val quiet get() = front || !settings.playing
+
+    private fun refresh() {
+        if (settings.task != "screen") return
+        val now = if (quiet) Sent() else sent
+        overlay?.show(now.turkish, if (settings.english) now.english else "", now.box, now.place)
+        overlay?.showPieces(if (quiet) emptyList() else pieces)
+    }
+
+    /** Only pictures that fit on this screen; a bad one must not fill the memory. */
+    private fun picture(bytes: ByteArray): Bitmap? {
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, size)
+        if (size.outWidth !in 1..WIDEST.toInt() || size.outHeight !in 1..WIDEST.toInt()) return null
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    }
+
+    /** The laptop connected: the player sees the film and the notebook, BAŞLAT goes back to the game. */
+    private fun openNotebook(): Boolean {
+        if (!android.provider.Settings.canDrawOverlays(this)) return false      // Android would refuse it
+        settings.playing = false
+        ui.post {
+            refresh()
+            runCatching {
+                startActivity(Intent(this, MainActivity::class.java).putExtra("open", "film")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            }.onFailure { Log.w(TAG, "notebook", it) }
+        }
+        return true
     }
 
     /** Lets the laptop in: it sends subtitles, texts of a game, or helps to translate. */
@@ -348,14 +389,18 @@ class EyeService : Service() {
                 val english = body.optString("english").take(600)
                 if (turkish.isNotEmpty()) last = english to turkish
                 // where the English stands on the sender's picture of the game
-                val at = body.optJSONArray("box")?.takeIf { it.length() == 4 }?.let { b ->
-                    val v = List(4) { b.optDouble(it, 0.0).toFloat().coerceIn(0f, 1f) }
-                    Box(v[0], v[1], v[2], v[3])
-                }
-                val place = Place.sent(body.optString("place"), body.optDouble("move", 0.0))
-                ui.post { overlay?.show(turkish, if (settings.english) english else "", at, place) }
-                tell("Çalışıyor")
+                val now = Sent(turkish, english, Shelf.box(body.optJSONArray("box")), Place.sent(body.optString("place"), body.optDouble("move", 0.0)))
+                ui.post { sent = now; refresh() }
+                tell(if (settings.playing) "Çalışıyor" else "Laptop bağlı. BAŞLAT'a bas")
+                return JSONObject().put("ok", true).put("waiting", !settings.playing)
             }
+            "/screen" -> {       // everything else the laptop translated
+                if (settings.task != "screen") return JSONObject().put("ok", false).put("solo", true)
+                val (shown, missing) = shelf.take(body.optJSONArray("pieces") ?: JSONArray())
+                ui.post { pieces = shown; refresh() }
+                return JSONObject().put("ok", true).put("missing", JSONArray(missing)).put("waiting", !settings.playing)
+            }
+            "/open" -> return JSONObject().put("ok", true).put("opened", settings.task == "screen" && openNotebook())
             "/hello" -> {        // a laptop that may be asked for translations
                 val token = body.optString("token")
                 val address = "${body.optString("address")}:${body.optInt("port")}"
@@ -425,12 +470,18 @@ class EyeService : Service() {
         private const val BLACK_PICTURES = 10
         private const val WHOLE_SECONDS = 20.0
         @Volatile var self: EyeService? = null
+        /** The notebook is on the screen, so nothing is written over it. */
+        @Volatile var front = false
+            set(v) { field = v; renew() }
+
+        fun renew() { self?.let { it.ui.post { it.refresh() } } }
+
         @Volatile var status = "Kapalı"
         @Volatile var last: Pair<String, String>? = null
         fun sample(turkish: String, english: String) {
             val service = self ?: return
             service.ui.post { service.overlay?.show(turkish, english, Box(0.3f, 0.84f, 0.4f, 0.05f)) }
-            service.ui.postDelayed({ service.overlay?.show("") }, 5000)
+            service.ui.postDelayed({ if (service.settings.task == "screen") service.refresh() else service.overlay?.show("") }, 5000)
         }
 
         var listener: ((String) -> Unit)? = null

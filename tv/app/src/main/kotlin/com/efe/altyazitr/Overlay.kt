@@ -3,6 +3,7 @@ package com.efe.altyazitr
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -30,6 +31,8 @@ class Overlay(context: Context, private val settings: Settings) : View(context) 
     private var place: Place? = null        // chosen on the laptop for this game
     private var ceiling: Float? = null      // highest English seen lately, so the Turkish does not jump
     private var patches: List<Patch> = emptyList()
+    private var pieces: List<Piece<Bitmap>> = emptyList()       // from the laptop
+    private val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
     private var debug = ""
     private var note = ""
     /** Where the Turkish stands, as a share of the screen. */
@@ -46,6 +49,7 @@ class Overlay(context: Context, private val settings: Settings) : View(context) 
         invalidate()
     }
 
+    fun showPieces(pieces: List<Piece<Bitmap>>) { if (pieces != this.pieces) { this.pieces = pieces; invalidate() } }
     fun showPatches(patches: List<Patch>) { this.patches = patches; invalidate() }
     fun showDebug(text: String) { if (text != debug) { debug = text; invalidate() } }
     fun showNote(text: String) { if (text != note) { note = text; invalidate() } }
@@ -63,6 +67,9 @@ class Overlay(context: Context, private val settings: Settings) : View(context) 
     }
 
     override fun onDraw(c: Canvas) {
+        for (piece in pieces) with(piece.box) {
+            c.drawBitmap(piece.picture, null, RectF(x * width, y * height, right * width, bottom * height), smooth)
+        }
         for (patch in patches) drawPatch(c, patch)
         if (turkish.isNotEmpty() && patches.isEmpty()) drawTalk(c)
         if (note.isNotEmpty()) drawNote(c)

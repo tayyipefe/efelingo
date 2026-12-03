@@ -91,7 +91,8 @@ class LinkServer(
         if (method != "POST") return 404 to JSONObject()
         if (length > MOST || length < 0) return 413 to JSONObject()
         if (length > USUAL) {
-            if (path != "/pack" || early == null) return 413 to JSONObject()
+            val most = when (path) { "/pack" -> MOST; "/screen" -> MOST_PICTURES; else -> 0 }
+            if (length > most || early == null) return 413 to JSONObject()
             refuse(early)?.let { return it to JSONObject() }
         }
         val body = try {
@@ -152,6 +153,7 @@ class LinkServer(
     companion object {
         const val USUAL = 64_000
         const val MOST = 12_000_000     // the texts of a whole game
+        const val MOST_PICTURES = 4_000_000
         private const val TRIES = 10
         private const val LOCK_MS = 60_000L
         private const val LONGEST_LOCK_MS = 3_600_000L

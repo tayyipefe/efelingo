@@ -7,6 +7,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionConfig
+import android.media.tv.TvContract
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
@@ -27,29 +28,53 @@ class MainActivity : Activity() {
     private lateinit var settings: Settings
     private lateinit var book: NotebookView
     private var film: FilmView? = null
+    private lateinit var root: FrameLayout
     private var learning = false
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         settings = Settings(this)
-        book = NotebookView(this, pages(), { EyeService.status }, { EyeService.last }, { EyeService.works }, ::toggle)
-        val root = FrameLayout(this).apply { setBackgroundColor(FilmView.DESK) }
+        book = NotebookView(this, pages(), { EyeService.status }, { EyeService.last }, ::playing, ::toggle)
+        root = FrameLayout(this).apply { setBackgroundColor(FilmView.DESK) }
         root.addView(book, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         setContentView(root)
         book.requestFocus()
-        if (saved == null && !EyeService.works) {
-            film = FilmView.make(this) { film?.let(root::removeView); film = null; book.alpha = 0f; book.animate().alpha(1f).duration = 350; book.requestFocus() }
-                ?.also { root.addView(it, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) }
-        }
+        if (saved == null) playFilm()
         when (intent.getStringExtra("open")) {
-            "start" -> book.post { if (!EyeService.works) toggle() }
+            "start" -> book.post { if (!playing()) toggle() }
             "demo" -> startActivity(Intent(this, DemoActivity::class.java))
         }
         intent.getIntExtra("page", -1).takeIf { it >= 0 }?.let { film?.let(root::removeView); film = null; book.openPage(it) }
     }
 
+    /** Opened again, from the list of programs or because the laptop connected. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == Intent.ACTION_MAIN || intent.getStringExtra("open") == "film") playFilm()
+    }
+
+    private fun playFilm() {
+        if (film != null) return
+        film = FilmView.make(this) { film?.let(root::removeView); film = null; book.alpha = 0f; book.animate().alpha(1f).duration = 350; book.requestFocus() }
+            ?.also { root.addView(it, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) }
+    }
+
+    /** A screen that shows what others send waits for them as long as it can. */
+    private val isScreen get() = settings.task == "screen"
+    private fun playing() = EyeService.works && (!isScreen || settings.playing)
+
+    private fun waitForLaptop() {
+        if (!isScreen || EyeService.works || !android.provider.Settings.canDrawOverlays(this)) return
+        settings.playing = false
+        startForegroundService(Intent(this, EyeService::class.java))
+        soon()
+    }
+
     override fun onResume() {
         super.onResume()
+        EyeService.front = true
+        waitForLaptop()
         EyeService.listener = { book.invalidate() }
         book.invalidate()
         hideBars()
@@ -57,6 +82,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         EyeService.listener = null
+        EyeService.front = false
         super.onPause()
     }
 
@@ -96,7 +122,7 @@ class MainActivity : Activity() {
                 Row.Choice("Görev", listOf("solo" to "Tek başına", "screen" to "Yalnız ekran", "reader" to "Okuyucu"), { settings.task }) { settings.task = it; stopIfWorks() },
                 Row.Info {
                     when (settings.task) {
-                        "screen" -> "Bu ekran yalnız Türkçeyi gösterir. Oyunu laptop ya da telefon okur.\nBu ekranın kodu: ${settings.code}     Adresi: ${address().replace(".", " . ")}"
+                        "screen" -> "Oyunu laptop ya da telefon okur, Türkçesi burada çıkar. Laptopta Bağlan'a bas, sonra burada BAŞLAT'a bas: oyuna dönülür.\nBu ekranın kodu: ${settings.code}     Adresi: ${address().replace(".", " . ")}"
                         "reader" -> "Bu cihaz oyunu okur, Türkçesini televizyona gönderir. Önce Bağlantı sayfasından televizyonu seç."
                         else -> "Bu cihaz ekrandaki İngilizceyi kendisi okur ve Türkçesini üstüne yazar. PS Remote Play bu cihazda açık olmalı."
                     }
@@ -154,7 +180,11 @@ class MainActivity : Activity() {
 
     // starting ------------------------------------------------------------------------------
     private fun toggle() {
-        if (EyeService.works) { stopService(Intent(this, EyeService::class.java)); return }
+        if (playing()) {
+            if (isScreen) { settings.playing = false; EyeService.renew() }
+            else stopService(Intent(this, EyeService::class.java))
+            return
+        }
         if (settings.task != "reader" && !android.provider.Settings.canDrawOverlays(this)) { askOverlay(); return }
         if (settings.task == "reader" && settings.tv.isEmpty()) { toast("Önce Bağlantı sayfasından televizyonu bul"); book.openPage(3); return }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -169,7 +199,13 @@ class MainActivity : Activity() {
     }
 
     private fun begin() {
-        if (settings.task == "screen") { startForegroundService(Intent(this, EyeService::class.java)); soon(); return }
+        if (isScreen) {
+            settings.playing = true
+            startForegroundService(Intent(this, EyeService::class.java))
+            soon()
+            backToGame()
+            return
+        }
         val manager = getSystemService(MediaProjectionManager::class.java)
         val ask = if (Build.VERSION.SDK_INT >= 34) manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
         else manager.createScreenCaptureIntent()
@@ -186,6 +222,18 @@ class MainActivity : Activity() {
         if (result != RESULT_OK || data == null) { toast("Ekran okuma izni verilmedi"); return }
         startForegroundService(Intent(this, EyeService::class.java).putExtra("data", data))
         soon()
+    }
+
+    /** Opened by the laptop, the game is right behind; opened by hand, the home screen is, so the inputs are asked for. */
+    private fun backToGame() {
+        val inputs = if (intent.getStringExtra("open") == "film") null else inputsOfTelevision()
+        if (inputs == null || runCatching { startActivity(inputs) }.isFailure) moveTaskToBack(true)
+    }
+
+    private fun inputsOfTelevision(): Intent? {
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_LIVE_TV)) return null
+        val viewer = Intent(Intent.ACTION_VIEW, TvContract.Channels.CONTENT_URI).resolveActivity(packageManager) ?: return null
+        return packageManager.getLeanbackLaunchIntentForPackage(viewer.packageName)
     }
 
     private fun soon() = book.postDelayed({ book.invalidate() }, 400)

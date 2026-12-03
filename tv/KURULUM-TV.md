@@ -62,11 +62,14 @@ Efelingo'da **Görev** üç tane. Yukarıdan başla, olmazsa bir alttakine geç.
 
 ### B. Laptop okusun, Türkçesi televizyonda çıksın: "Yalnız ekran"
 
-1. Televizyonda görev **Yalnız ekran**, **BAŞLAT**. Ekranda adres ve 4 rakam yazar.
+1. Televizyonda Efelingo'yu aç, görev **Yalnız ekran**. Ekranda adres ve 4 rakam yazar.
+   (Televizyon kapanıp açıldıysa da bir kez aç; laptop ancak o zaman bulur.)
 2. Laptopta Remote Play ve Efelingo açık olsun. Efelingo'da **TV** sayfası:
-   **Televizyonu ara**, listeden seç, 4 rakamı yaz, **Bağlan**.
-3. **Çeviriyi televizyona gönder**'i işaretle.
-4. Yazının yeri oyuna uymuyorsa aynı sayfada **Altyazının televizyondaki yeri** çubuğunu oynat.
+   **Televizyonu ara**, listeden seç, 4 rakamı yaz, **Bağlan**. Televizyonda açılış filmi oynar.
+3. **Çeviriyi televizyona gönder**'i işaretle. Laptopta çevrilen her şey televizyonda da çıkar;
+   yalnız konuşmaları istersen **Menüleri ve öbür yazıları da gönder**'in işaretini kaldır.
+4. Televizyonda **BAŞLAT**'a bas: PS5 görüntüsüne dönülür, Türkçe üstünde çıkar.
+5. Altyazının yeri oyuna uymuyorsa laptopta **Altyazının televizyondaki yeri** çubuğunu oynat.
    Yazı televizyonda anında kayar. Her oyunun yeri ayrı saklanır.
 
 ### C. Telefon okusun: "Okuyucu"
