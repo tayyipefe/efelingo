@@ -36,17 +36,20 @@ object Sketch {
     }
     val title: Typeface by lazy { Typeface.create("cursive", Typeface.BOLD) }
 
-    /** The handwriting lacks some Turkish letters, so their marks are drawn on the plain ones. */
-    private val marked: Boolean by lazy { hand == Typeface.create("casual", Typeface.NORMAL) }
+    /** Both handwritings may lack some Turkish letters, so their marks are drawn on the plain ones. */
+    private val marked: Set<Typeface> by lazy {
+        setOf("casual" to Typeface.NORMAL, "cursive" to Typeface.BOLD).map { (name, style) -> Typeface.create(name, style) }
+            .filter { it == hand || it == title }.toSet()
+    }
 
-    private fun plain(text: String) = if (!marked) text else buildString {
+    private fun plain(text: String) = buildString {
         for (ch in text) append(when (ch) { 'ş' -> 's'; 'Ş' -> 'S'; 'ğ' -> 'g'; 'Ğ' -> 'G'; 'İ' -> 'I'; else -> ch })
     }
 
-    fun measure(p: Paint, text: String) = p.measureText(if (p.typeface == hand) plain(text) else text)
+    fun measure(p: Paint, text: String) = p.measureText(if (p.typeface in marked) plain(text) else text)
 
     fun write(c: Canvas, text: String, x: Float, y: Float, p: Paint) {
-        if (p.typeface != hand || !marked) { c.drawText(text, x, y, p); return }
+        if (p.typeface !in marked) { c.drawText(text, x, y, p); return }
         val line = plain(text)
         c.drawText(line, x, y, p)
         val size = p.textSize

@@ -53,7 +53,8 @@ Efelingo'da **Görev** üç tane. Yukarıdan başla, olmazsa bir alttakine geç.
 
 ### A. Televizyon kendisi okusun: "Tek başına"
 
-1. PS Remote Play **televizyonda** kurulu olmalı. (Play Store'da yoksa B'ye geç.)
+1. PS Remote Play **televizyonda** kurulu olmalı. Sony en az **Android TV 12** istiyor; daha eskiyse
+   (bizim TCL Android 11) Play Store "uyumlu değil" der. O zaman B'ye geç.
 2. Efelingo'yu aç, görev **Tek başına**, **BAŞLAT**. Sorulursa **Tüm ekran** deyip izin ver.
 3. Ana ekran tuşuna bas, Remote Play'i aç, oyna. Türkçe oyunun üstünde çıkar.
 

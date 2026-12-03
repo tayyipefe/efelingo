@@ -96,7 +96,7 @@ class MainActivity : Activity() {
                 Row.Choice("Görev", listOf("solo" to "Tek başına", "screen" to "Yalnız ekran", "reader" to "Okuyucu"), { settings.task }) { settings.task = it; stopIfWorks() },
                 Row.Info {
                     when (settings.task) {
-                        "screen" -> "Bu ekran yalnız Türkçeyi gösterir. Oyunu laptop ya da telefon okur.\nBu ekranın kodu: ${settings.code}     Adresi: ${address()}"
+                        "screen" -> "Bu ekran yalnız Türkçeyi gösterir. Oyunu laptop ya da telefon okur.\nBu ekranın kodu: ${settings.code}     Adresi: ${address().replace(".", " . ")}"
                         "reader" -> "Bu cihaz oyunu okur, Türkçesini televizyona gönderir. Önce Bağlantı sayfasından televizyonu seç."
                         else -> "Bu cihaz ekrandaki İngilizceyi kendisi okur ve Türkçesini üstüne yazar. PS Remote Play bu cihazda açık olmalı."
                     }
@@ -121,7 +121,7 @@ class MainActivity : Activity() {
                     ask("Gemini anahtarı", "", true) { settings.geminiKey = it.trim(); stopIfWorks() }
                 })),
             Page("Bağlantı", "Laptop ve telefon", listOf(
-                Row.Info { "Bu ekranın kodu: ${settings.code}     Adresi: ${address()}" },
+                Row.Info { "Bu ekranın kodu: ${settings.code}     Adresi: ${address().replace(".", " . ")}" },
                 Row.Action("Laptop", { settings.laptopName.ifEmpty { "bağlı değil" } }) {
                     if (settings.laptopToken.isEmpty()) say("Önce burada BAŞLAT'a bas. Sonra laptopta Efelingo'nun TV sayfasını aç, \"Ara\"ya bas ve bu ekranın kodunu yaz.")
                     else AlertDialog.Builder(this).setMessage("${settings.laptopName} silinsin mi?")
