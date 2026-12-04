@@ -44,6 +44,10 @@ class NotebookView(
     /** The screen may be darkened now; [dim] darkens it. */
     private val canDim: () -> Boolean = { false },
     private val dim: () -> Unit = {},
+    /** The words to learn of a line, with their Turkish meanings when known. */
+    private val lastWords: (String) -> List<Pair<String, String?>> = { emptyList() },
+    /** Opens the last line word by word (Öğren). */
+    private val learn: (() -> Unit)? = null,
 ) : View(context) {
     private enum class Part { START, ROWS, TABS }
 
@@ -83,6 +87,8 @@ class NotebookView(
 
     private fun usable(n: Int) = pages[page].rows.getOrNull(n)?.let { it is Row.Choice || it is Row.Action } ?: false
     private fun firstUsable() = pages[page].rows.indices.firstOrNull { usable(it) } ?: 0
+
+    fun openPage(name: String) = openPage(pages.indexOfFirst { it.name == name }.coerceAtLeast(0))
 
     fun openPage(n: Int) {
         page = n.coerceIn(0, pages.size - 1)
@@ -234,13 +240,15 @@ class NotebookView(
         c.drawPath(Sketch.line(r.left, r.top + 42.2f * u, r.left + 20 * u, r.top + 42.2f * u, 3, 0.2f * u), Sketch.pen(Sketch.RED, 0.25f * u))
         if (canDim()) drawDim(c, RectF(r.right - 22 * u, r.top + 37.2f * u, r.right, r.top + 42.8f * u))
         val talk = last()
-        var y = r.top + 45.8f * u
-        if (talk == null) y = text(c, "Oyunda biri konuşunca sözü buraya yazılır.", r.left, y, r.width(), ink(2.9f, Sketch.FAINT), 3)
-        else {
-            y = text(c, talk.first, r.left, y, r.width(), ink(2.6f, Sketch.BLUE), 2) + u
-            text(c, talk.second, r.left, y, r.width(), ink(2.6f, Sketch.PENCIL), 3, true)
-        }
         val note = RectF(r.left + u, r.bottom - 17 * u, r.right - u, r.bottom - 1.5f * u)
+        var y = r.top + 45.8f * u
+        if (talk == null) y = text(c, "Oyunda biri konuşunca sözü buraya yazılır, kelimeleri de Türkçesiyle altında.", r.left, y, r.width(), ink(2.9f, Sketch.FAINT), 3)
+        else {
+            y = text(c, talk.first, r.left, y, r.width(), ink(2.6f, Sketch.BLUE), 2) + 0.6f * u
+            y = text(c, talk.second, r.left, y, r.width(), ink(2.6f, Sketch.PENCIL), 2, true)
+            drawWords(c, r.left, y - 0.6f * u, r.right, note.top - 2.4f * u, lastWords(talk.first))
+            learn?.let { spots += RectF(r.left, r.top + 37 * u, if (canDim()) r.right - 23 * u else r.right, note.top - u) to it }
+        }
         c.save()
         c.rotate(-1.4f, note.centerX(), note.centerY())
         c.drawRect(note, Sketch.fill(Color.parseColor("#ffec8a")).apply { setShadowLayer(u, 0.3f * u, 0.5f * u, Color.argb(90, 0, 0, 0)) })
@@ -248,6 +256,29 @@ class NotebookView(
         c.drawPath(Sketch.ring(RectF(note.left + 2 * u, note.top + 4 * u, note.left + 4.4f * u, note.top + 6.4f * u), 2), Sketch.pen(if (on) Sketch.GREEN else Sketch.RED, 0.8f * u))
         text(c, status(), note.left + 6.5f * u, note.top + 6.4f * u, note.width() - 8.5f * u, ink(2.8f, Color.parseColor("#4a4320")), 3)
         c.restore()
+    }
+
+    /** The last line's words as small cards, "word anlam", in at most two rows above the sticky note. */
+    private fun drawWords(c: Canvas, left: Float, top: Float, right: Float, bottom: Float, words: List<Pair<String, String?>>) {
+        if (words.isEmpty()) return
+        val en = ink(2.3f, Sketch.BLUE, true)
+        val tr = ink(2.3f, Sketch.PENCIL)
+        val tall = 4.2f * u
+        var x = left
+        var y = top
+        for ((word, meaning) in words) {
+            val shown = meaning ?: "…"
+            val wide = Sketch.measure(en, word) + Sketch.measure(tr, shown) + 3.4f * u
+            if (x > left && x + wide > right) { x = left; y += tall + 1.2f * u }
+            if (y + tall > bottom) break
+            val card = RectF(x, y, x + wide, y + tall)
+            c.drawRoundRect(card, 0.8f * u, 0.8f * u, Sketch.fill(Color.parseColor("#e6ecfb")))
+            c.drawPath(Sketch.box(card, word.length, 0.15f * u), Sketch.pen(Sketch.FAINT, 0.2f * u))
+            val base = card.centerY() - (en.ascent() + en.descent()) / 2
+            Sketch.write(c, word, x + 1.2f * u, base, en)
+            Sketch.write(c, shown, x + 2.2f * u + Sketch.measure(en, word), base, tr)
+            x += wide + 1.2f * u
+        }
     }
 
     /** A small pencil box with a moon: the screen turns black, the reading goes on. */

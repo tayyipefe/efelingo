@@ -79,6 +79,8 @@ class EyeService : Service() {
     @Volatile private var wholeAsked = false
     private var sentText = ""
     private var overlaid = ""
+    /** The Turkish last put into the lesson book. */
+    private var studied = ""
     private var forTv = false               // reads for a television
     private var area = Box(0f, 0f, 1f, 1f)  // where the game stands on this screen
 
@@ -457,6 +459,11 @@ class EyeService : Service() {
             }
         }
         if (talk != null) last = talk.english to text
+        if (talk != null && text.isNotEmpty() && text != studied) {
+            studied = text
+            // the notebook shows the new line's words with their meanings
+            runCatching { if (LessonBook.of(this).record(talk.english, text, settings.game)) ui.post { listener?.invoke(status) } }
+        }
     }
 
     private fun sendToTv(talk: Talk?, turkish: String) {

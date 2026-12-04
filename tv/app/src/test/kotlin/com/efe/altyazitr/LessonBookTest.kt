@@ -93,6 +93,14 @@ class LessonBookTest {
         assertFalse("close" in book.undefined(10))
     }
 
+    @Test fun onlyWordsNotYetAskedOfTheTranslatorAreMissing() {
+        val book = book()
+        book.record("Stay close to the ship.", "Gemiye yakın dur.")
+        book.define("ship", "gemi")
+        book.define("stay", "Stay")
+        assertEquals(listOf("close"), book.missing(listOf("stay", "close", "ship", "elsewhere")))
+    }
+
     @Test fun aRightAnswerWaitsLongerEachTimeAndAWrongOneComesBackNow() {
         val book = book()
         book.record("Stay close.", "Yakın dur.")
@@ -137,6 +145,12 @@ class LessonBookTest {
         listOf("stay", "close", "ship", "force", "find", "hidden", "tomb").forEach { book.answer(it, right = true) }
         book.answer("trust", right = false)
         assertEquals("trust", book.quiz(Random(3))!!.word)
+    }
+
+    @Test fun theWordJustAskedIsNotAskedAgainAtOnce() {
+        val book = fiveWords()
+        book.answer("trust", right = false)
+        assertTrue(book.quiz(Random(3), avoid = setOf("trust"))!!.word != "trust")
     }
 
     @Test fun amongNewWordsTheMostSeenIsAskedFirst() {

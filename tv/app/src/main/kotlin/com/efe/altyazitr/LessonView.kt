@@ -1,0 +1,394 @@
+package com.efe.altyazitr
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.speech.tts.TextToSpeech
+import android.text.TextPaint
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.random.Random
+
+/**
+ * The Öğren page on the whole screen. "Oku" shows the game's lines one by one, each English word with its Turkish
+ * meaning under it, and reads them aloud; "Sına" asks the words, as flash cards with four answers.
+ */
+@SuppressLint("ViewConstructor")
+class LessonView(
+    context: Context,
+    private val book: LessonBook,
+    private val dictionary: Dictionary,
+    quizFirst: Boolean,
+    private val done: () -> Unit,
+) : View(context) {
+    private var quizzing = quizFirst
+    private var index = book.lines().size - 1
+    private var picked: String? = null
+    private val spots = mutableListOf<Pair<RectF, () -> Unit>>()
+    private var downX = 0f
+    private var downY = 0f
+
+    private var quiz: LessonBook.Quiz? = null
+    private var chosen = -1
+    private var right = 0
+    private var wrong = 0
+    private val recent = ArrayDeque<String>()
+    private val random = Random(System.nanoTime())
+
+    private var voice: TextToSpeech? = null
+    private var voiceOk = false
+    private var note = ""
+
+    init {
+        setBackgroundColor(FilmView.DESK)
+        isFocusable = true
+        isFocusableInTouchMode = true
+        voice = TextToSpeech(context.applicationContext) { status ->
+            val tts = voice ?: return@TextToSpeech
+            if (status == TextToSpeech.SUCCESS) {
+                val result = tts.setLanguage(Locale.US)
+                voiceOk = result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED
+                tts.setSpeechRate(0.9f)
+            }
+        }
+        if (quizzing) nextQuiz() else showLine(index)
+    }
+
+    /** Opens on this line of the book. */
+    fun at(line: Int) {
+        quizzing = false
+        showLine(line)
+    }
+
+    private val u get() = height / 100f
+    private fun ink(size: Float, color: Int, bold: Boolean = false) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Sketch.hand
+        textSize = size * u
+        this.color = color
+        isFakeBoldText = bold
+        style = Paint.Style.FILL_AND_STROKE
+        strokeWidth = size * u * 0.018f
+    }
+
+    // drawing -----------------------------------------------------------------------------
+    override fun onDraw(c: Canvas) {
+        spots.clear()
+        val paper = RectF(3 * u, 3 * u, width - 3 * u, height - 3 * u)
+        c.drawRoundRect(paper, 1.6f * u, 1.6f * u, Sketch.fill(Sketch.PAPER).apply { setShadowLayer(2 * u, 0f, 0.8f * u, Color.argb(130, 0, 0, 0)) })
+        Sketch.squares(c, RectF(paper.left + 0.6f * u, paper.top + 0.6f * u, paper.right - 0.6f * u, paper.bottom - 0.6f * u), 4.2f * u)
+        c.drawLine(paper.left + 15 * u, paper.top, paper.left + 15 * u, paper.bottom, Sketch.pen(Color.parseColor("#f0a6a0"), 0.25f * u))
+
+        val head = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Sketch.title; textSize = 6.4f * u; color = Sketch.RED }
+        val title = if (quizzing) "Kelime sına" else "Kelime kelime"
+        Sketch.write(c, title, paper.left + 19 * u, paper.top + 9 * u, head)
+        c.drawPath(Sketch.line(paper.left + 19 * u, paper.top + 10.8f * u, paper.left + 19 * u + Sketch.measure(head, title), paper.top + 10.8f * u, 4, 0.25f * u),
+            Sketch.pen(Sketch.RED, 0.35f * u))
+
+        val close = RectF(paper.right - 22 * u, paper.top + 2.5f * u, paper.right - 3 * u, paper.top + 10.5f * u)
+        button(c, close, "Kapat", Sketch.MARKER, 9, done)
+        tab(c, RectF(close.left - 42 * u, close.top, close.left - 23 * u, close.bottom), "Oku", !quizzing) { if (quizzing) { quizzing = false; showLine(index) } }
+        tab(c, RectF(close.left - 21 * u, close.top, close.left - 2 * u, close.bottom), "Sına", quizzing) { if (!quizzing) { quizzing = true; nextQuiz() } }
+
+        val area = RectF(paper.left + 19 * u, paper.top + 14 * u, paper.right - 19 * u, paper.bottom - 3 * u)
+        if (quizzing) drawQuiz(c, area) else drawLine(c, area, paper)
+        if (note.isNotEmpty()) {
+            val p = ink(2.6f, Sketch.RED)
+            Sketch.write(c, note, paper.left + 19 * u, paper.bottom - 3.2f * u, p)
+        }
+    }
+
+    private fun drawLine(c: Canvas, area: RectF, paper: RectF) {
+        val lines = book.lines()
+        if (lines.isEmpty()) {
+            center(c, "Defter henüz boş.", area.centerY() - 4 * u, ink(4.4f, Sketch.BLUE, true))
+            center(c, "Oyun oynarken altyazılar buraya cümle cümle yazılır; her kelimenin Türkçesi altında durur.", area.centerY() + 3 * u, ink(2.9f, Sketch.FAINT), area.width())
+            return
+        }
+        index = index.coerceIn(0, lines.size - 1)
+        val line = lines[index]
+        val top = ink(2.6f, Sketch.FAINT)
+        Sketch.write(c, "Cümle ${index + 1} / ${lines.size}" + (if (line.game.isNotEmpty()) "   ${line.game}" else ""), area.left, area.top + 2.4f * u, top)
+        dictionaryNote()?.let { Sketch.write(c, it, area.right - Sketch.measure(top, it), area.top + 2.4f * u, top) }
+
+        // the ‹ and › strips at the sides
+        if (index > 0) arrow(c, RectF(paper.left + 1.5f * u, paper.top + 20 * u, paper.left + 13 * u, paper.bottom - 20 * u), -1)
+        if (index < lines.size - 1) arrow(c, RectF(paper.right - 13 * u, paper.top + 20 * u, paper.right - 1.5f * u, paper.bottom - 20 * u), 1)
+
+        drawWords(c, RectF(area.left, area.top + 7 * u, area.right, area.top + 52 * u), line.english)
+
+        val label = ink(2.6f, Sketch.FAINT)
+        Sketch.write(c, "Türkçesi", area.left, area.top + 57 * u, label)
+        val tr = ink(3.6f, Sketch.PENCIL)
+        var y = area.top + 62.5f * u
+        TalkPainter.wrap(line.turkish, tr, area.width()).take(2).forEachIndexed { n, part ->
+            Sketch.mark(c, RectF(area.left, y - 2 * u, area.left + Sketch.measure(tr, part), y + 0.9f * u), n + 3)
+            Sketch.write(c, part, area.left, y, tr)
+            y += tr.fontSpacing * 1.05f
+        }
+
+        val speak = RectF(area.left, area.bottom - 10 * u, area.left + 26 * u, area.bottom - 2 * u)
+        button(c, speak, "Sesli oku", Color.parseColor("#dfe4f2"), 5) { say(line.english) }
+        val hint = ink(2.6f, Sketch.FAINT)
+        Sketch.write(c, "Bir kelimeye dokun: sesini duyarsın.  Yana kaydır: öteki cümle.", speak.right + 3 * u,
+            speak.centerY() - (hint.ascent() + hint.descent()) / 2, hint)
+    }
+
+    /** The English word by word, the meaning of each word to learn under it; long lines get smaller letters. */
+    private fun drawWords(c: Canvas, r: RectF, english: String) {
+        val tokens = LessonBook.tokens(english)
+        var size = 5.4f
+        var rows: List<List<Placed>>
+        while (true) {
+            rows = layout(tokens, size, r.width())
+            if (rows.size * size * 2.5f * u <= r.height() || size < 3f) break
+            size *= 0.9f
+        }
+        // a short line stands in the middle of its room, a long one fills it
+        var y = r.top + size * u + maxOf(0f, (r.height() - rows.size * size * 2.5f * u) / 2)
+        for (row in rows) {
+            for (w in row) {
+                val en = ink(size, if (w.token.key != null) Sketch.BLUE else Sketch.FAINT, w.token.key != null)
+                val x = r.left + w.x
+                if (w.token.key != null && w.token.key == picked)
+                    Sketch.mark(c, RectF(x - 0.4f * u, y - size * 0.8f * u, x + w.wide + 0.4f * u, y + size * 0.2f * u), 7)
+                Sketch.write(c, w.token.text, x, y, en)
+                w.token.key?.let { key ->
+                    val meaning = book.meaning(key)
+                    val tr = ink(size * 0.55f, if (meaning != null) Sketch.PENCIL else Sketch.FAINT)
+                    Sketch.write(c, meaning ?: "…", x, y + size * 0.95f * u, tr)
+                    spots += RectF(x - u, y - size * u, x + w.wide + u, y + size * 1.2f * u) to { picked = key; say(w.token.text); invalidate() }
+                }
+            }
+            y += size * 2.5f * u
+        }
+    }
+
+    private class Placed(val token: LessonBook.Token, val x: Float, val wide: Float)
+
+    private fun layout(tokens: List<LessonBook.Token>, size: Float, wide: Float): List<List<Placed>> {
+        val rows = mutableListOf<MutableList<Placed>>()
+        var row = mutableListOf<Placed>()
+        var x = 0f
+        val gap = size * 0.55f * u
+        for (token in tokens) {
+            val en = Sketch.measure(ink(size, Sketch.BLUE, true), token.text)
+            val tr = token.key?.let { book.meaning(it) }?.let { Sketch.measure(ink(size * 0.55f, Sketch.PENCIL), it) } ?: 0f
+            val w = maxOf(en, tr)
+            if (x > 0 && x + w > wide) { rows += row; row = mutableListOf(); x = 0f }
+            row += Placed(token, x, w)
+            x += w + gap
+        }
+        if (row.isNotEmpty()) rows += row
+        return rows
+    }
+
+    private fun drawQuiz(c: Canvas, area: RectF) {
+        val now = quiz
+        val score = ink(2.6f, Sketch.FAINT)
+        val tally = book.tally()
+        Sketch.write(c, "Bu sefer $right doğru, $wrong yanlış.   Öğrenilen kelime: ${tally.learned} / ${tally.words}", area.left, area.top + 2.4f * u, score)
+        if (now == null) {
+            center(c, "Sınav için en az 4 kelimenin anlamı gerekli.", area.centerY() - 4 * u, ink(4f, Sketch.BLUE, true))
+            center(c, dictionaryNote() ?: "Oyun oynadıkça kelimeler gelir; anlamları telefonda bulunur.", area.centerY() + 3 * u, ink(2.9f, Sketch.FAINT), area.width())
+            return
+        }
+        center(c, "Bu kelime ne demek?", area.top + 7.5f * u, ink(3f, Sketch.FAINT))
+        val big = ink(8.5f, Sketch.BLUE, true)
+        val wordY = area.top + 17.5f * u
+        val wordW = Sketch.measure(big, now.word)
+        Sketch.write(c, now.word, area.centerX() - wordW / 2, wordY, big)
+        val ear = RectF(area.centerX() + wordW / 2 + 3 * u, wordY - 6 * u, area.centerX() + wordW / 2 + 10 * u, wordY + u)
+        speaker(c, ear)
+        spots += ear to { say(now.word) }
+
+        // the line it came from, the word marked in it
+        val p = ink(3f, Sketch.PENCIL)
+        val line = TalkPainter.wrap(now.line.english, p, area.width() - 10 * u).take(2)
+        var y = area.top + 25.5f * u
+        for (part in line) {
+            val x = area.centerX() - Sketch.measure(p, part) / 2
+            LessonBook.tokens(part).filter { it.key == now.word }.forEach { t ->
+                val at = part.indexOf(t.text)
+                if (at >= 0) {
+                    val left = x + Sketch.measure(p, part.substring(0, at))
+                    Sketch.mark(c, RectF(left, y - 2.2f * u, left + Sketch.measure(p, t.text), y + 0.7f * u), 2)
+                }
+            }
+            Sketch.write(c, part, x, y, p)
+            y += p.fontSpacing
+        }
+
+        val box = RectF(area.left + 12 * u, area.top + 33 * u, area.right - 12 * u, area.top + 62 * u)
+        val w = (box.width() - 4 * u) / 2
+        val h = (box.height() - 4 * u) / 2
+        now.options.forEachIndexed { n, option ->
+            val left = box.left + (n % 2) * (w + 4 * u)
+            val top = box.top + (n / 2) * (h + 4 * u)
+            val r = RectF(left, top, left + w, top + h)
+            val fill = when {
+                chosen < 0 -> Sketch.PAPER
+                n == now.answer -> Color.parseColor("#c9efcf")
+                n == chosen -> Color.parseColor("#ffd2cc")
+                else -> Sketch.PAPER
+            }
+            c.drawRoundRect(r, 1.4f * u, 1.4f * u, Sketch.fill(fill))
+            c.drawPath(Sketch.box(r, n + 11, 0.25f * u), Sketch.pen(if (chosen >= 0 && n == now.answer) Sketch.GREEN else Sketch.PENCIL, 0.35f * u))
+            val t = ink(4f, Sketch.PENCIL, true)
+            var text = option
+            while (Sketch.measure(t, text) > w - 6 * u && text.length > 3) text = text.dropLast(2) + "…"
+            Sketch.write(c, text, r.centerX() - Sketch.measure(t, text) / 2, r.centerY() - (t.ascent() + t.descent()) / 2, t)
+            if (chosen < 0) spots += r to { choose(n) }
+        }
+
+        if (chosen >= 0) {
+            val good = chosen == now.answer
+            val verdict = if (good) "Doğru!" else "Doğrusu: ${now.options[now.answer]}"
+            val p2 = ink(4f, if (good) Sketch.GREEN else Sketch.RED, true)
+            Sketch.write(c, verdict, area.left + 12 * u, area.top + 71.5f * u, p2)
+            val next = RectF(area.right - 40 * u, area.top + 65 * u, area.right - 12 * u, area.top + 73.5f * u)
+            button(c, next, "Sıradaki", Sketch.MARKER, 3) { nextQuiz() }
+        }
+    }
+
+    private fun center(c: Canvas, text: String, y: Float, p: TextPaint, wide: Float = width.toFloat()) {
+        var at = y
+        for (line in TalkPainter.wrap(text, p, wide)) {
+            Sketch.write(c, line, width / 2f - Sketch.measure(p, line) / 2, at, p)
+            at += p.fontSpacing
+        }
+    }
+
+    private fun button(c: Canvas, r: RectF, text: String, color: Int, seed: Int, run: () -> Unit) {
+        c.drawRoundRect(r, 1.4f * u, 1.4f * u, Sketch.fill(color))
+        c.drawPath(Sketch.box(r, seed, 0.25f * u), Sketch.pen(Sketch.PENCIL, 0.35f * u))
+        val p = ink(3.4f, Sketch.BLUE, true)
+        Sketch.write(c, text, r.centerX() - Sketch.measure(p, text) / 2, r.centerY() - (p.ascent() + p.descent()) / 2, p)
+        spots += r to run
+    }
+
+    private fun tab(c: Canvas, r: RectF, text: String, open: Boolean, run: () -> Unit) {
+        c.drawRoundRect(r, 1.4f * u, 1.4f * u, Sketch.fill(if (open) Color.parseColor("#e6ecfb") else Sketch.PAPER))
+        c.drawPath(Sketch.box(r, text.length, 0.2f * u), Sketch.pen(if (open) Sketch.RED else Sketch.PENCIL, (if (open) 0.45f else 0.25f) * u))
+        val p = ink(3.2f, if (open) Sketch.BLUE else Sketch.PENCIL, open)
+        Sketch.write(c, text, r.centerX() - Sketch.measure(p, text) / 2, r.centerY() - (p.ascent() + p.descent()) / 2, p)
+        spots += r to run
+    }
+
+    private fun arrow(c: Canvas, r: RectF, way: Int) {
+        val x = r.centerX()
+        val y = r.centerY()
+        val s = 2.6f * u
+        c.drawPath(Path().apply { moveTo(x - way * s, y - 2 * s); lineTo(x + way * s, y); lineTo(x - way * s, y + 2 * s) }, Sketch.pen(Sketch.BLUE, 0.8f * u))
+        spots += r to { showLine(index + way) }
+    }
+
+    private fun speaker(c: Canvas, r: RectF) {
+        val pen = Sketch.pen(Sketch.BLUE, 0.45f * u)
+        val mid = r.centerY()
+        c.drawPath(Path().apply {
+            moveTo(r.left, mid - u); lineTo(r.left + 1.6f * u, mid - u); lineTo(r.left + 3.4f * u, mid - 2.6f * u)
+            lineTo(r.left + 3.4f * u, mid + 2.6f * u); lineTo(r.left + 1.6f * u, mid + u); lineTo(r.left, mid + u); close()
+        }, pen)
+        c.drawArc(RectF(r.left + 2.4f * u, mid - 2 * u, r.left + 5.6f * u, mid + 2 * u), -50f, 100f, false, pen)
+        c.drawArc(RectF(r.left + 2.4f * u, mid - 3.4f * u, r.left + 7f * u, mid + 3.4f * u), -50f, 100f, false, pen)
+    }
+
+    private fun dictionaryNote(): String? = when (dictionary.state) {
+        Dictionary.State.PREPARING -> "Sözlük hazırlanıyor…"
+        Dictionary.State.FAILED -> "Sözlük açılamadı; internete bağlanınca anlamlar gelir."
+        else -> null
+    }
+
+    // changing ------------------------------------------------------------------------------
+    private fun showLine(n: Int) {
+        val lines = book.lines()
+        if (lines.isEmpty()) { invalidate(); return }
+        index = n.coerceIn(0, lines.size - 1)
+        picked = null
+        dictionary.want(LessonBook.keys(lines[index].english))
+        if (index + 1 < lines.size) dictionary.want(LessonBook.keys(lines[index + 1].english))
+        invalidate()
+    }
+
+    private fun nextQuiz() {
+        dictionary.want(book.undefined(30))
+        quiz = book.quiz(random, recent.toSet())
+        chosen = -1
+        quiz?.let { recent.addLast(it.word); while (recent.size > 3) recent.removeFirst() }
+        invalidate()
+    }
+
+    private fun choose(n: Int) {
+        val now = quiz ?: return
+        if (chosen >= 0) return
+        chosen = n
+        val good = n == now.answer
+        if (good) right++ else wrong++
+        book.answer(now.word, good)
+        say(now.word)
+        if (good) postDelayed({ if (quiz === now) nextQuiz() }, 1400)
+        invalidate()
+    }
+
+    private fun say(text: String) {
+        val tts = voice
+        if (tts == null || !voiceOk) { note = "Telefonda İngilizce ses yok: Ayarlar › Metin okuma'dan İngilizce sesi açabilirsin."; invalidate(); return }
+        note = ""
+        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "efelingo")
+    }
+
+    /** New meanings came from the dictionary. */
+    fun refresh() {
+        if (quizzing && quiz == null) nextQuiz() else invalidate()
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        voice?.shutdown()
+        voice = null
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y }
+            MotionEvent.ACTION_UP -> {
+                val dx = e.x - downX
+                if (!quizzing && abs(dx) > 12 * u && abs(dx) > 2 * abs(e.y - downY)) showLine(index + if (dx < 0) 1 else -1)
+                else spots.lastOrNull { it.first.contains(e.x, e.y) }?.second?.invoke()
+            }
+        }
+        return true
+    }
+
+    /** The remote control's keys; false for keys this page leaves alone. */
+    fun key(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
+            if (event.action == KeyEvent.ACTION_UP) done()
+            return true
+        }
+        if (code !in KEYS) return false
+        if (event.action != KeyEvent.ACTION_DOWN) return true
+        when {
+            quizzing && chosen >= 0 && code in setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER) -> nextQuiz()
+            quizzing && chosen < 0 && code in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_4 -> choose(code - KeyEvent.KEYCODE_1)
+            !quizzing && code == KeyEvent.KEYCODE_DPAD_LEFT -> showLine(index - 1)
+            !quizzing && code == KeyEvent.KEYCODE_DPAD_RIGHT -> showLine(index + 1)
+            !quizzing && code in setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER) -> book.lines().getOrNull(index)?.let { say(it.english) }
+        }
+        return true
+    }
+
+    private companion object {
+        val KEYS = setOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_4)
+    }
+}

@@ -58,6 +58,9 @@ class LessonBook(private val file: File?, private val clock: () -> Long = System
     @Synchronized fun undefined(count: Int): List<String> =
         words.entries.filter { it.value.meaning == null }.sortedByDescending { it.value.seen }.take(count).map { it.key }
 
+    /** Of these words, the ones in the book the translator was not asked about yet. */
+    @Synchronized fun missing(keys: List<String>): List<String> = keys.filter { key -> words[key]?.let { it.meaning == null } == true }
+
     /** A right answer puts the word in the next box, which waits longer; a wrong one puts it back to the first. */
     @Synchronized fun answer(key: String, right: Boolean) {
         val word = words[key] ?: return
@@ -72,15 +75,17 @@ class LessonBook(private val file: File?, private val clock: () -> Long = System
 
     /**
      * A word to ask with its line and four meanings to choose from: first a word answered wrong or due again, then
-     * the most seen new word, else the one due soonest. Null while fewer than four words have a meaning.
+     * the most seen new word, else the one due soonest; the words in [avoid] (just asked) only when there is no other.
+     * Null while fewer than four words have a meaning.
      */
-    @Synchronized fun quiz(random: Random): Quiz? {
+    @Synchronized fun quiz(random: Random, avoid: Set<String> = emptySet()): Quiz? {
         val known = words.filter { meaning(it.key) != null }
         if (known.size < 4) return null
         val lineOf = HashMap<String, Line>()
         for (line in lines) for (key in keys(line.english)) lineOf[key] = line
         val now = clock()
-        val asking = known.filterKeys { it in lineOf }.entries
+        val all = known.filterKeys { it in lineOf }.entries
+        val asking = all.filter { it.key !in avoid }.ifEmpty { all }
         val pick = asking.filter { it.value.asked > 0 && it.value.due <= now }.minWithOrNull(compareBy({ it.value.box }, { it.value.due }))
             ?: asking.filter { it.value.asked == 0 }.maxByOrNull { it.value.seen }
             ?: asking.minByOrNull { it.value.due }

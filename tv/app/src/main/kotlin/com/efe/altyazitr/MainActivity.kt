@@ -37,6 +37,7 @@ import com.efe.altyazitr.play.PsnLoginActivity
 import com.efe.altyazitr.play.RegistrationException
 import com.efe.altyazitr.play.RegistrationFailure
 import com.efe.altyazitr.play.SetupSteps
+import com.efe.altyazitr.steady.ReadPlausibility
 import java.io.File
 import java.net.Inet4Address
 import java.net.NetworkInterface
@@ -58,6 +59,10 @@ class MainActivity : Activity() {
     private var sawStreaming = false
     /** The Görünüm page's full screen, while it is open. */
     private var placer: Placer? = null
+    /** The Öğren page's full screen, while it is open. */
+    private var lesson: LessonView? = null
+    /** Turkish meanings of the game's words, from the translator on the phone; made when first needed. */
+    private var dictionary: Dictionary? = null
     /** Android 13+: the back gesture lights the darkened screen or closes the Görünüm screen (an OnBackInvokedCallback, kept untyped for older phones). */
     private var backCatcher: Any? = null
 
@@ -65,7 +70,8 @@ class MainActivity : Activity() {
         super.onCreate(saved)
         settings = Settings(this)
         if (settings.geminiCheck == GeminiCheck.CHECKING) settings.geminiCheck = ""   // a try cut off when the app was closed
-        book = NotebookView(this, pages(), { EyeService.status }, { EyeService.last }, ::playing, ::toggle, ::canDim, ::dimNow)
+        book = NotebookView(this, pages(), { EyeService.status }, ::lastTalk, ::playing, ::toggle, ::canDim, ::dimNow,
+            ::lastWords, if (isTelevision) null else ({ openLesson(quizFirst = false) }))
         root = FrameLayout(this).apply { setBackgroundColor(FilmView.DESK) }
         root.addView(book, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         setContentView(root)
@@ -115,6 +121,12 @@ class MainActivity : Activity() {
         updateScreen()
         book.invalidate()
         hideBars()
+    }
+
+    override fun onDestroy() {
+        dictionary?.close()
+        dictionary = null
+        super.onDestroy()
     }
 
     override fun onPause() {
@@ -176,7 +188,7 @@ class MainActivity : Activity() {
             return
         }
         val streaming = EyeService.streaming
-        if (streaming && !sawStreaming && placer == null && dimmer.streamingStarted(settings.dimOnStart, canDim(), window.attributes.screenBrightness)) darken()
+        if (streaming && !sawStreaming && placer == null && lesson == null && dimmer.streamingStarted(settings.dimOnStart, canDim(), window.attributes.screenBrightness)) darken()
         sawStreaming = streaming
     }
 
@@ -205,7 +217,7 @@ class MainActivity : Activity() {
         curtain?.let(root::removeView)
         curtain = null
         catchBack()
-        (placer ?: book).requestFocus()
+        (placer ?: lesson ?: book).requestFocus()
         book.invalidate()
         android.util.Log.i(TAG, "Ekran açıldı")
     }
@@ -213,10 +225,10 @@ class MainActivity : Activity() {
     /** On Android 13+ the back gesture comes as a callback; it is held only while a black or Görünüm screen is open. */
     private fun catchBack() {
         if (Build.VERSION.SDK_INT < 33) return
-        val wanted = curtain != null || placer != null
+        val wanted = curtain != null || placer != null || lesson != null
         if (wanted == (backCatcher != null)) return
         if (wanted) {
-            val back = OnBackInvokedCallback { if (curtain != null) wake(stopped = false) else closePlacer() }
+            val back = OnBackInvokedCallback { if (curtain != null) wake(stopped = false) else if (placer != null) closePlacer() else closeLesson() }
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, back)
             backCatcher = back
         } else {
@@ -249,6 +261,55 @@ class MainActivity : Activity() {
         book.invalidate()
     }
 
+    // Öğren: the game's lines word by word, and the words asked as flash cards ----------------
+    private fun words(): Dictionary = dictionary ?: Dictionary(LessonBook.of(this)) { lesson?.refresh(); book.invalidate() }.also { dictionary = it }
+
+    private fun openLesson(quizFirst: Boolean) {
+        if (lesson != null || isTelevision) return
+        lesson = LessonView(this, LessonBook.of(this), words(), quizFirst, ::closeLesson).also {
+            root.addView(it, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            it.requestFocus()
+        }
+        catchBack()
+    }
+
+    private fun closeLesson() {
+        val open = lesson ?: return
+        root.removeView(open)
+        lesson = null
+        catchBack()
+        book.requestFocus()
+        book.invalidate()
+    }
+
+    /** The last talk; after a restart, the last line of the lesson book. */
+    private fun lastTalk(): Pair<String, String>? =
+        EyeService.last ?: if (isTelevision) null else LessonBook.of(this).lines().lastOrNull()?.let { it.english to it.turkish }
+
+    /** The words to learn of the last line, the less common first, with their meanings; missing ones are looked up. */
+    private fun lastWords(english: String): List<Pair<String, String?>> {
+        if (isTelevision) return emptyList()
+        val keys = (LessonBook.fresh(english) + LessonBook.keys(english)).distinct().take(4)
+        val book = LessonBook.of(this)
+        if (book.missing(keys).isNotEmpty()) words().want(keys)
+        return keys.map { it to book.meaning(it) }
+    }
+
+    /** The words heard most that are not the most common ones, with their meanings. */
+    private fun frequentWords(): String {
+        val book = LessonBook.of(this)
+        val top = book.frequent(60).filter { it.first !in ReadPlausibility.COMMON }.take(8)
+        if (top.isEmpty()) return "Oyun oynadıkça en çok geçen kelimeler burada görünür."
+        words().want(top.map { it.first })
+        return "En çok geçenler: " + top.joinToString(", ") { (word, _) -> book.meaning(word)?.let { "$word ($it)" } ?: word }
+    }
+
+    private fun clearLessons() {
+        AlertDialog.Builder(this).setMessage("Öğren defterindeki bütün cümleler ve kelimeler silinsin mi? Geri alınamaz.")
+            .setPositiveButton("Sil") { _, _ -> LessonBook.of(this).clear(); toast("Defter silindi"); book.invalidate() }
+            .setNegativeButton("Vazgeç", null).show()
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         film?.let { if (event.action == KeyEvent.ACTION_DOWN) it.skip(); return true }
         // while dark, a key (the back key too, on older Androids) lights the screen; the volume keys still work
@@ -257,6 +318,7 @@ class MainActivity : Activity() {
             return true
         }
         placer?.let { if (it.key(event)) return true }
+        lesson?.let { if (it.key(event)) return true }
         if (learning && event.action == KeyEvent.ACTION_DOWN) {
             learning = false
             settings.key = if (event.keyCode in FIXED) 0 else event.keyCode
@@ -287,7 +349,7 @@ class MainActivity : Activity() {
 
     private fun pages(): List<Page> {
         listGames()
-        return listOf(
+        return listOfNotNull(
             Page("Başla", "Başla", listOfNotNull(
                 Row.Choice("Görev", listOf("solo" to "Tek başına", "screen" to "Yalnız ekran", "reader" to "Okuyucu"), { settings.task }) { settings.task = it; stopIfWorks() },
                 Row.Info { "İlk kez: şu adımları sırayla yap. Sonra yalnız BAŞLAT'a basılır." }.onlyWhen { settingUp },
@@ -317,6 +379,13 @@ class MainActivity : Activity() {
                 Row.Choice("Oyun", games, { settings.game }) { settings.game = it; stopIfWorks() },
                 Row.Action("Deneme sahnesi", { "oyunsuz dene: önce BAŞLAT" }) { startActivity(Intent(this, DemoActivity::class.java)) },
                 if (!isTelevision) null else Row.Action("Örnek altyazı") { sample() })),
+            if (isTelevision) null else Page("Öğren", "Oyundan İngilizce", listOf(
+                Row.Info { "Oyunda geçen her cümle bu telefondaki bir deftere yazılır, hiçbiri telefondan çıkmaz. Kelimelerin Türkçesi de telefonda bulunur." },
+                Row.Action("Kelime kelime oku", { LessonBook.of(this).tally().let { "${it.lines} cümle, ${it.words} kelime" } }) { openLesson(quizFirst = false) },
+                Row.Action("Kelime sına", { "${LessonBook.of(this).tally().learned} kelime öğrenildi" }) { openLesson(quizFirst = true) },
+                Row.Info { frequentWords() },
+                Row.Action("Defteri sil") { clearLessons() }.onlyWhen { LessonBook.of(this).tally().lines > 0 },
+            )),
             Page("Görünüm", "Altyazının görünüşü", listOf(
                 Row.Action("Yeri ve boyu", { Placing.label(settings.placeNow.kind, settings.size) }) { openPlacer() },
                 Row.Info {
@@ -476,7 +545,7 @@ class MainActivity : Activity() {
         }
         if (setupFirst()) return
         if (settings.task != "reader" && !android.provider.Settings.canDrawOverlays(this)) { askOverlay(); return }
-        if (settings.task == "reader" && settings.tv.isEmpty()) { toast("Önce Bağlantı sayfasından televizyonu bul"); book.openPage(3); return }
+        if (settings.task == "reader" && settings.tv.isEmpty()) { toast("Önce Bağlantı sayfasından televizyonu bul"); book.openPage("Bağlantı"); return }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), ASK_NOTE)      // goes on whatever is answered
             return
