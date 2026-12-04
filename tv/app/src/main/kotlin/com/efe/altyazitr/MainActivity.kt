@@ -246,10 +246,7 @@ class MainActivity : Activity() {
             Page("Yardım", "Yardım", listOfNotNull(
                 Row.Action("Üstte gösterme izni", { if (android.provider.Settings.canDrawOverlays(this)) "verildi" else "ayarı aç" }) { askOverlay() },
                 if (isTelevision) null else Row.Action("Arka planda çalışma", { "pil ayarını aç" }) { openBattery() },
-                Row.Info {
-                    "1. Görevi seç ve BAŞLAT'a bas, sorulan izni ver (\"Tüm ekran\").\n2. Ana ekran tuşuyla çık, PS Remote Play'i aç ve oyna.\n" +
-                        "3. Bitince buraya dön, DURDUR'a bas.\n\nİzin ayarı açılmıyorsa laptopta \"TVye-Kur.bat\" dosyasını çalıştır; izni o verir."
-                })),
+                Row.Info { HelpText.steps(readsPs5 && !isScreen, isTelevision) })),
         )
     }
 
