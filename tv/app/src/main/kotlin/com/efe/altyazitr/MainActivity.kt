@@ -21,6 +21,10 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.Toast
 import com.efe.altyazitr.play.NativeBridge
+import com.efe.altyazitr.play.PlayStore
+import com.efe.altyazitr.play.Psn
+import com.efe.altyazitr.play.PsnLoginActivity
+import java.io.File
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import kotlin.concurrent.thread
@@ -33,6 +37,7 @@ class MainActivity : Activity() {
     private var learning = false
     private val games = mutableListOf<Pair<String, String>>()
     private var packsSeen = 0
+    private val play by lazy { PlayStore(File(filesDir, "play.json")) }
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
@@ -164,6 +169,7 @@ class MainActivity : Activity() {
                 })),
             Page("Bağlantı", "Laptop ve telefon", listOfNotNull(
                 if (isTelevision) null else Row.Info { "PS5 bağlantısı: " + if (NativeBridge.available) "hazır" else "bu yapıda yok" },
+                if (isTelevision || !NativeBridge.available) null else Row.Action("PSN'e gir", { play.describe() }) { signInToPsn() },
                 Row.Info { "Bu ekranın kodu: ${settings.code}     Adresi: ${address().replace(".", " . ")}" },
                 Row.Action("Laptop", { settings.laptopName.ifEmpty { "bağlı değil" } }) {
                     if (settings.laptopToken.isEmpty()) say("Önce burada BAŞLAT'a bas. Sonra laptopta Efelingo'nun TV sayfasını aç, \"Ara\"ya bas ve bu ekranın kodunu yaz.")
@@ -247,10 +253,32 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        if (code == ASK_PSN) { psnAnswered(result, data); return }
         if (code != ASK_SCREEN) return
         if (result != RESULT_OK || data == null) { toast("Ekran okuma izni verilmedi"); return }
         startForegroundService(Intent(this, EyeService::class.java).putExtra("data", data))
         soon()
+    }
+
+    /** Sony's own page; the password is typed there, this app gets only a one-time code. */
+    private fun signInToPsn() {
+        @Suppress("DEPRECATION") startActivityForResult(Intent(this, PsnLoginActivity::class.java), ASK_PSN)
+    }
+
+    /** The one-time code becomes the account ID off the main thread; only the ID is kept. */
+    private fun psnAnswered(result: Int, data: Intent?) {
+        val code = data?.getStringExtra(PsnLoginActivity.EXTRA_CODE)
+        if (result != RESULT_OK || code == null) { data?.getStringExtra(PsnLoginActivity.EXTRA_PROBLEM)?.let(::say); return }
+        toast("PSN hesabı alınıyor...")
+        thread {
+            val id = runCatching { Psn.accountId(code) }
+            id.onSuccess { play.accountId = it }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                id.onSuccess { toast("PSN hesabı kaydedildi") }.onFailure { say(Psn.problemText(it)) }
+                book.invalidate()
+            }
+        }
     }
 
     /** Opened by the laptop, the game is right behind; opened by hand, the home screen is, so the inputs are asked for. */
@@ -323,6 +351,7 @@ class MainActivity : Activity() {
     private companion object {
         const val ASK_SCREEN = 1
         const val ASK_NOTE = 2
+        const val ASK_PSN = 3
         val FIXED = setOf(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_UP,
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_POWER)
     }
