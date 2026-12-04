@@ -26,6 +26,21 @@ android {
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("debug")
             ndk { abiFilters += listOf("arm64-v8a") }
+            // only a phone carries the PS5 link (chiaki-ng); see src/main/cpp/CMakeLists.txt. Only our library is
+            // built: chiaki-ng's own old Android app (chiaki-jni) is a CMake target too, and needs oboe.
+            externalNativeBuild {
+                cmake {
+                    arguments += listOf("-DEFELINGO_PLAY=ON")
+                    targets += listOf("efelingo-play")
+                }
+            }
+        }
+    }
+    ndkVersion = "27.0.12077973"
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.31.6"
         }
     }
     sourceSets {

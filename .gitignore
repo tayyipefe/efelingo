@@ -8,3 +8,8 @@ local.properties
 settings.json
 *.key
 .pytest_cache/
+
+# chiaki-ng is fetched by tv/third-party/fetch-chiaki.sh, the native build lives in .cxx
+tv/third-party/chiaki-ng/
+tv/app/.cxx/
+tv/third-party/tools/

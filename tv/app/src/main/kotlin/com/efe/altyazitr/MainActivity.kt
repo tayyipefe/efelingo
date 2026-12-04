@@ -20,6 +20,7 @@ import android.view.WindowInsets
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.Toast
+import com.efe.altyazitr.play.NativeBridge
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import kotlin.concurrent.thread
@@ -161,7 +162,8 @@ class MainActivity : Activity() {
                 Row.Action("Gemini anahtarı", { if (settings.geminiKey.isEmpty()) "yok (isteğe bağlı)" else "kayıtlı" }) {
                     ask("Gemini anahtarı", "", true) { settings.geminiKey = it.trim(); stopIfWorks() }
                 })),
-            Page("Bağlantı", "Laptop ve telefon", listOf(
+            Page("Bağlantı", "Laptop ve telefon", listOfNotNull(
+                if (isTelevision) null else Row.Info { "PS5 bağlantısı: " + if (NativeBridge.available) "hazır" else "bu yapıda yok" },
                 Row.Info { "Bu ekranın kodu: ${settings.code}     Adresi: ${address().replace(".", " . ")}" },
                 Row.Action("Laptop", { settings.laptopName.ifEmpty { "bağlı değil" } }) {
                     if (settings.laptopToken.isEmpty()) say("Önce burada BAŞLAT'a bas. Sonra laptopta Efelingo'nun TV sayfasını aç, \"Ara\"ya bas ve bu ekranın kodunu yaz.")

@@ -1,0 +1,141 @@
+diff --git a/cmake/JsoncExternalProject.cmake b/cmake/JsoncExternalProject.cmake
+index 6d9ca75..1dd6a76 100644
+--- a/cmake/JsoncExternalProject.cmake
++++ b/cmake/JsoncExternalProject.cmake
+@@ -17,5 +17,10 @@ FetchContent_MakeAvailable(json-c)
+ set(JSONC_PREFIX_INCLUDE_DIR "${CMAKE_BINARY_DIR}/_deps/json-c-prefix-include")
+ file(MAKE_DIRECTORY "${JSONC_PREFIX_INCLUDE_DIR}")
+ if(NOT EXISTS "${JSONC_PREFIX_INCLUDE_DIR}/json-c")
+-	file(CREATE_LINK "${json-c_SOURCE_DIR}" "${JSONC_PREFIX_INCLUDE_DIR}/json-c" SYMBOLIC)
++	if(CMAKE_HOST_WIN32)
++		# Windows makes links only with admin rights or Developer Mode: copy the headers instead
++		file(COPY "${json-c_SOURCE_DIR}/" DESTINATION "${JSONC_PREFIX_INCLUDE_DIR}/json-c")
++	else()
++		file(CREATE_LINK "${json-c_SOURCE_DIR}" "${JSONC_PREFIX_INCLUDE_DIR}/json-c" SYMBOLIC)
++	endif()
+ endif()
+diff --git a/cmake/MiniupnpcExternalProject.cmake b/cmake/MiniupnpcExternalProject.cmake
+index 20d94de..4fcfb1d 100644
+--- a/cmake/MiniupnpcExternalProject.cmake
++++ b/cmake/MiniupnpcExternalProject.cmake
+@@ -18,5 +18,10 @@ FetchContent_MakeAvailable(miniupnpc)
+ set(MINIUPNPC_PREFIX_INCLUDE_DIR "${CMAKE_BINARY_DIR}/_deps/miniupnpc-prefix-include")
+ file(MAKE_DIRECTORY "${MINIUPNPC_PREFIX_INCLUDE_DIR}")
+ if(NOT EXISTS "${MINIUPNPC_PREFIX_INCLUDE_DIR}/miniupnpc")
+-	file(CREATE_LINK "${miniupnpc_SOURCE_DIR}/miniupnpc/include" "${MINIUPNPC_PREFIX_INCLUDE_DIR}/miniupnpc" SYMBOLIC)
++	if(CMAKE_HOST_WIN32)
++		# Windows makes links only with admin rights or Developer Mode: copy the headers instead
++		file(COPY "${miniupnpc_SOURCE_DIR}/miniupnpc/include/" DESTINATION "${MINIUPNPC_PREFIX_INCLUDE_DIR}/miniupnpc")
++	else()
++		file(CREATE_LINK "${miniupnpc_SOURCE_DIR}/miniupnpc/include" "${MINIUPNPC_PREFIX_INCLUDE_DIR}/miniupnpc" SYMBOLIC)
++	endif()
+ endif()
+diff --git a/cmake/OpenSSLExternalProject.cmake b/cmake/OpenSSLExternalProject.cmake
+index ab1811a..2e86da2 100644
+--- a/cmake/OpenSSLExternalProject.cmake
++++ b/cmake/OpenSSLExternalProject.cmake
+@@ -31,6 +31,31 @@ if(NOT OPENSSL_OS_COMPILER)
+ 	message(FATAL_ERROR "Failed to match OPENSSL_OS_COMPILER")
+ endif()
+ 
++if(CMAKE_HOST_WIN32 AND ANDROID_ABI)
++	# Efelingo: an Android build on a Windows machine, see openssl-android-windows.sh
++	if(ANDROID_ABI STREQUAL "armeabi-v7a")
++		set(OPENSSL_CLANG_TARGET "armv7a-linux-androideabi")
++	elseif(ANDROID_ABI STREQUAL "arm64-v8a")
++		set(OPENSSL_CLANG_TARGET "aarch64-linux-android")
++	elseif(ANDROID_ABI STREQUAL "x86")
++		set(OPENSSL_CLANG_TARGET "i686-linux-android")
++	else()
++		set(OPENSSL_CLANG_TARGET "x86_64-linux-android")
++	endif()
++	find_program(OPENSSL_HOST_SH sh HINTS "$ENV{ProgramFiles}/Git/usr/bin" REQUIRED)
++	find_program(OPENSSL_NDK_MAKE make HINTS "${ANDROID_NDK}/prebuilt/windows-x86_64/bin" NO_DEFAULT_PATH REQUIRED)
++	set(OPENSSL_HOST_STEP "${OPENSSL_HOST_SH}" "${CMAKE_CURRENT_LIST_DIR}/openssl-android-windows.sh")
++	set(OPENSSL_HOST_ARGS "${ANDROID_NDK}" "${ANDROID_NDK_BIN_PATH}" "<INSTALL_DIR>" "${OPENSSL_OS_COMPILER}"
++		"${ANDROID_NATIVE_API_LEVEL}" "${OPENSSL_CLANG_TARGET}${ANDROID_NATIVE_API_LEVEL}" "${OPENSSL_NDK_MAKE}")
++	ExternalProject_Add(OpenSSL-ExternalProject
++			URL https://www.openssl.org/source/openssl-1.1.1w.tar.gz
++			URL_HASH SHA256=cf3098950cb4d853ad95c0841f1f9c6d3dc102dccfcacd521d93925208b76ac8
++			INSTALL_DIR "${OPENSSL_INSTALL_DIR}"
++			BUILD_IN_SOURCE 1
++			CONFIGURE_COMMAND ${OPENSSL_HOST_STEP} configure ${OPENSSL_HOST_ARGS}
++			BUILD_COMMAND ${OPENSSL_HOST_STEP} build ${OPENSSL_HOST_ARGS}
++			INSTALL_COMMAND ${OPENSSL_HOST_STEP} install ${OPENSSL_HOST_ARGS})
++else()
+ find_program(MAKE_EXE NAMES gmake make)
+ ExternalProject_Add(OpenSSL-ExternalProject
+ 		URL https://www.openssl.org/source/openssl-1.1.1w.tar.gz
+@@ -40,6 +65,7 @@ ExternalProject_Add(OpenSSL-ExternalProject
+ 			"<SOURCE_DIR>/Configure" "--prefix=<INSTALL_DIR>" no-shared ${OPENSSL_CONFIG_EXTRA_ARGS} "${OPENSSL_OS_COMPILER}"
+ 		BUILD_COMMAND ${CMAKE_COMMAND} -E env ${OPENSSL_BUILD_ENV} "${MAKE_EXE}" -j4 build_libs
+ 		INSTALL_COMMAND ${CMAKE_COMMAND} -E env ${OPENSSL_BUILD_ENV} "${MAKE_EXE}" install_dev)
++endif()
+ 
+ add_library(OpenSSL_Crypto INTERFACE)
+ add_dependencies(OpenSSL_Crypto OpenSSL-ExternalProject)
+diff --git a/cmake/openssl-android-windows.sh b/cmake/openssl-android-windows.sh
+new file mode 100644
+index 0000000..d2161ad
+--- /dev/null
++++ b/cmake/openssl-android-windows.sh
+@@ -0,0 +1,41 @@
++#!/bin/sh
++# Added by Efelingo (2026-12-04): builds OpenSSL for Android on a Windows build machine, where chiaki-ng's recipe
++# (OpenSSLExternalProject.cmake) cannot run its Unix commands. Git for Windows' sh and Perl run OpenSSL's Configure,
++# the NDK's own make.exe builds. Runs inside the OpenSSL sources (BUILD_IN_SOURCE).
++# Usage: openssl-android-windows.sh configure|build|install NDK_DIR NDK_BIN_DIR PREFIX OS_COMPILER API CLANG_TARGET MAKE_EXE
++set -eu
++step=$1
++export ANDROID_NDK_HOME="$(cygpath -u "$2")"
++export PATH="/usr/bin:$(cygpath -u "$3"):$PATH"
++prefix=$4
++os_compiler=$5
++api=$6
++# the NDK's <target>-clang wrappers are bash scripts, which make.exe cannot start: clang.exe gets the target itself
++cc="clang --target=$7"
++make=$(cygpath -u "$8")
++
++case $step in
++configure)
++	# configdata.pm loads Pod::Usage, which Git's Perl lacks, only for its own help text: an empty stand-in
++	mkdir -p Pod
++	cat > Pod/Usage.pm <<'EOF'
++package Pod::Usage;
++use strict;
++use Exporter 'import';
++our @EXPORT = qw(pod2usage);
++sub pod2usage { exit(0) }
++1;
++EOF
++	PERL5LIB="$(pwd)" perl ./Configure "--prefix=$prefix" no-shared "-D__ANDROID_API__=$api" "$os_compiler"
++	;;
++build)
++	"$make" -j4 build_libs CC="$cc"
++	;;
++install)
++	"$make" install_dev CC="$cc"
++	;;
++*)
++	echo "openssl-android-windows.sh: unknown step $step" >&2
++	exit 1
++	;;
++esac
+diff --git a/lib/protobuf/CMakeLists.txt b/lib/protobuf/CMakeLists.txt
+index 43fde68..1c187b3 100644
+--- a/lib/protobuf/CMakeLists.txt
++++ b/lib/protobuf/CMakeLists.txt
+@@ -11,10 +11,11 @@ add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/takion.pb"
+ set(SOURCE_FILES "${CMAKE_CURRENT_BINARY_DIR}/takion.pb.c")
+ set(HEADER_FILES "${CMAKE_CURRENT_BINARY_DIR}/takion.pb.h")
+ 
+-if(UNIX AND IS_ABSOLUTE "${PROTOC}")
++if(IS_ABSOLUTE "${PROTOC}")
+ 	# make sure protoc is in PATH when invoking the generator below, which needs it.
+ 	get_filename_component(PROTOC_PATH "${PROTOC}" DIRECTORY)
+-	set(GEN_PREFIX "${CMAKE_COMMAND}" -E env "PATH=${PROTOC_PATH}:$ENV{PATH}")
++	# Efelingo: the build machine's PATH separator, not the target's (an Android build on Windows is UNIX too)
++	set(GEN_PREFIX "${CMAKE_COMMAND}" -E env --modify "PATH=path_list_prepend:${PROTOC_PATH}")
+ else()
+ 	set(GEN_PREFIX "")
+ endif()
