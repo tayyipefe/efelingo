@@ -41,6 +41,9 @@ class NotebookView(
     private val last: () -> Pair<String, String>?,
     private val works: () -> Boolean,
     private val toggle: () -> Unit,
+    /** The screen may be darkened now; [dim] darkens it. */
+    private val canDim: () -> Boolean = { false },
+    private val dim: () -> Unit = {},
 ) : View(context) {
     private enum class Part { START, ROWS, TABS }
 
@@ -229,6 +232,7 @@ class NotebookView(
 
         Sketch.write(c, "Son konuşma", r.left, r.top + 41 * u, ink(3f, Sketch.RED, true))
         c.drawPath(Sketch.line(r.left, r.top + 42.2f * u, r.left + 20 * u, r.top + 42.2f * u, 3, 0.2f * u), Sketch.pen(Sketch.RED, 0.25f * u))
+        if (canDim()) drawDim(c, RectF(r.right - 22 * u, r.top + 37.2f * u, r.right, r.top + 42.8f * u))
         val talk = last()
         var y = r.top + 45.8f * u
         if (talk == null) y = text(c, "Oyunda biri konuşunca sözü buraya yazılır.", r.left, y, r.width(), ink(2.9f, Sketch.FAINT), 3)
@@ -244,6 +248,18 @@ class NotebookView(
         c.drawPath(Sketch.ring(RectF(note.left + 2 * u, note.top + 4 * u, note.left + 4.4f * u, note.top + 6.4f * u), 2), Sketch.pen(if (on) Sketch.GREEN else Sketch.RED, 0.8f * u))
         text(c, status(), note.left + 6.5f * u, note.top + 6.4f * u, note.width() - 8.5f * u, ink(2.8f, Color.parseColor("#4a4320")), 3)
         c.restore()
+    }
+
+    /** A small pencil box with a moon: the screen turns black, the reading goes on. */
+    private fun drawDim(c: Canvas, area: RectF) {
+        c.drawRoundRect(area, u, u, Sketch.fill(Color.parseColor("#dfe4f2")))
+        c.drawPath(Sketch.box(area, 11, 0.2f * u), Sketch.pen(Sketch.PENCIL, 0.3f * u))
+        val moon = RectF(area.left + 1.4f * u, area.centerY() - 1.6f * u, area.left + 4.6f * u, area.centerY() + 1.6f * u)
+        c.drawOval(moon, Sketch.fill(Sketch.BLUE))
+        c.drawOval(RectF(moon.left + 1.1f * u, moon.top - 0.4f * u, moon.right + 1.1f * u, moon.bottom - 0.4f * u), Sketch.fill(Color.parseColor("#dfe4f2")))
+        val p = ink(2.5f, Sketch.BLUE)
+        Sketch.write(c, "Ekranı karart", area.left + 5.6f * u, area.centerY() - (p.ascent() + p.descent()) / 2, p)
+        spots += area to dim
     }
 
     private fun drawRight(c: Canvas, r: RectF) {

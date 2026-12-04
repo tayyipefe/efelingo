@@ -22,6 +22,9 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.view.WindowManager
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -50,12 +53,17 @@ class MainActivity : Activity() {
     private val play by lazy { PlayStore(File(filesDir, "play.json")) }
     /** In the small window only the status line is shown. */
     private var small: TextView? = null
+    private val dimmer = ScreenDimmer()
+    private var curtain: Curtain? = null
+    private var sawStreaming = false
+    /** Android 13+: the back gesture lights the darkened screen (an OnBackInvokedCallback, kept untyped for older phones). */
+    private var backWakes: Any? = null
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         settings = Settings(this)
         if (settings.geminiCheck == GeminiCheck.CHECKING) settings.geminiCheck = ""   // a try cut off when the app was closed
-        book = NotebookView(this, pages(), { EyeService.status }, { EyeService.last }, ::playing, ::toggle)
+        book = NotebookView(this, pages(), { EyeService.status }, { EyeService.last }, ::playing, ::toggle, ::canDim, ::dimNow)
         root = FrameLayout(this).apply { setBackgroundColor(FilmView.DESK) }
         root.addView(book, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         setContentView(root)
@@ -98,13 +106,17 @@ class MainActivity : Activity() {
         super.onResume()
         EyeService.front = true
         waitForLaptop()
-        EyeService.listener = { listGames(); book.invalidate() }
+        EyeService.listener = { listGames(); updateScreen(); book.invalidate() }
         listGames()
+        // a picture that came while the app was away does not darken the screen on return
+        sawStreaming = EyeService.streaming
+        updateScreen()
         book.invalidate()
         hideBars()
     }
 
     override fun onPause() {
+        wake(stopped = false)
         EyeService.listener = null
         EyeService.front = false
         super.onPause()
@@ -148,8 +160,66 @@ class MainActivity : Activity() {
         }
     }
 
+    /**
+     * A screen that turns off stops the app and its fast Wi-Fi, and the PS5 drops; so while the PS5 is read it
+     * stays on, and in "Okuyucu" it turns black when the first picture comes (Başla › Başlayınca karart).
+     */
+    private fun updateScreen() {
+        val reading = ScreenDimmer.keepOn(EyeService.works, EyeService.readsPs5)
+        if (reading) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (!reading) {
+            wake(stopped = true)
+            sawStreaming = false
+            return
+        }
+        val streaming = EyeService.streaming
+        if (streaming && !sawStreaming && dimmer.streamingStarted(settings.dimOnStart, canDim(), window.attributes.screenBrightness)) darken()
+        sawStreaming = streaming
+    }
+
+    private fun canDim() = ScreenDimmer.allowed(EyeService.works, EyeService.readsPs5, settings.task)
+
+    private fun dimNow() {
+        if (dimmer.dim(window.attributes.screenBrightness, canDim())) darken()
+    }
+
+    private fun darken() {
+        window.attributes = window.attributes.apply { screenBrightness = ScreenDimmer.DIMMED_BRIGHTNESS }
+        hideBars()
+        curtain?.let(root::removeView)
+        curtain = Curtain(this, dimmer.hintSpot) { wake(stopped = false) }.also {
+            root.addView(it, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            it.requestFocus()
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            val back = OnBackInvokedCallback { wake(stopped = false) }
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, back)
+            backWakes = back
+        }
+        android.util.Log.i(TAG, "Ekran karartıldı")
+    }
+
+    /** Lights the darkened screen; [stopped]: the reading ended, so the next start darkens it again. */
+    private fun wake(stopped: Boolean) {
+        val brightness = dimmer.wake(stopped) ?: return
+        window.attributes = window.attributes.apply { screenBrightness = brightness }
+        curtain?.let(root::removeView)
+        curtain = null
+        if (Build.VERSION.SDK_INT >= 33) (backWakes as? OnBackInvokedCallback)?.let(onBackInvokedDispatcher::unregisterOnBackInvokedCallback)
+        backWakes = null
+        book.requestFocus()
+        book.invalidate()
+        android.util.Log.i(TAG, "Ekran açıldı")
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         film?.let { if (event.action == KeyEvent.ACTION_DOWN) it.skip(); return true }
+        // while dark, a key (the back key too, on older Androids) lights the screen; the volume keys still work
+        if (curtain != null && event.keyCode !in VOLUME) {
+            if (event.action == KeyEvent.ACTION_UP) wake(stopped = false)
+            return true
+        }
         if (learning && event.action == KeyEvent.ACTION_DOWN) {
             learning = false
             settings.key = if (event.keyCode in FIXED) 0 else event.keyCode
@@ -202,6 +272,10 @@ class MainActivity : Activity() {
                 }.onlyWhen { !settingUp },
                 Row.Pictures("Son görülenler (yalnız bu cihazda)") { if (settings.task == "reader") EyeService.album.all() else emptyList() }
                     .onlyWhen { !settingUp },
+                if (isTelevision) null else Row.Choice("Başlayınca karart", listOf("yes" to "Açık", "no" to "Kapalı"), { if (settings.dimOnStart) "yes" else "no" }) { settings.dimOnStart = it == "yes" }
+                    .onlyWhen { settings.task == "reader" && readsPs5 },
+                if (isTelevision) null else Row.Info { "PS5'ten görüntü gelince bu ekran kararır, okuma ve çeviri sürer. Dokununca açılır." }
+                    .onlyWhen { settings.task == "reader" && readsPs5 && settings.dimOnStart },
                 if (!isTelevision) null else Row.Choice("Her şeyi çevir", listOf("yes" to "Açık", "no" to "Kapalı"), { if (settings.all) "yes" else "no" }) { changeAll(it == "yes") },
                 Row.Choice("Oyun", games, { settings.game }) { settings.game = it; stopIfWorks() },
                 Row.Action("Deneme sahnesi", { "oyunsuz dene: önce BAŞLAT" }) { startActivity(Intent(this, DemoActivity::class.java)) },
@@ -569,5 +643,6 @@ class MainActivity : Activity() {
         const val GEMINI_KEY_PAGE = "https://aistudio.google.com/apikey"
         val FIXED = setOf(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_UP,
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_POWER)
+        val VOLUME = setOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE)
     }
 }

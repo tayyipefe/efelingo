@@ -24,6 +24,8 @@ class Settings(private val context: Context) {
     /** Everything the laptop translates, or only what is said. */
     var all: Boolean get() = prefs.getBoolean("all", true); set(v) = prefs.edit().putBoolean("all", v).apply()
     var english: Boolean get() = prefs.getBoolean("english", false); set(v) = prefs.edit().putBoolean("english", v).apply()
+    /** In "Okuyucu" the phone's screen turns black when the PS5's picture first comes. */
+    var dimOnStart: Boolean get() = prefs.getBoolean("dimOnStart", true); set(v) = prefs.edit().putBoolean("dimOnStart", v).apply()
     var size: Int get() = prefs.getInt("size", 100); set(v) = prefs.edit().putInt("size", v).apply()
     var game: String get() = text("game", ""); set(v) = put("game", v)
     var area: String get() = text("area", "low"); set(v) = put("area", v)

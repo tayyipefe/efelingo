@@ -31,6 +31,7 @@ Files adapted from it carry this line at their top: "Based on CouchSubs by Sinan
   - app/src/main/cpp/play-jni.c
   - app/src/main/cpp/video-decoder.c
   - app/src/main/cpp/video-decoder.h
+  - app/src/main/kotlin/com/efe/altyazitr/Curtain.kt
   - app/src/main/kotlin/com/efe/altyazitr/ScreenDimmer.kt
   - app/src/main/kotlin/com/efe/altyazitr/adb/AdbConnection.kt
   - app/src/main/kotlin/com/efe/altyazitr/adb/AdbKey.kt

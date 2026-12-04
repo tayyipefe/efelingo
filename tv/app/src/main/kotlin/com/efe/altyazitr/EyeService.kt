@@ -258,14 +258,17 @@ class EyeService : Service() {
             tell("Okuma durdu: ${problem.message}")
         } finally {
             readsPs5 = false
+            streaming = false
             runCatching { eye?.close() }
             hold(false)
             reader.close()
+            ui.post { listener?.invoke(status) }     // the notebook lets the screen turn off again
         }
     }
 
     private fun played(state: SessionState) {
         playState = state
+        streaming = state is SessionState.Streaming
         if (state is SessionState.Streaming) offTip.streaming(nowMs()) else offTip.stopped()
         tellPlay()
     }
@@ -723,6 +726,8 @@ class EyeService : Service() {
         @Volatile var self: EyeService? = null
         /** The PS5's picture is being read: the app keeps a small window when it is left. */
         @Volatile var readsPs5 = false
+        /** The PS5's picture is coming in now. */
+        @Volatile var streaming = false
         /** The notebook is on the screen, so nothing is written over it. */
         @Volatile var front = false
             set(v) {
