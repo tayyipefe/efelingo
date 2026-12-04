@@ -20,10 +20,13 @@ import android.view.WindowInsets
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.Toast
+import com.efe.altyazitr.play.Consoles
 import com.efe.altyazitr.play.NativeBridge
 import com.efe.altyazitr.play.PlayStore
 import com.efe.altyazitr.play.Psn
 import com.efe.altyazitr.play.PsnLoginActivity
+import com.efe.altyazitr.play.RegistrationException
+import com.efe.altyazitr.play.RegistrationFailure
 import java.io.File
 import java.net.Inet4Address
 import java.net.NetworkInterface
@@ -170,6 +173,7 @@ class MainActivity : Activity() {
             Page("Bağlantı", "Laptop ve telefon", listOfNotNull(
                 if (isTelevision) null else Row.Info { "PS5 bağlantısı: " + if (NativeBridge.available) "hazır" else "bu yapıda yok" },
                 if (isTelevision || !NativeBridge.available) null else Row.Action("PSN'e gir", { play.describe() }) { signInToPsn() },
+                if (isTelevision || !NativeBridge.available) null else Row.Action("PS5 kodunu yaz", { play.console?.name ?: "eşlenmedi" }) { pairPs5() },
                 Row.Info { "Bu ekranın kodu: ${settings.code}     Adresi: ${address().replace(".", " . ")}" },
                 Row.Action("Laptop", { settings.laptopName.ifEmpty { "bağlı değil" } }) {
                     if (settings.laptopToken.isEmpty()) say("Önce burada BAŞLAT'a bas. Sonra laptopta Efelingo'nun TV sayfasını aç, \"Ara\"ya bas ve bu ekranın kodunu yaz.")
@@ -277,6 +281,33 @@ class MainActivity : Activity() {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 id.onSuccess { toast("PSN hesabı kaydedildi") }.onFailure { say(Psn.problemText(it)) }
                 book.invalidate()
+            }
+        }
+    }
+
+    /**
+     * The code from the PS5's Ayarlar › Sistem › Uzaktan Oynatma › Cihaz Bağla screen. The PS5 is searched for on the home
+     * network (the paired one first, else the only awake PS5) and paired; the keys stay in play.json.
+     */
+    private fun pairPs5() {
+        val account = play.accountId ?: run { say("Önce \"PSN'e gir\" satırından PSN hesabına gir."); return }
+        ask("PS5'teki 8 haneli kod", "", false) { text ->
+            val pin = Consoles.pin(text) ?: run { toast("Kod 8 rakam olmalı"); return@ask }
+            toast("PS5 aranıyor...")
+            thread {
+                val saved = play.console
+                val seen = Consoles.discover(also = saved?.host)
+                val ps5 = saved?.let { Consoles.find(it, seen) } ?: seen.filter { it.ps5 && it.awake }.singleOrNull()
+                val paired = if (ps5 == null) Result.failure(RegistrationException(RegistrationFailure.NOT_FOUND))
+                else Consoles.register(ps5.host, account, pin, ps5.ps5)
+                paired.onSuccess { play.console = it }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    paired.onSuccess { toast("PS5 eşlendi: ${it.name}") }.onFailure {
+                        say((it as? RegistrationException)?.failure?.turkish ?: RegistrationFailure.OTHER.turkish)
+                    }
+                    book.invalidate()
+                }
             }
         }
     }
