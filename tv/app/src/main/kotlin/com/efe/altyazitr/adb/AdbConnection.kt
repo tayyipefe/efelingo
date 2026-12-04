@@ -79,6 +79,9 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
 
     companion object {
         const val DEFAULT_PORT = 5555
+        /** An `am start` writes a few lines; a device that keeps writing is not read further. */
+        const val MAX_SHELL_OUTPUT = 64 * 1024
+        private const val TOKEN_SIZE = 20
         private const val VERSION = 0x01000001
         private const val OFFERED_MAX_DATA = 256 * 1024
         private const val AUTH_TOKEN = 1
@@ -141,6 +144,9 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
                 }
                 // wireless debugging's TLS port: only plain network debugging is used
                 packet.command == AdbPacket.STLS -> throw AdbException(AdbProblem.PROTOCOL, "TLS asked")
+                // adbd's token is 20 random bytes; anything else is not signed
+                packet.command == AdbPacket.AUTH && packet.arg0 == AUTH_TOKEN && packet.payload.size != TOKEN_SIZE ->
+                    throw AdbException(AdbProblem.PROTOCOL, "token of ${packet.payload.size} bytes")
                 packet.command == AdbPacket.AUTH && packet.arg0 == AUTH_TOKEN && !signed -> {
                     signed = true
                     send(AdbPacket(AdbPacket.AUTH, AUTH_SIGNATURE, 0, key.sign(packet.payload)))
@@ -173,10 +179,12 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
             return pending.removeFirst()
         }
 
-        fun readAll(): ByteArray {
+        /** The data up to [limit] bytes; what comes after it is not read. */
+        fun readAll(limit: Int): ByteArray {
             val all = ByteArrayOutputStream()
-            while (true) all.write(read() ?: break)
-            return all.toByteArray()
+            while (all.size() < limit) all.write(read() ?: break)
+            val bytes = all.toByteArray()
+            return if (bytes.size > limit) bytes.copyOf(limit) else bytes
         }
 
         fun pump() {
@@ -215,7 +223,7 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
     }
 
     /** Runs a shell command on the television and gives all it wrote. */
-    fun shell(command: String): String = open("shell:$command").use { channel -> String(channel.readAll(), Charsets.UTF_8) }
+    fun shell(command: String): String = open("shell:$command").use { channel -> String(channel.readAll(MAX_SHELL_OUTPUT), Charsets.UTF_8) }
 
     override fun close() {
         runCatching { socket.close() }

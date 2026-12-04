@@ -1,5 +1,7 @@
 package com.efe.altyazitr.adb
 
+import java.net.InetAddress
+
 /** What opening Efelingo on the television came to; [turkish] is the television's part of the status line. */
 enum class TvOpenResult(val turkish: String) {
     OPENED("TV'de açık"),
@@ -19,6 +21,7 @@ object TvOpener {
     fun open(tvHost: String, key: AdbKey, onApprovalNeeded: () -> Unit, approvalTimeoutMs: Long = 90_000): TvOpenResult {
         val host = tvHost.substringBefore(':')
         val port = tvHost.substringAfter(':', "").toIntOrNull() ?: AdbConnection.DEFAULT_PORT
+        if (!onHomeNetwork(host)) return TvOpenResult.NOT_FOUND
         return try {
             AdbConnection.connect(host, port, key, onApprovalNeeded, approvalTimeoutMs).use { connection ->
                 val output = connection.shell(COMMAND)
@@ -30,6 +33,14 @@ object TvOpener {
             TvOpenResult.FAILED
         }
     }
+
+    /**
+     * Network debugging is asked only on the home network: a television has a private address, never one on the
+     * internet, and this phone's key signs nothing for a host out there.
+     */
+    internal fun onHomeNetwork(host: String): Boolean = host.isNotBlank() && runCatching {
+        InetAddress.getByName(host).let { it.isSiteLocalAddress || it.isLinkLocalAddress || it.isLoopbackAddress }
+    }.getOrDefault(false)
 
     internal fun result(problem: AdbProblem): TvOpenResult = when (problem) {
         AdbProblem.REFUSED -> TvOpenResult.DEBUGGING_OFF

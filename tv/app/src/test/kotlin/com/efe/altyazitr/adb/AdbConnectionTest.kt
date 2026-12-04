@@ -36,6 +36,19 @@ class AdbConnectionTest {
         assertEquals(listOf("shell:am start -n com.efe.altyazitr/.MainActivity"), adbd.opened)
     }
 
+    @Test fun endlessOutputIsCut() {
+        val adbd = FakeAdbd(mutableListOf(decodePublicKey(key.publicKey)), flood = 32).start()
+        val output = AdbConnection.connect("127.0.0.1", adbd.port, key, {}).use { it.shell("am start") }
+        adbd.join()
+        assertEquals(AdbConnection.MAX_SHELL_OUTPUT, output.length)
+    }
+
+    @Test fun aTokenOfAnotherSizeIsNotSigned() {
+        val adbd = FakeAdbd(tokenSize = 64).start()
+        val problem = runCatching { AdbConnection.connect("127.0.0.1", adbd.port, key, {}).close() }.exceptionOrNull()
+        assertEquals(AdbProblem.PROTOCOL, (problem as? AdbException)?.problem)
+    }
+
     @Test fun aRefusedPortIsRefused() {
         val problem = runCatching { AdbConnection.connect("127.0.0.1", closedPort(), key, {}) }.exceptionOrNull()
         assertEquals(AdbProblem.REFUSED, (problem as AdbException).problem)

@@ -59,6 +59,10 @@ internal class FakeAdbd(
     /** Asks for TLS as a wireless debugging port does. */
     private val tls: Boolean = false,
     private val services: (String) -> String = { "" },
+    /** adbd's token is 20 bytes; another size is what a device that wants something else signed would send. */
+    private val tokenSize: Int = 20,
+    /** Instead of the reply, this many 64 KiB writes, as a device that never stops talking. */
+    private val flood: Int = 0,
 ) {
     private val server = ServerSocket(0)
     val port get() = server.localPort
@@ -100,7 +104,7 @@ internal class FakeAdbd(
             while (input.read() >= 0) Unit
             return
         }
-        val token = ByteArray(20).also { SecureRandom().nextBytes(it) }
+        val token = ByteArray(tokenSize).also { SecureRandom().nextBytes(it) }
         send(output, AdbPacket(AdbPacket.AUTH, 1, 0, token))
         var answer = AdbPacket.read(input)
         check(answer.command == AdbPacket.AUTH && answer.arg0 == 2) { "signature expected" }
@@ -126,12 +130,29 @@ internal class FakeAdbd(
             val local = packet.arg0
             val remote = nextRemote++
             send(output, AdbPacket(AdbPacket.OKAY, remote, local))
+            if (flood > 0) {
+                repeat(flood) {
+                    send(output, AdbPacket(AdbPacket.WRTE, remote, local, ByteArray(64 * 1024) { 'x'.code.toByte() }))
+                    if (!okayOrClosed(input)) return
+                }
+                send(output, AdbPacket(AdbPacket.CLSE, remote, local))
+                continue
+            }
             val reply = services(service)
             if (reply.isNotEmpty()) {
                 send(output, AdbPacket(AdbPacket.WRTE, remote, local, reply.toByteArray()))
                 expectOkay(input)
             }
             send(output, AdbPacket(AdbPacket.CLSE, remote, local))
+        }
+    }
+
+    /** Waits for the client's OKAY to a write; false when the client closed the service instead. */
+    private fun okayOrClosed(input: InputStream): Boolean {
+        while (true) {
+            val packet = AdbPacket.read(input)
+            if (packet.command == AdbPacket.OKAY) return true
+            if (packet.command == AdbPacket.CLSE) return false
         }
     }
 

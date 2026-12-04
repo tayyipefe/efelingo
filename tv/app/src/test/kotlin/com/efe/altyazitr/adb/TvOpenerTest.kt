@@ -3,6 +3,8 @@ package com.efe.altyazitr.adb
 import com.efe.altyazitr.play.PlayStatus
 import com.efe.altyazitr.play.SessionState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TvOpenerTest {
@@ -32,6 +34,22 @@ class TvOpenerTest {
 
     @Test fun refusedPortMeansDebuggingOff() =
         assertEquals(TvOpenResult.DEBUGGING_OFF, TvOpener.open("127.0.0.1:${closedPort()}", key, {}))
+
+    @Test fun onlyTheHomeNetworkIsAsked() {
+        assertTrue(TvOpener.onHomeNetwork("192.168.1.20"))
+        assertTrue(TvOpener.onHomeNetwork("10.0.0.5"))
+        assertTrue(TvOpener.onHomeNetwork("172.20.1.9"))
+        assertTrue(TvOpener.onHomeNetwork("127.0.0.1"))
+        assertFalse(TvOpener.onHomeNetwork("8.8.8.8"))
+        assertFalse(TvOpener.onHomeNetwork("203.0.113.5"))
+        assertFalse(TvOpener.onHomeNetwork(""))
+    }
+
+    @Test fun aTvOutsideTheHomeNetworkIsNotTried() {
+        val began = System.nanoTime()
+        assertEquals(TvOpenResult.NOT_FOUND, TvOpener.open("203.0.113.5", key, {}))
+        assertTrue((System.nanoTime() - began) / 1_000_000 < 1_000)
+    }
 
     @Test fun everyProblemHasItsResult() {
         assertEquals(TvOpenResult.DEBUGGING_OFF, TvOpener.result(AdbProblem.REFUSED))
