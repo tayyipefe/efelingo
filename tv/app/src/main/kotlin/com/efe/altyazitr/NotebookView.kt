@@ -15,13 +15,22 @@ import android.view.View
 
 /** One line of a page. */
 sealed class Row(val label: String) {
+    /** Asked at every drawing: a row may stand on its page only for a while, like the steps of the first run. */
+    var shown: () -> Boolean = { true }
+        private set
+
     class Choice(label: String, val options: List<Pair<String, String>>, val get: () -> String, val set: (String) -> Unit) : Row(label)
     class Action(label: String, val value: () -> String = { "" }, val run: () -> Unit) : Row(label)
     class Info(val text: () -> String) : Row("")
     class Pictures(label: String, val all: () -> List<Bitmap>) : Row(label)
+
+    fun onlyWhen(test: () -> Boolean): Row = apply { shown = test }
 }
 
-class Page(val name: String, val heading: String, val rows: List<Row>)
+class Page(val name: String, val heading: String, private val all: List<Row>) {
+    /** The rows that stand on the page right now. */
+    val rows: List<Row> get() = all.filter { it.shown() }
+}
 
 /** The whole window: an open notebook that is used with the arrow keys of a remote control, or by touch. */
 @SuppressLint("ViewConstructor")

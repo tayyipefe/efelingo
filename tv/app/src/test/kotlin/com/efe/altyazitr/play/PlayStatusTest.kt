@@ -44,4 +44,9 @@ class PlayStatusTest {
     fun televisionPartFollows() =
         assertEquals("PS5'e bağlı · 30 kare/sn · Çalışıyor, televizyona gönderiyor",
             PlayStatus.line(SessionState.Streaming(1920, 1080), 30f, "Çalışıyor, televizyona gönderiyor"))
+
+    @Test
+    fun aQuietStreamSaysToTurnSubtitlesOn() =
+        assertEquals("PS5'e bağlı · TV'de açık\nAltyazı görünmüyor. Oyunda altyazıyı aç.",
+            PlayStatus.line(SessionState.Streaming(1920, 1080), 30f, "TV'de açık", SubtitleOffTip.TEXT))
 }

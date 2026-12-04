@@ -4,7 +4,7 @@ package com.efe.altyazitr.adb
 enum class TvOpenResult(val turkish: String) {
     OPENED("TV'de açık"),
     WAITING_APPROVAL("TV'deki hata ayıklama sorusunda \"Her zaman izin ver\"i seç."),
-    APPROVAL_TIMEOUT("TV'deki izin sorusu yanıtlanmadı. Başla'ya yeniden bas."),
+    APPROVAL_TIMEOUT("TV'deki izin sorusu yanıtlanmadı. BAŞLAT'a yeniden bas."),
     DEBUGGING_OFF("TV'de USB hata ayıklama kapalı. TV'de Geliştirici seçenekleri'nden aç."),
     NOT_FOUND("TV bulunamadı. TV açık mı, aynı ağda mı?"),
     FAILED("TV'de Efelingo açılamadı."),

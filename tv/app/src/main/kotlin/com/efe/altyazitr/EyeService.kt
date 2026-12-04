@@ -34,6 +34,7 @@ import com.efe.altyazitr.play.PlayStatus
 import com.efe.altyazitr.play.PlayStore
 import com.efe.altyazitr.play.SessionState
 import com.efe.altyazitr.play.StreamSession
+import com.efe.altyazitr.play.SubtitleOffTip
 import com.efe.altyazitr.steady.LineCleaner
 import com.efe.altyazitr.steady.LineTiming
 import org.json.JSONArray
@@ -62,6 +63,7 @@ class EyeService : Service() {
     @Volatile private var ps5Mode = false
     @Volatile private var playState: SessionState? = null
     @Volatile private var tvLine: String? = null
+    private val offTip = SubtitleOffTip()
     private var device: DeviceEngine? = null
     @Volatile private var running = false
     private var loop: Thread? = null
@@ -88,6 +90,7 @@ class EyeService : Service() {
     private var seen = 0
 
     private fun now() = System.nanoTime() / 1e9
+    private fun nowMs() = System.nanoTime() / 1_000_000
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -263,13 +266,15 @@ class EyeService : Service() {
 
     private fun played(state: SessionState) {
         playState = state
+        if (state is SessionState.Streaming) offTip.streaming(nowMs()) else offTip.stopped()
         tellPlay()
     }
 
     /** The PS5's line, with the television's part after it. */
     private fun tellPlay() {
         val state = playState ?: return
-        val line = PlayStatus.line(state, session?.framesPerSecond ?: 0f, tvLine)
+        val tip = SubtitleOffTip.TEXT.takeIf { offTip.shouldTell(nowMs()) }
+        val line = PlayStatus.line(state, session?.framesPerSecond ?: 0f, tvLine, tip)
         if (line != status) tell(line)
     }
 
@@ -363,6 +368,7 @@ class EyeService : Service() {
             if (!ps5 || picture != null) for (talk in tracker.feed(heard, frameAt, ps5 || reader.slow)) {
                 conversation.add(talk)
                 ask(talk)
+                offTip.line(nowMs())
             }
             if (ps5 && began - toldAt >= PLAY_LINE_SECONDS) {
                 toldAt = began

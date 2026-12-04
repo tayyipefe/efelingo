@@ -33,6 +33,7 @@ import com.efe.altyazitr.play.Psn
 import com.efe.altyazitr.play.PsnLoginActivity
 import com.efe.altyazitr.play.RegistrationException
 import com.efe.altyazitr.play.RegistrationFailure
+import com.efe.altyazitr.play.SetupSteps
 import java.io.File
 import java.net.Inet4Address
 import java.net.NetworkInterface
@@ -181,6 +182,14 @@ class MainActivity : Activity() {
         return listOf(
             Page("Başla", "Başla", listOfNotNull(
                 Row.Choice("Görev", listOf("solo" to "Tek başına", "screen" to "Yalnız ekran", "reader" to "Okuyucu"), { settings.task }) { settings.task = it; stopIfWorks() },
+                Row.Info { "İlk kez: şu adımları sırayla yap. Sonra yalnız BAŞLAT'a basılır." }.onlyWhen { settingUp },
+                Row.Action("PSN'e gir (ikinci hesap)", { stepValue(1) }) { signInToPsn() }.onlyWhen { settingUp },
+                Row.Info { "Sony'nin sayfası açılır. Şifreni oraya sen yazarsın, Efelingo görmez." }.onlyWhen { settingUp && setupStep() == 1 },
+                Row.Action("PS5 kodunu yaz", { stepValue(2) }) { pairPs5() }.onlyWhen { settingUp },
+                Row.Info { "PS5'te ikinci hesapla: Ayarlar › Sistem › Uzaktan Oynatma › Cihaz Bağla. Ekrandaki 8 haneli kodu yaz." }
+                    .onlyWhen { settingUp && setupStep() == 2 },
+                Row.Action("TV'yi seç", { stepValue(3) }) { chooseTv() }.onlyWhen { settingUp && settings.task == "reader" },
+                Row.Info { "Aynı ağdaki TV aranır. Sonra TV'nin ekranındaki 4 rakamı yaz." }.onlyWhen { settingUp && setupStep() == 3 },
                 Row.Info {
                     when (settings.task) {
                         "screen" -> "Oyunu laptop ya da telefon okur, Türkçesi burada çıkar. Laptopta Bağlan'a bas, sonra burada BAŞLAT'a bas: oyuna dönülür.\nBu ekranın kodu: ${settings.code}     Adresi: ${address().replace(".", " . ")}"
@@ -189,8 +198,9 @@ class MainActivity : Activity() {
                         else -> if (readsPs5) "Bu cihaz oyunu doğrudan PS5'ten okur ve Türkçesini bu ekrana yazar."
                         else "Bu cihaz ekrandaki İngilizceyi kendisi okur ve Türkçesini üstüne yazar. PS Remote Play bu cihazda açık olmalı."
                     }
-                },
-                Row.Pictures("Son görülenler (yalnız bu cihazda)") { if (settings.task == "reader") EyeService.album.all() else emptyList() },
+                }.onlyWhen { !settingUp },
+                Row.Pictures("Son görülenler (yalnız bu cihazda)") { if (settings.task == "reader") EyeService.album.all() else emptyList() }
+                    .onlyWhen { !settingUp },
                 if (!isTelevision) null else Row.Choice("Her şeyi çevir", listOf("yes" to "Açık", "no" to "Kapalı"), { if (settings.all) "yes" else "no" }) { changeAll(it == "yes") },
                 Row.Choice("Oyun", games, { settings.game }) { settings.game = it; stopIfWorks() },
                 Row.Action("Deneme sahnesi", { "oyunsuz dene: önce BAŞLAT" }) { startActivity(Intent(this, DemoActivity::class.java)) },
@@ -220,8 +230,8 @@ class MainActivity : Activity() {
                 })),
             Page("Bağlantı", "Laptop ve telefon", listOfNotNull(
                 if (isTelevision) null else Row.Info { "PS5 bağlantısı: " + if (NativeBridge.available) "hazır" else "bu yapıda yok" },
-                if (isTelevision || !NativeBridge.available) null else Row.Action("PSN'e gir", { play.describe() }) { signInToPsn() },
-                if (isTelevision || !NativeBridge.available) null else Row.Action("PS5 kodunu yaz", { play.console?.name ?: "eşlenmedi" }) { pairPs5() },
+                if (isTelevision || !NativeBridge.available) null
+                else Row.Action("PS5 eşlemesini sil", { play.describe() }) { forgetPs5() }.onlyWhen { play.accountId != null || play.console != null },
                 Row.Info { "Bu ekranın kodu: ${settings.code}     Adresi: ${address().replace(".", " . ")}" },
                 Row.Action("Laptop", { settings.laptopName.ifEmpty { "bağlı değil" } }) {
                     if (settings.laptopToken.isEmpty()) say("Önce burada BAŞLAT'a bas. Sonra laptopta Efelingo'nun TV sayfasını aç, \"Ara\"ya bas ve bu ekranın kodunu yaz.")
@@ -231,9 +241,7 @@ class MainActivity : Activity() {
                 },
                 Row.Info { "Okuma sayfasında Çevirici \"Laptop\" ise çeviriyi laptoptaki yama, Gemini ve Qwen yapar; laptop kapalıysa bu cihaz kendisi çevirir." },
                 Row.Action("Televizyonu bul", { settings.tvName.ifEmpty { "seçilmedi" } }) { findTv() },
-                Row.Action("Televizyonun kodu", { settings.tvCode.ifEmpty { "yazılmadı" } }) {
-                    ask("Televizyonun ekranındaki 4 rakam", settings.tvCode, false) { settings.tvCode = it.trim() }
-                },
+                Row.Action("Televizyonun kodu", { settings.tvCode.ifEmpty { "yazılmadı" } }) { askTvCode() },
                 Row.Info { "Telefon \"Okuyucu\" görevindeyken televizyonu bulmalı. İkisi aynı Wi-Fi ağında olmalı." })),
             Page("Yardım", "Yardım", listOfNotNull(
                 Row.Action("Üstte gösterme izni", { if (android.provider.Settings.canDrawOverlays(this)) "verildi" else "ayarı aç" }) { askOverlay() },
@@ -272,6 +280,7 @@ class MainActivity : Activity() {
             else stopService(Intent(this, EyeService::class.java))
             return
         }
+        if (setupFirst()) return
         if (settings.task != "reader" && !android.provider.Settings.canDrawOverlays(this)) { askOverlay(); return }
         if (settings.task == "reader" && settings.tv.isEmpty()) { toast("Önce Bağlantı sayfasından televizyonu bul"); book.openPage(3); return }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -294,12 +303,7 @@ class MainActivity : Activity() {
             return
         }
         if (readsPs5) {
-            if (play.accountId == null || play.console == null) {
-                say("PS5'ten okumak için önce Bağlantı sayfasında PSN'e gir ve PS5'i eşle.\n\n" +
-                    "Telefonun ekranını okumak için Okuma sayfasında Görüntü'yü \"Ekrandan oku\" yap.")
-                book.openPage(3)
-                return
-            }
+            if (setupFirst()) return
             // no screen recording: the picture comes from the PS5
             startForegroundService(Intent(this, EyeService::class.java).setAction(EyeService.PLAY))
             soon()
@@ -411,19 +415,62 @@ class MainActivity : Activity() {
         startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
     } catch (_: ActivityNotFoundException) { toast("Bu cihazda bu ayar sayfası yok") }
 
-    private fun findTv() {
+    /** The step of the first run that comes next on a phone that reads the PS5; [SetupSteps.DONE] when none is left. */
+    private fun setupStep() = SetupSteps.next(play.accountId != null, play.console != null,
+        settings.task != "reader" || settings.tv.isNotEmpty() && settings.tvCode.isNotEmpty())
+
+    private val settingUp get() = readsPs5 && !isScreen && setupStep() != SetupSteps.DONE
+
+    private fun stepValue(n: Int): String {
+        val next = setupStep()
+        return when {
+            next == SetupSteps.DONE || n < next -> "tamam"
+            n == next -> "şimdi bu"
+            else -> ""
+        }
+    }
+
+    /** BAŞLAT before the first run's steps are done shows the step that is next instead. */
+    private fun setupFirst(): Boolean {
+        if (!settingUp) return false
+        toast(when (setupStep()) {
+            1 -> "Önce PSN'e gir (ikinci hesap)"
+            2 -> "Önce PS5 kodunu yaz"
+            else -> "Önce TV'yi seç ve kodunu yaz"
+        })
+        book.openPage(0)
+        return true
+    }
+
+    /** The television for the first run: found on the network, then its code, which the link asks for. */
+    private fun chooseTv() {
+        if (settings.tv.isNotEmpty() && settings.tvCode.isEmpty()) askTvCode()
+        else findTv { if (settings.tvCode.isEmpty()) askTvCode() }
+    }
+
+    private fun askTvCode() = ask("Televizyonun ekranındaki 4 rakam", settings.tvCode, false) { settings.tvCode = it.trim() }
+
+    /** Asks first; then the PSN account and the PS5's keys leave this phone and the first run's steps come back. */
+    private fun forgetPs5() {
+        AlertDialog.Builder(this).setMessage("PSN hesabı ve PS5 eşlemesi bu telefondan silinsin mi? Sonra ilk adımlar yeniden sorulur.")
+            .setPositiveButton("Sil") { _, _ -> stopIfWorks(); play.forget(); book.invalidate(); toast("PS5 eşlemesi silindi") }
+            .setNegativeButton("Vazgeç", null).show()
+    }
+
+    private fun findTv(then: () -> Unit = {}) {
         toast("Televizyon aranıyor...")
         thread {
             val found = runCatching { findOthers() }.getOrDefault(emptyList()).filter { it.kind == "tv" }
             runOnUiThread {
                 if (found.isEmpty()) {
                     ask("Televizyon bulunamadı. Adresini yaz (örnek 192.168.1.20)", settings.tv.substringBefore(':'), false) {
-                        if (it.isNotBlank()) { settings.tv = "${it.trim()}:$LINK_PORT"; settings.tvName = it.trim() }
+                        if (it.isNotBlank()) { settings.tv = "${it.trim()}:$LINK_PORT"; settings.tvName = it.trim(); then() }
                     }
                 } else AlertDialog.Builder(this).setTitle("Televizyonu seç (adresi televizyonda yazanla aynı olmalı)").setItems(found.map { "${it.name} (${it.address})" }.toTypedArray()) { _, n ->
                     settings.tv = "${found[n].address}:${found[n].port}"
                     settings.tvName = found[n].name
                     book.invalidate()
+                    then()
                 }.show()
             }
         }

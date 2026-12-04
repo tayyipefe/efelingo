@@ -47,6 +47,7 @@ Files adapted from it carry this line at their top: "Based on CouchSubs by Sinan
   - app/src/main/kotlin/com/efe/altyazitr/play/PsnLoginActivity.kt
   - app/src/main/kotlin/com/efe/altyazitr/play/Reconnect.kt
   - app/src/main/kotlin/com/efe/altyazitr/play/StreamSession.kt
+  - app/src/main/kotlin/com/efe/altyazitr/play/SubtitleOffTip.kt
   - app/src/main/kotlin/com/efe/altyazitr/steady/ButtonPrompts.kt
   - app/src/main/kotlin/com/efe/altyazitr/steady/LatinLookalikes.kt
   - app/src/main/kotlin/com/efe/altyazitr/steady/LineCleaner.kt
@@ -59,6 +60,7 @@ Files adapted from it carry this line at their top: "Based on CouchSubs by Sinan
   - app/src/test/kotlin/com/efe/altyazitr/play/LumaTest.kt
   - app/src/test/kotlin/com/efe/altyazitr/play/PsnTest.kt
   - app/src/test/kotlin/com/efe/altyazitr/play/ReconnectTest.kt
+  - app/src/test/kotlin/com/efe/altyazitr/play/SubtitleOffTipTest.kt
   - app/src/test/kotlin/com/efe/altyazitr/steady/LineCleanerTest.kt
   - app/src/test/kotlin/com/efe/altyazitr/steady/ReadPlausibilityTest.kt
 and the five chiaki-ng patches named above. The adapted Kotlin files are in every build of the app.
