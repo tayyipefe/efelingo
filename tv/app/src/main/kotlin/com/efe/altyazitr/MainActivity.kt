@@ -3,9 +3,12 @@ package com.efe.altyazitr
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.PictureInPictureParams
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Color
 import android.media.projection.MediaProjectionConfig
 import android.media.tv.TvContract
 import android.media.projection.MediaProjectionManager
@@ -13,12 +16,15 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
+import android.util.Rational
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.TextView
 import android.widget.Toast
 import com.efe.altyazitr.play.Consoles
 import com.efe.altyazitr.play.NativeBridge
@@ -41,6 +47,8 @@ class MainActivity : Activity() {
     private val games = mutableListOf<Pair<String, String>>()
     private var packsSeen = 0
     private val play by lazy { PlayStore(File(filesDir, "play.json")) }
+    /** In the small window only the status line is shown. */
+    private var small: TextView? = null
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
@@ -98,6 +106,37 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
+    /** Like CouchSubs, the app stays in a small window while the PS5's picture is read, so Android keeps it in front. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (!EyeService.readsPs5 || !packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
+        runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()) }
+            .onFailure { android.util.Log.w(TAG, "small window", it) }
+    }
+
+    override fun onPictureInPictureModeChanged(inSmallWindow: Boolean, config: Configuration) {
+        super.onPictureInPictureModeChanged(inSmallWindow, config)
+        small?.let(root::removeView)
+        small = null
+        if (!inSmallWindow) return
+        val line = TextView(this).apply {
+            setBackgroundColor(FilmView.DESK)
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setPadding(12, 12, 12, 12)
+        }
+        small = line
+        root.addView(line, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        // paused in the small window: the line is asked for, not told
+        fun refresh() {
+            if (small !== line) return
+            line.text = "Efelingo\n" + EyeService.status
+            line.postDelayed(::refresh, 1000)
+        }
+        refresh()
+    }
+
     private fun hideBars() {
         if (Build.VERSION.SDK_INT >= 30) window.insetsController?.hide(WindowInsets.Type.systemBars())
         else @Suppress("DEPRECATION") {
@@ -145,7 +184,8 @@ class MainActivity : Activity() {
                         "screen" -> "Oyunu laptop ya da telefon okur, Türkçesi burada çıkar. Laptopta Bağlan'a bas, sonra burada BAŞLAT'a bas: oyuna dönülür.\nBu ekranın kodu: ${settings.code}     Adresi: ${address().replace(".", " . ")}"
                         "reader" -> if (EyeService.works) EyeService.sight.text()
                         else "Bu cihaz oyunu okur, Türkçesini televizyona gönderir. Önce Bağlantı sayfasından televizyonu seç."
-                        else -> "Bu cihaz ekrandaki İngilizceyi kendisi okur ve Türkçesini üstüne yazar. PS Remote Play bu cihazda açık olmalı."
+                        else -> if (readsPs5) "Bu cihaz oyunu doğrudan PS5'ten okur ve Türkçesini bu ekrana yazar."
+                        else "Bu cihaz ekrandaki İngilizceyi kendisi okur ve Türkçesini üstüne yazar. PS Remote Play bu cihazda açık olmalı."
                     }
                 },
                 Row.Pictures("Son görülenler (yalnız bu cihazda)") { if (settings.task == "reader") EyeService.album.all() else emptyList() },
@@ -160,6 +200,8 @@ class MainActivity : Activity() {
                 Row.Choice("İngilizcesi de", listOf("no" to "Görünmesin", "yes" to "Altına yazılsın"), { if (settings.english) "yes" else "no" }) { settings.english = it == "yes" },
                 Row.Action("Örnek altyazı") { sample() })),
             Page("Okuma", "Okuma ve çeviri", listOfNotNull(
+                if (isTelevision || !NativeBridge.available) null
+                else Row.Choice("Görüntü", listOf("ps5" to "PS5'ten", "screen" to "Ekrandan oku"), { settings.source }) { settings.source = it; stopIfWorks() },
                 Row.Choice("Okunan yer", listOf("low" to "Alt yarı", "lower" to "Alt şerit", "wide" to "Geniş"), { settings.area }) { settings.area = it; stopIfWorks() },
                 Row.Choice("Okuma yolu", listOf("plain" to "Normal", "codec" to "Uyumluluk"), { settings.method }) { settings.method = it; stopIfWorks() },
                 Row.Info { "Görüntü siyah gelirse Uyumluluk'u seç." },
@@ -243,6 +285,18 @@ class MainActivity : Activity() {
             startForegroundService(Intent(this, EyeService::class.java))
             soon()
             backToGame()
+            return
+        }
+        if (readsPs5) {
+            if (play.accountId == null || play.console == null) {
+                say("PS5'ten okumak için önce Bağlantı sayfasında PSN'e gir ve PS5'i eşle.\n\n" +
+                    "Telefonun ekranını okumak için Okuma sayfasında Görüntü'yü \"Ekrandan oku\" yap.")
+                book.openPage(3)
+                return
+            }
+            // no screen recording: the picture comes from the PS5
+            startForegroundService(Intent(this, EyeService::class.java).setAction(EyeService.PLAY))
+            soon()
             return
         }
         val manager = getSystemService(MediaProjectionManager::class.java)
@@ -341,6 +395,9 @@ class MainActivity : Activity() {
     }
 
     private val isTelevision get() = packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+
+    /** The phone build reads the game's picture straight from the PS5 unless the screen was chosen. */
+    private val readsPs5 get() = !isTelevision && NativeBridge.available && settings.source == "ps5"
 
     /** Some phones stop programs that work behind a game; the page of the program has the switch. */
     private fun openBattery() = try {

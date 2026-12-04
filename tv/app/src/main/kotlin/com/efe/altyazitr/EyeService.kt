@@ -19,11 +19,18 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.WindowManager
+import com.efe.altyazitr.play.PlayEye
+import com.efe.altyazitr.play.PlayStatus
+import com.efe.altyazitr.play.PlayStore
+import com.efe.altyazitr.play.SessionState
+import com.efe.altyazitr.play.StreamSession
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -38,6 +45,13 @@ class EyeService : Service() {
     private var server: LinkServer? = null
     private var finder: FindAnswer? = null
     private var lock: WifiManager.MulticastLock? = null
+    // the PS5's picture: the phone and its Wi-Fi stay awake while it comes
+    private var session: StreamSession? = null
+    private var awake: PowerManager.WakeLock? = null
+    private var wifi: WifiManager.WifiLock? = null
+    @Volatile private var ps5Mode = false
+    @Volatile private var playState: SessionState? = null
+    @Volatile private var tvLine: String? = null
     private var device: DeviceEngine? = null
     @Volatile private var running = false
     private var loop: Thread? = null
@@ -80,19 +94,21 @@ class EyeService : Service() {
             }
         }
         val reads = settings.task != "screen"
+        // the game's picture straight from the PS5, without recording this screen
+        val play = reads && intent?.action == PLAY
         // a screen comes back by itself when the memory was needed for something else
         val after = if (reads) START_NOT_STICKY else START_STICKY
         if (running) return after
-        if (!goForeground(reads)) { stopSelf(); return START_NOT_STICKY }
+        if (!goForeground(reads, play)) { stopSelf(); return START_NOT_STICKY }
         running = true
         self = this
         // a phone that only reads for the TV shows nothing itself
         overlay = Overlay(this, settings).also { runCatching { it.attach() }.onFailure { e -> Log.w(TAG, "overlay", e) } }
-        if (settings.task == "screen") startScreen() else startReading(intent)
+        if (settings.task == "screen") startScreen() else startReading(intent, play)
         return after
     }
 
-    private fun goForeground(reads: Boolean): Boolean {
+    private fun goForeground(reads: Boolean, play: Boolean): Boolean {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel("eye", "Efelingo çalışıyor", NotificationManager.IMPORTANCE_LOW))
         fun pending(code: Int, intent: Intent, service: Boolean) =
@@ -100,8 +116,12 @@ class EyeService : Service() {
             else PendingIntent.getActivity(this, code, intent, PendingIntent.FLAG_IMMUTABLE)
         val note = Notification.Builder(this, "eye")
             .setSmallIcon(R.drawable.ic_note)
-            .setContentTitle("Efelingo çalışıyor")
-            .setContentText(if (reads) "Ekrandaki İngilizce okunuyor" else "Altyazı bekleniyor")
+            .setContentTitle(if (play) "Efelingo PS5'ten okuyor" else "Efelingo çalışıyor")
+            .setContentText(when {
+                play -> "Oyundaki İngilizce okunuyor"
+                reads -> "Ekrandaki İngilizce okunuyor"
+                else -> "Altyazı bekleniyor"
+            })
             .setContentIntent(pending(1, Intent(this, MainActivity::class.java), false))
             .apply {
                 if (reads) addAction(Notification.Action.Builder(null, "Ekranı çevir",
@@ -110,10 +130,12 @@ class EyeService : Service() {
             .addAction(Notification.Action.Builder(null, "Durdur", pending(2, Intent(this, EyeService::class.java).setAction(STOP), true)).build())
             .setOngoing(true).build()
         return try {
+            // the PS5's picture records nothing on this phone: no screen recording type, no permission for it
+            val records = reads && !play
             when {
                 Build.VERSION.SDK_INT >= 34 -> startForeground(1, note,
-                    if (reads) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-                Build.VERSION.SDK_INT >= 29 && reads -> startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+                    if (records) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+                Build.VERSION.SDK_INT >= 29 && records -> startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
                 else -> startForeground(1, note)
             }
             true
@@ -125,16 +147,19 @@ class EyeService : Service() {
     }
 
     // reading this screen -----------------------------------------------------------------
-    private fun startReading(intent: Intent?) {
-        val data: Intent? = if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra("data", Intent::class.java)
-        else @Suppress("DEPRECATION") intent?.getParcelableExtra("data")
-        val got = data?.let { getSystemService(MediaProjectionManager::class.java).getMediaProjection(Activity.RESULT_OK, it) }
-        if (got == null) { tell("Ekranı okuma izni verilmedi"); stopSelf(); return }
+    private fun startReading(intent: Intent?, play: Boolean) {
+        val got = if (play) null else {
+            val data: Intent? = if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra("data", Intent::class.java)
+            else @Suppress("DEPRECATION") intent?.getParcelableExtra("data")
+            data?.let { getSystemService(MediaProjectionManager::class.java).getMediaProjection(Activity.RESULT_OK, it) }
+                ?: run { tell("Ekranı okuma izni verilmedi"); stopSelf(); return }
+        }
         projection = got
+        ps5Mode = play
         forTv = settings.task == "reader"
         sight = Sight()
         album.clear()
-        got.registerCallback(object : MediaProjection.Callback() {
+        got?.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() { ui.post { tell("Ekran okuma durduruldu"); stopSelf() } }
         }, ui)
         val local = DeviceEngine().also { device = it }
@@ -149,7 +174,7 @@ class EyeService : Service() {
         }
         openDoor()          // a reader too: the laptop copies the texts of the game to it once
         if (forTv) greetTv()
-        loop = Thread({ read(got) }, "eye-loop").apply { start() }
+        loop = Thread({ if (got != null) read(got) else readPs5() }, "eye-loop").apply { start() }
     }
 
     /** A laptop translates best; without one Gemini, and without that this device. */
@@ -185,6 +210,74 @@ class EyeService : Service() {
         }
     }
 
+    /** The game's picture straight from the PS5 (Remote Play); the pairing comes from the Bağlantı page. */
+    private fun readPs5() {
+        val reader = Reader()
+        var eye: PlayEye? = null
+        try {
+            val store = PlayStore(File(filesDir, "play.json"))
+            val console = store.console
+            val account = store.accountId
+            if (console == null || account == null) {
+                tell("Önce Bağlantı sayfasında PSN'e gir ve PS5'i eşle")
+                return
+            }
+            area = Box(0f, 0f, 1f, 1f)          // the PS5's picture is the game itself
+            val stream = StreamSession(console, account, ::played) { moved -> store.console = moved }
+            session = stream
+            eye = PlayEye(stream)
+            readsPs5 = true
+            hold(true)
+            stream.start()
+            Log.i(TAG, "PS5'ten okuma başladı: $console")
+            watch(eye, reader)
+        } catch (problem: Exception) {
+            Log.e(TAG, "Okuma durdu", problem)
+            tell("Okuma durdu: ${problem.message}")
+        } finally {
+            readsPs5 = false
+            runCatching { eye?.close() }
+            hold(false)
+            reader.close()
+        }
+    }
+
+    private fun played(state: SessionState) {
+        playState = state
+        tellPlay()
+    }
+
+    /** The PS5's line, with the television's part after it. */
+    private fun tellPlay() {
+        val state = playState ?: return
+        val line = PlayStatus.line(state, session?.framesPerSecond ?: 0f, tvLine)
+        if (line != status) tell(line)
+    }
+
+    /** What the television answered; while the PS5 is read, it follows the PS5's line. */
+    private fun tellTv(text: String) {
+        if (!ps5Mode) { tell(text); return }
+        tvLine = text
+        tellPlay()
+    }
+
+    /** Partial wake lock and Wi-Fi lock while the PS5's picture comes. */
+    @Synchronized
+    private fun hold(on: Boolean) {
+        runCatching { awake?.release() }
+        runCatching { wifi?.release() }
+        awake = null
+        wifi = null
+        if (!on) return
+        awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Efelingo:ps5")
+            .apply { setReferenceCounted(false); acquire() }
+        // since Android 10 the low latency lock; it works while the screen is on and Efelingo is in front (or small)
+        val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+        else @Suppress("DEPRECATION") WifiManager.WIFI_MODE_FULL_HIGH_PERF
+        wifi = (applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).createWifiLock(mode, "Efelingo:ps5")
+            .apply { setReferenceCounted(false); acquire() }
+    }
+
     private fun watch(eye: Eye, reader: Reader) {
         val tracker = TalkTracker()
         val change = ChangeWatch()
@@ -193,10 +286,16 @@ class EyeService : Service() {
         var black = 0
         var seenAny = false
         var started = now()
+        // the PS5's picture: its line is told again now and then, its pace is written to the log
+        val ps5 = eye is PlayEye
+        var paceFrom = now()
+        var looks = 0
+        var toldAt = 0.0
         Thread({ showing(tracker) }, "eye-show").start()
         while (running) {
             val began = now()
-            val away = notebook || upright
+            // the PS5's picture is the game whatever this phone shows
+            val away = !ps5 && (notebook || upright)
             if (away) {          // the notebook and the list of programs are no game
                 eye.next()?.recycle()
                 if (notebook) sight.rest(began) else sight.pause(began)
@@ -209,11 +308,12 @@ class EyeService : Service() {
             if (picture != null) {
                 lastPicture = picture
                 seenAny = true
+                looks++
                 val dark = isBlack(cells(picture, 0f, 1f))
                 if (sight.look(began, dark, picture.width, picture.height)) album.clear()
                 album.offer(began) { Bitmap.createScaledBitmap(picture, SMALL_WIDE, SMALL_WIDE * picture.height / picture.width, true) }
                 black = if (dark) black + 1 else 0
-                if (black == BLACK_PICTURES) {
+                if (black == BLACK_PICTURES && !ps5) {
                     Log.w(TAG, "Görüntü siyah (${settings.method})")
                     tell(if (settings.method == "plain") "Görüntü siyah geliyor. Okuma sayfasından okuma yolunu \"Uyumluluk\" yap."
                     else "Görüntü yine siyah. Bu cihaz oyunu göremiyor, oyunu laptop okumalı.")
@@ -231,7 +331,7 @@ class EyeService : Service() {
                     sight.read(reader.lastMs, lines.map { it.text })
                     Log.d(TAG, "okuma ${reader.lastMs} ms | " + lines.joinToString(" / ") { it.text })
                 }
-            } else if (!seenAny && !away && now() - started > 6) {
+            } else if (!seenAny && !away && !ps5 && now() - started > 6) {
                 started = now()
                 tell("Görüntü gelmiyor. Okuma sayfasından okuma yolunu değiştir.")
             }
@@ -239,8 +339,18 @@ class EyeService : Service() {
                 conversation.add(talk)
                 ask(talk)
             }
+            if (ps5 && began - toldAt >= PLAY_LINE_SECONDS) {
+                toldAt = began
+                tellPlay()
+            }
+            if (ps5 && began - paceFrom >= PACE_SECONDS) {
+                Log.i(TAG, "PS5 ${"%.0f".format(session?.framesPerSecond ?: 0f)} kare/sn, ${"%.1f".format(looks / (began - paceFrom))} bakış/sn")
+                paceFrom = began
+                looks = 0
+            }
             if (settings.watch) {
-                val text = "okuma ${reader.lastMs} ms\n" + lines.joinToString("\n") { it.text }
+                val pace = if (ps5) " · ${"%.0f".format(session?.framesPerSecond ?: 0f)} kare/sn" else ""
+                val text = "okuma ${reader.lastMs} ms$pace\n" + lines.joinToString("\n") { it.text }
                 ui.post { overlay?.showDebug(text) }
             }
             val took = now() - began
@@ -317,7 +427,7 @@ class EyeService : Service() {
         sentText = turkish
         val body = JSONObject().put("english", talk?.english ?: "").put("turkish", turkish)
         talk?.box?.let { b -> body.put("box", JSONArray(listOf(b.x, b.y, b.w, b.h).map { it.toDouble() })) }
-        sender.execute { tell(tvState(toTv("/subtitle", body))) }
+        sender.execute { tellTv(tvState(toTv("/subtitle", body))) }
     }
 
     private fun toTv(path: String, body: JSONObject): Result<JSONObject> = runCatching {
@@ -330,7 +440,7 @@ class EyeService : Service() {
     private fun greetTv() = sender.execute {
         val sent = toTv("/subtitle", JSONObject().put("hide", true))
         // a language that is still on its way is the more important news
-        if (sent.getOrNull()?.optBoolean("waiting") != false || device?.ready == true) tell(tvState(sent))
+        if (sent.getOrNull()?.optBoolean("waiting") != false || device?.ready == true) tellTv(tvState(sent))
         if (sent.getOrNull()?.optBoolean("waiting") == true) toTv("/open", JSONObject())
     }
 
@@ -514,6 +624,8 @@ class EyeService : Service() {
         loop?.join(1500)
         if (forTv) leaveTv()
         projection?.stop()
+        session = null
+        hold(false)
         overlay?.detach()
         overlay = null
         pool.shutdownNow()
@@ -527,6 +639,10 @@ class EyeService : Service() {
     companion object {
         const val STOP = "com.efe.altyazitr.STOP"
         const val WHOLE = "com.efe.altyazitr.WHOLE"
+        /** Reading the game's picture straight from the PS5; no screen recording is asked for. */
+        const val PLAY = "com.efe.altyazitr.PLAY"
+        private const val PLAY_LINE_SECONDS = 10.0
+        private const val PACE_SECONDS = 30.0
         private const val PANEL_MS = 2500L
         private const val PREPARES = "Çeviri dili hazırlanıyor (ilk seferde yaklaşık 30 MB iner)"
         private const val WIDEST = 1920f
@@ -537,6 +653,8 @@ class EyeService : Service() {
         private const val BLACK_PICTURES = 10
         private const val WHOLE_SECONDS = 20.0
         @Volatile var self: EyeService? = null
+        /** The PS5's picture is being read: the app keeps a small window when it is left. */
+        @Volatile var readsPs5 = false
         /** The notebook is on the screen, so nothing is written over it. */
         @Volatile var front = false
             set(v) {

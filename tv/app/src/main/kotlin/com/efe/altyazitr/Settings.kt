@@ -3,6 +3,7 @@ package com.efe.altyazitr
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import com.efe.altyazitr.play.NativeBridge
 import java.io.File
 
 const val TAG = "AltyaziTR"
@@ -27,6 +28,8 @@ class Settings(private val context: Context) {
     var game: String get() = text("game", ""); set(v) = put("game", v)
     var area: String get() = text("area", "low"); set(v) = put("area", v)
     var method: String get() = text("method", "plain"); set(v) = put("method", v)
+    /** ps5: the picture straight from the PS5 (phone build) | screen: a recording of this screen */
+    var source: String get() = text("source", if (NativeBridge.available) "ps5" else "screen"); set(v) = put("source", v)
     var watch: Boolean get() = prefs.getBoolean("watch", false); set(v) = prefs.edit().putBoolean("watch", v).apply()
     var key: Int get() = prefs.getInt("key", 0); set(v) = prefs.edit().putInt("key", v).apply()
     var geminiKey: String get() = text("gemini", ""); set(v) = put("gemini", v)

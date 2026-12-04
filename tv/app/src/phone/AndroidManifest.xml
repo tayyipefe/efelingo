@@ -6,6 +6,10 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application>
+        <!-- a small window while the PS5's picture is read, as in CouchSubs -->
+        <activity
+            android:name=".MainActivity"
+            android:supportsPictureInPicture="true" />
         <!-- the key of a remote control; a phone has none -->
         <service
             android:name=".KeyService"
