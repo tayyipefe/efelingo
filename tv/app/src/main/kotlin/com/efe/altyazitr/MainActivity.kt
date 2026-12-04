@@ -206,6 +206,7 @@ class MainActivity : Activity() {
                 Row.Choice("Okuma yolu", listOf("plain" to "Normal", "codec" to "Uyumluluk"), { settings.method }) { settings.method = it; stopIfWorks() },
                 Row.Info { "Görüntü siyah gelirse Uyumluluk'u seç." },
                 Row.Info { if (isScreen) "" else EyeService.sight.text() },
+                if (isTelevision) null else Row.Info { EyeService.timing.text() },
                 Row.Choice("Ne okudu", listOf("no" to "Gösterme", "yes" to "Köşede göster"), { if (settings.watch) "yes" else "no" }) { settings.watch = it == "yes" },
                 if (!isTelevision) null else Row.Action("Ekranı çevirme tuşu", { if (learning) "şimdi bir tuşa bas..." else keyName() + if (settings.key != 0 && !keysOn()) " (izin gerekli)" else "" }) { learning = true },
                 if (!isTelevision) null else Row.Action("Tuş izni", { if (keysOn()) "verildi" else "ayarı aç" }) { open(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS) },

@@ -91,4 +91,21 @@ class TextLogicTest {
         watch.forget()
         assertTrue(watch.changed(scene))
     }
+
+    @Test fun aNegationOrAFinalMarkChangesTheMeaning() {
+        assertTrue(meaningChanged("I can do it.", "I can't do it."))
+        assertTrue(meaningChanged("I can do it.", "I can not do it."))
+        assertTrue(meaningChanged("We go now.", "We never go now."))
+        assertTrue(meaningChanged("No, we stay here.", "We stay here."))
+        assertTrue(meaningChanged("You did it all by yourself.", "You did it all by yourself?"))
+        assertTrue(meaningChanged("Wait!", "Wait."))
+    }
+
+    @Test fun spellingNoiseDoesNotChangeTheMeaning() {
+        assertFalse(meaningChanged("I can't do it.", "I cant do it."))
+        assertFalse(meaningChanged("I can’t do it.", "I can't do it."))
+        assertFalse(meaningChanged("We have to find the map.", "We have to find the mep."))
+        assertFalse(meaningChanged("Follow me, quickly!", "Follow me, quickly!\""))
+        assertFalse(meaningChanged("We have to go", "We have to go."))
+    }
 }

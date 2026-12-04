@@ -20,6 +20,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.WindowManager
@@ -28,6 +29,8 @@ import com.efe.altyazitr.play.PlayStatus
 import com.efe.altyazitr.play.PlayStore
 import com.efe.altyazitr.play.SessionState
 import com.efe.altyazitr.play.StreamSession
+import com.efe.altyazitr.steady.LineCleaner
+import com.efe.altyazitr.steady.LineTiming
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -35,6 +38,7 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /** Runs behind the game: reads the screen, translates, writes the Turkish; or shows what others send. */
 class EyeService : Service() {
@@ -63,6 +67,7 @@ class EyeService : Service() {
     @Volatile private var lastPicture: Bitmap? = null
     @Volatile private var wholeAsked = false
     private var sentText = ""
+    private var overlaid = ""
     private var forTv = false               // reads for a television
     private var area = Box(0f, 0f, 1f, 1f)  // where the game stands on this screen
 
@@ -283,6 +288,7 @@ class EyeService : Service() {
         val change = ChangeWatch()
         val (top, bottom) = settings.band
         var lines: List<Line> = emptyList()
+        var heard: List<Line> = emptyList()     // what the talks are made of: the PS5's lines cleaned as CouchSubs does
         var black = 0
         var seenAny = false
         var started = now()
@@ -302,9 +308,12 @@ class EyeService : Service() {
                 black = 0
                 change.forget()
                 lines = emptyList()
+                heard = emptyList()
             }
             // a screen that stands still gives no new picture
             val picture = if (away) null else eye.next()?.let(::game) ?: if (wholeAsked) lastPicture else null
+            // a talk of the PS5 is born when its picture was taken, not when it was read
+            val frameAt = (eye as? PlayEye)?.takeIf { picture != null }?.let { now() - (SystemClock.elapsedRealtime() - it.lastFrameAtMs) / 1000.0 } ?: began
             if (picture != null) {
                 lastPicture = picture
                 seenAny = true
@@ -329,13 +338,15 @@ class EyeService : Service() {
                     val mine = overlay?.covered
                     lines = reader.read(picture, top, bottom).filter { mine == null || it.box.overlap(mine) < 0.4f }
                     sight.read(reader.lastMs, lines.map { it.text })
+                    heard = if (ps5) LineCleaner.clean(lines) else lines
                     Log.d(TAG, "okuma ${reader.lastMs} ms | " + lines.joinToString(" / ") { it.text })
                 }
             } else if (!seenAny && !away && !ps5 && now() - started > 6) {
                 started = now()
                 tell("Görüntü gelmiyor. Okuma sayfasından okuma yolunu değiştir.")
             }
-            for (talk in tracker.feed(lines, began, reader.slow)) {
+            // without a new picture of the PS5 there is no new look: a second look at the same picture confirms nothing
+            if (!ps5 || picture != null) for (talk in tracker.feed(heard, frameAt, ps5 || reader.slow)) {
                 conversation.add(talk)
                 ask(talk)
             }
@@ -414,6 +425,8 @@ class EyeService : Service() {
         if (forTv) {
             sendToTv(talk, text)
         } else {
+            if (talk != null && text.isNotEmpty() && text != overlaid) timed(talk, "screen")
+            overlaid = text
             ui.post {
                 overlay?.setCeiling(ceiling)
                 overlay?.show(text, if (settings.english) talk?.english ?: "" else "", talk?.box)
@@ -427,7 +440,19 @@ class EyeService : Service() {
         sentText = turkish
         val body = JSONObject().put("english", talk?.english ?: "").put("turkish", turkish)
         talk?.box?.let { b -> body.put("box", JSONArray(listOf(b.x, b.y, b.w, b.h).map { it.toDouble() })) }
-        sender.execute { tellTv(tvState(toTv("/subtitle", body))) }
+        val shown = talk?.takeIf { turkish.isNotEmpty() }
+        sender.execute {
+            val sent = toTv("/subtitle", body)
+            if (shown != null && sent.isSuccess) timed(shown, "tv")
+            tellTv(tvState(sent))
+        }
+    }
+
+    /** From the picture the English was first seen in to the screen that shows its Turkish. */
+    private fun timed(talk: Talk, screen: String) {
+        val ms = ((now() - talk.bornAt) * 1000).roundToLong()
+        timing.add(ms)
+        Log.i(TAG, "line $ms ms frame→$screen")
     }
 
     private fun toTv(path: String, body: JSONObject): Result<JSONObject> = runCatching {
@@ -673,6 +698,8 @@ class EyeService : Service() {
         val album = Album<Bitmap>(5.0, 4)
         @Volatile var status = "Kapalı"
         @Volatile var last: Pair<String, String>? = null
+        /** Picture to screen of the last lines, for the Okuma page (the phone has no adb to read the log). */
+        val timing = LineTiming()
         fun sample(turkish: String, english: String) {
             val service = self ?: return
             service.ui.post { service.overlay?.show(turkish, english, Box(0.3f, 0.84f, 0.4f, 0.05f)) }

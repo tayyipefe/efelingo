@@ -71,6 +71,28 @@ fun similarity(a: String, b: String): Float {
     return 2f * above[two.length] / (one.length + two.length)
 }
 
+private val NEGATIONS = setOf("not", "no", "never")
+/** Contractions written without their apostrophe, as reading often leaves them. */
+private val BARE_NEGATIONS = setOf(
+    "cant", "dont", "wont", "isnt", "arent", "didnt", "doesnt", "wasnt", "werent", "havent", "hasnt", "hadnt",
+    "shouldnt", "wouldnt", "couldnt", "aint", "mustnt", "neednt",
+)
+private val CLOSING = "\"'”’»)]"
+
+private fun negations(text: String): Int =
+    text.lowercase().replace('’', '\'').split(Regex("[^a-z']+")).count { word ->
+        val bare = word.trim('\'')
+        bare in NEGATIONS || bare in BARE_NEGATIONS || bare.endsWith("n't")
+    }
+
+/** The "?" and "!" that end the text. */
+private fun finalMarks(text: String): Set<Char> =
+    text.trim().trimEnd { it in CLOSING }.takeLastWhile { it in ".!?…" }.filter { it == '?' || it == '!' }.toSet()
+
+/** A reread that says something else: a negation or a final "?"/"!" came or went. Spelling noise alone is no change. */
+fun meaningChanged(old: String, new: String): Boolean =
+    negations(old) != negations(new) || finalMarks(old) != finalMarks(new)
+
 private val TURKISH_ONLY = "ğşıĞŞİ".toSet()
 
 fun looksTurkish(text: String): Boolean = text.count { it in TURKISH_ONLY } >= 2

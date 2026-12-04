@@ -3,6 +3,7 @@ package com.efe.altyazitr
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import com.efe.altyazitr.steady.LineCleaner
 import org.junit.Test
 
 class TalkTrackerTest {
@@ -85,5 +86,65 @@ class TalkTrackerTest {
         tracker.own = "Beni takip et!"
         tracker.own = ""
         repeat(3) { assertTrue(tracker.feed(read("Gizli haritayi onlardan once bulmaliyiz."), 0.2 * it).isEmpty()) }
+    }
+
+    @Test fun finishedSentenceGoesOutOnFirstLook() =
+        assertEquals(1, TalkTracker().feed(read("We need to move."), 0.0, slow = true).size)
+
+    @Test fun unfinishedLineWaitsForSecondLook() {
+        val t = TalkTracker()
+        // four words: three without an end mark are a label for isTalk
+        assertEquals(0, t.feed(read("We need to move"), 0.0, slow = true).size)
+        assertEquals(1, t.feed(read("We need to move"), 0.1, slow = true).size)
+    }
+
+    @Test fun meaningChangingRereadIsANewTalk() {
+        val t = TalkTracker(); t.feed(read("I can do it."), 0.0, slow = true)
+        assertEquals("I can't do it.", t.feed(read("I can't do it."), 0.1, slow = true).single().english)
+    }
+
+    @Test fun spellingNoiseIsNotANewTalk() {
+        val t = TalkTracker(); t.feed(read("I can't do it."), 0.0, slow = true)
+        assertTrue(t.feed(read("I cant do it."), 0.1, slow = true).isEmpty())
+    }
+
+    @Test fun theOldTalkEndsWhenTheMeaningChanged() {
+        val t = TalkTracker()
+        val old = t.feed(read("I can do it."), 0.0, slow = true).single()
+        t.feed(read("I can't do it."), 0.1, slow = true)
+        assertEquals(0.1, old.goneAt!!, 1e-6)
+    }
+
+    /** An end mark that the reading loses and finds again does not make a talk each time. */
+    @Test fun flickeringMarkDoesNotSpam() {
+        val t = TalkTracker()
+        var said = 0
+        repeat(12) { said += t.feed(read(if (it % 2 == 0) "You did it all by yourself!" else "You did it all by yourself"), 0.1 * it, slow = true).size }
+        assertEquals(1, said)
+    }
+
+    @Test fun twoSpeakersWithOverlappingWordsAreBothTranslated() {
+        val cases = listOf(
+            "Where are you going?" to "Where are you going, boy?",
+            "Where are you going, boy?" to "Where are you going?",
+            "We need to leave this place before the sun goes down." to "We need to leave this place before the sun goes down, boy.",
+        )
+        for ((first, second) in cases) {
+            val t = TalkTracker()
+            val said = mutableListOf<String>()
+            listOf(first, first, second, second).forEachIndexed { i, text ->
+                t.feed(LineCleaner.clean(read(text)), 0.1 * i, slow = true).forEach { said += it.english }
+            }
+            assertEquals(listOf(first, second), said)
+        }
+    }
+
+    @Test fun flickeringHudDoesNotSpam() {
+        val t = TalkTracker()
+        val sent = (0 until 20).sumOf { t.feed(LineCleaner.clean(read(if (it % 2 == 0) "24 / 120" else "")), 0.1 * it, slow = true).size }
+        assertEquals(0, sent)
+        val prompt = TalkTracker()
+        val prompts = (0 until 20).sumOf { prompt.feed(LineCleaner.clean(read(if (it % 2 == 0) "Press ✕ to open the map" else "")), 0.1 * it, slow = true).size }
+        assertEquals(0, prompts)
     }
 }
