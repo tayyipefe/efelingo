@@ -24,6 +24,9 @@ import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.WindowManager
+import com.efe.altyazitr.adb.AdbKey
+import com.efe.altyazitr.adb.TvOpenResult
+import com.efe.altyazitr.adb.TvOpener
 import com.efe.altyazitr.local.Glossary
 import com.efe.altyazitr.local.PhoneEngine
 import com.efe.altyazitr.play.PlayEye
@@ -184,7 +187,8 @@ class EyeService : Service() {
             if (problem != null) Log.w(TAG, "model", problem)
         }
         openDoor()          // a reader too: the laptop copies the texts of the game to it once
-        if (forTv) greetTv()
+        // from the PS5 the television is opened too; the stream never waits for it
+        if (forTv) { if (ps5Mode) Thread({ openTv() }, "tv-open").start() else greetTv() }
         loop = Thread({ if (got != null) read(got) else readPs5() }, "eye-loop").apply { start() }
     }
 
@@ -478,6 +482,28 @@ class EyeService : Service() {
         // a language that is still on its way is the more important news
         if (sent.getOrNull()?.optBoolean("waiting") != false || device?.ready == true) tellTv(tvState(sent))
         if (sent.getOrNull()?.optBoolean("waiting") == true) toTv("/open", JSONObject())
+    }
+
+    /**
+     * Efelingo on the television: one that already runs and was started is left alone; otherwise the television's
+     * network debugging opens it and it presses its own BAŞLAT. Without network debugging the old way stays.
+     */
+    private fun openTv() {
+        val asked = toTv("/subtitle", JSONObject().put("hide", true))
+        val answer = asked.getOrNull()
+        if (answer?.optBoolean("solo") == true) { tellTv(tvState(asked)); return }
+        if (answer != null && !answer.optBoolean("waiting")) { tellTv(TvOpenResult.OPENED.turkish); return }
+        val result = runCatching {
+            TvOpener.open(settings.tv.substringBefore(':'), AdbKey(File(filesDir, "adb")), { tellTv(TvOpenResult.WAITING_APPROVAL.turkish) })
+        }.getOrDefault(TvOpenResult.FAILED)
+        Log.i(TAG, "TV: $result")
+        if (result != TvOpenResult.OPENED && answer != null) {
+            // the television's Efelingo runs but waits: its notebook opens for its BAŞLAT
+            tellTv(tvState(asked))
+            toTv("/open", JSONObject())
+        } else {
+            tellTv(result.turkish)
+        }
     }
 
     /** Nobody would take the last words away from the television. */

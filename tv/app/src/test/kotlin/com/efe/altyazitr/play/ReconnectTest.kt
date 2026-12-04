@@ -109,6 +109,12 @@ class ReconnectTest {
         assertNull(policy.next(DisconnectKind.CONSOLE_CLOSED, sessionMs = 20_000, nowMs = 61_000))
     }
 
+    /** A PS5 that did not wake has a setting off; trying again does not turn it on. */
+    @Test
+    fun aPs5ThatDidNotWakeIsNotTriedAgain() {
+        assertNull(ReconnectPolicy().next(DisconnectKind.NOT_WOKEN, 0, 0))
+    }
+
     @Test
     fun aStableSessionCountsAfresh() {
         val policy = ReconnectPolicy()

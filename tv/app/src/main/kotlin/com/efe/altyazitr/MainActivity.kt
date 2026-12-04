@@ -71,6 +71,8 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.action == Intent.ACTION_MAIN || intent.getStringExtra("open") == "film") playFilm()
+        // the phone opened Efelingo here while it waited in the background: BAŞLAT is pressed as on a first opening
+        if (intent.getStringExtra("open") == "start") book.post { if (!playing()) toggle() }
     }
 
     private fun playFilm() {

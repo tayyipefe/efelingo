@@ -36,6 +36,11 @@ class PlayStatusTest {
     }
 
     @Test
+    fun aPs5ThatDidNotWakeSaysWhatToTurnOn() =
+        assertEquals("PS5 uyanmadı. PS5'te \"Ağdan açmayı etkinleştir\" ve \"İnternete bağlı kal\" açık olmalı.",
+            PlayStatus.line(SessionState.Stopped(DisconnectKind.NOT_WOKEN), 0f, null))
+
+    @Test
     fun televisionPartFollows() =
         assertEquals("PS5'e bağlı · 30 kare/sn · Çalışıyor, televizyona gönderiyor",
             PlayStatus.line(SessionState.Streaming(1920, 1080), 30f, "Çalışıyor, televizyona gönderiyor"))

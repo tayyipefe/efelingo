@@ -158,7 +158,7 @@ class StreamSession(
             when {
                 info?.awake == true -> openSession(current)
                 SystemClock.elapsedRealtime() < deadline -> waitForWake(current, deadline)
-                else -> retry(current, DisconnectKind.CONSOLE_CLOSED, 0)
+                else -> retry(current, DisconnectKind.NOT_WOKEN, 0)
             }
         }
     }
@@ -321,7 +321,7 @@ class StreamSession(
     private companion object {
         const val TAG = "AltyaziTR"
         const val THREAD = "ps5-session"
-        const val WAKE_MS = 20_000L
+        const val WAKE_MS = 30_000L
         const val WAKE_POLL_MS = 2_000L
         const val MAX_NO_PICTURE_SESSIONS = 3
     }

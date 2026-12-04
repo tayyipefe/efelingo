@@ -31,6 +31,8 @@ Files adapted from it carry this line at their top: "Based on CouchSubs by Sinan
   - app/src/main/cpp/play-jni.c
   - app/src/main/cpp/video-decoder.c
   - app/src/main/cpp/video-decoder.h
+  - app/src/main/kotlin/com/efe/altyazitr/adb/AdbConnection.kt
+  - app/src/main/kotlin/com/efe/altyazitr/adb/AdbKey.kt
   - app/src/main/kotlin/com/efe/altyazitr/local/FreeText.kt
   - app/src/main/kotlin/com/efe/altyazitr/local/Glossary.kt
   - app/src/main/kotlin/com/efe/altyazitr/local/PhoneEngine.kt
@@ -51,6 +53,7 @@ Files adapted from it carry this line at their top: "Based on CouchSubs by Sinan
   - app/src/main/kotlin/com/efe/altyazitr/steady/OcrLetters.kt
   - app/src/main/kotlin/com/efe/altyazitr/steady/OcrNoise.kt
   - app/src/main/kotlin/com/efe/altyazitr/steady/ReadPlausibility.kt
+  - app/src/test/kotlin/com/efe/altyazitr/adb/FakeAdbd.kt
   - app/src/test/kotlin/com/efe/altyazitr/local/SpeakerNameGuardTest.kt
   - app/src/test/kotlin/com/efe/altyazitr/play/ConsolesTest.kt
   - app/src/test/kotlin/com/efe/altyazitr/play/LumaTest.kt

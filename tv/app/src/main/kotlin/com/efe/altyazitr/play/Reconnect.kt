@@ -9,6 +9,7 @@ enum class DisconnectKind(val turkish: String) {
     REFUSED("PS5 bağlantıyı reddetti. PS5'i yeniden eşle."),
     NETWORK("Bağlantı koptu, yeniden bağlanıyor."),
     CONSOLE_CLOSED("PS5 kapandı ya da uykuya geçti."),
+    NOT_WOKEN("PS5 uyanmadı. PS5'te \"Ağdan açmayı etkinleştir\" ve \"İnternete bağlı kal\" açık olmalı."),
     RP_CRASHED("PS5'te Remote Play durdu, yeniden deneniyor."),
     NO_PICTURE("PS5'ten görüntü gelmiyor. Bağlantı yeniden kuruluyor."),
     OTHER("PS5 bağlantısı kesildi.");
@@ -101,7 +102,8 @@ class ReconnectPolicy {
     /** [sessionMs]: how long the session that ended was connected, 0 when it did not connect. */
     @Synchronized
     fun next(kind: DisconnectKind, sessionMs: Long, nowMs: Long): Long? {
-        if (kind == DisconnectKind.STOPPED || kind == DisconnectKind.REFUSED) return null
+        // a PS5 that did not wake has a setting off; another try does not turn it on
+        if (kind == DisconnectKind.STOPPED || kind == DisconnectKind.REFUSED || kind == DisconnectKind.NOT_WOKEN) return null
         val streamed = sessionMs > 0
         if (streamed) {
             if (sessionMs >= STABLE_AFTER_MS) {
