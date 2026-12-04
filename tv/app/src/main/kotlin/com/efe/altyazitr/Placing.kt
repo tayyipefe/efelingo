@@ -29,17 +29,32 @@ object Placing {
         }
     }
 
+    /**
+     * An arrow key moved the Turkish from [place] (its top at [top]) by [by]. Following, one more press where it can
+     * go no further toward the English carries it to the English's other side.
+     */
+    fun nudged(place: Place, follow: Boolean, top: Float, tall: Float, by: Float, english: Box): Place {
+        val next = dragged(follow, top + by, tall, english)
+        if (!follow || next != place) return next
+        return when {
+            place.kind == "below" && by < 0 && place.move == 0f -> Place("above", 0f)
+            place.kind == "above" && by > 0 && place.move == 0f -> Place("below", 0f)
+            else -> next
+        }
+    }
+
     fun sized(size: Int) = ((size / 10f).roundToInt() * 10).coerceIn(SMALLEST, LARGEST)
+
+    fun sizeName(size: Int) = when {
+        size < 90 -> "küçük"
+        size < 115 -> "orta"
+        size < 140 -> "büyük"
+        else -> "çok büyük"
+    }
 
     fun label(kind: String, size: Int): String {
         val where = if (kind == "below" || kind == "above") "İngilizceyi takip eder" else "Sabit yerde"
-        val big = when {
-            size < 90 -> "küçük"
-            size < 115 -> "orta"
-            size < 140 -> "büyük"
-            else -> "çok büyük"
-        }
-        return "$where, $big"
+        return "$where, ${sizeName(size)}"
     }
 }
 

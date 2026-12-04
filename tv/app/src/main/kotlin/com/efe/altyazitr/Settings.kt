@@ -19,6 +19,9 @@ class Settings(private val context: Context) {
     var task: String get() = text("task", if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) "screen" else "solo"); set(v) = put("task", v)
     var style: String get() = text("style", "soft"); set(v) = put("style", v)
     var place: String get() = text("stand", "below"); set(v) = put("stand", v)
+    /** How far the Turkish was dragged from its usual place, or where it stands when fixed (see Place). */
+    var move: Float get() = prefs.getFloat("move", 0f); set(v) = prefs.edit().putFloat("move", v).apply()
+    val placeNow: Place get() = Place.saved(place, move)
     /** On a screen that waits for a laptop: BAŞLAT was pressed. */
     var playing: Boolean get() = prefs.getBoolean("playing", false); set(v) = prefs.edit().putBoolean("playing", v).apply()
     /** Everything the laptop translates, or only what is said. */

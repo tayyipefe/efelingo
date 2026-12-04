@@ -56,8 +56,10 @@ class MainActivity : Activity() {
     private val dimmer = ScreenDimmer()
     private var curtain: Curtain? = null
     private var sawStreaming = false
-    /** Android 13+: the back gesture lights the darkened screen (an OnBackInvokedCallback, kept untyped for older phones). */
-    private var backWakes: Any? = null
+    /** The Görünüm page's full screen, while it is open. */
+    private var placer: Placer? = null
+    /** Android 13+: the back gesture lights the darkened screen or closes the Görünüm screen (an OnBackInvokedCallback, kept untyped for older phones). */
+    private var backCatcher: Any? = null
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
@@ -174,7 +176,7 @@ class MainActivity : Activity() {
             return
         }
         val streaming = EyeService.streaming
-        if (streaming && !sawStreaming && dimmer.streamingStarted(settings.dimOnStart, canDim(), window.attributes.screenBrightness)) darken()
+        if (streaming && !sawStreaming && placer == null && dimmer.streamingStarted(settings.dimOnStart, canDim(), window.attributes.screenBrightness)) darken()
         sawStreaming = streaming
     }
 
@@ -192,11 +194,7 @@ class MainActivity : Activity() {
             root.addView(it, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             it.requestFocus()
         }
-        if (Build.VERSION.SDK_INT >= 33) {
-            val back = OnBackInvokedCallback { wake(stopped = false) }
-            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, back)
-            backWakes = back
-        }
+        catchBack()
         android.util.Log.i(TAG, "Ekran karartıldı")
     }
 
@@ -206,11 +204,49 @@ class MainActivity : Activity() {
         window.attributes = window.attributes.apply { screenBrightness = brightness }
         curtain?.let(root::removeView)
         curtain = null
-        if (Build.VERSION.SDK_INT >= 33) (backWakes as? OnBackInvokedCallback)?.let(onBackInvokedDispatcher::unregisterOnBackInvokedCallback)
-        backWakes = null
-        book.requestFocus()
+        catchBack()
+        (placer ?: book).requestFocus()
         book.invalidate()
         android.util.Log.i(TAG, "Ekran açıldı")
+    }
+
+    /** On Android 13+ the back gesture comes as a callback; it is held only while a black or Görünüm screen is open. */
+    private fun catchBack() {
+        if (Build.VERSION.SDK_INT < 33) return
+        val wanted = curtain != null || placer != null
+        if (wanted == (backCatcher != null)) return
+        if (wanted) {
+            val back = OnBackInvokedCallback { if (curtain != null) wake(stopped = false) else closePlacer() }
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, back)
+            backCatcher = back
+        } else {
+            (backCatcher as? OnBackInvokedCallback)?.let(onBackInvokedDispatcher::unregisterOnBackInvokedCallback)
+            backCatcher = null
+        }
+    }
+
+    // Görünüm: where the Turkish stands and how big it is ------------------------------------
+    private fun openPlacer() {
+        if (placer != null) return
+        placer = Placer(this, settings, isTelevision, ::previewLook, ::closePlacer).also {
+            root.addView(it, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            it.requestFocus()
+        }
+        catchBack()
+        previewLook()
+    }
+
+    /** While this phone reads for a television, the television shows the sample too. */
+    private fun previewLook() = EyeService.preview(Placing.SAMPLE_TURKISH, Placing.SAMPLE_ENGLISH_TEXT, Placing.SAMPLE_ENGLISH)
+
+    private fun closePlacer() {
+        val open = placer ?: return
+        root.removeView(open)
+        placer = null
+        catchBack()
+        EyeService.preview("", "", null)
+        book.requestFocus()
+        book.invalidate()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -220,6 +256,7 @@ class MainActivity : Activity() {
             if (event.action == KeyEvent.ACTION_UP) wake(stopped = false)
             return true
         }
+        placer?.let { if (it.key(event)) return true }
         if (learning && event.action == KeyEvent.ACTION_DOWN) {
             learning = false
             settings.key = if (event.keyCode in FIXED) 0 else event.keyCode
@@ -281,9 +318,13 @@ class MainActivity : Activity() {
                 Row.Action("Deneme sahnesi", { "oyunsuz dene: önce BAŞLAT" }) { startActivity(Intent(this, DemoActivity::class.java)) },
                 if (!isTelevision) null else Row.Action("Örnek altyazı") { sample() })),
             Page("Görünüm", "Altyazının görünüşü", listOf(
+                Row.Action("Yeri ve boyu", { Placing.label(settings.placeNow.kind, settings.size) }) { openPlacer() },
+                Row.Info {
+                    if (isTelevision) "Açılan resimde oklarla Türkçe yazının yerini ve boyunu seç."
+                    else "Açılan televizyon resminde Türkçe yazıyı parmağınla kaydır, iki parmakla büyüt." +
+                        (if (settings.task == "reader") " Okurken televizyona da gider." else "")
+                },
                 Row.Choice("Arka plan", listOf("soft" to "Koyu kutu", "paper" to "Defter kâğıdı"), { settings.style }) { settings.style = it },
-                Row.Choice("Yer", listOf("below" to "İngilizcenin altı", "above" to "Üstü", "bottom" to "En alt", "top" to "En üst"), { settings.place }) { settings.place = it },
-                Row.Choice("Yazı boyu", listOf("80" to "Küçük", "100" to "Orta", "125" to "Büyük", "155" to "Çok büyük"), { settings.size.toString() }) { settings.size = it.toInt() },
                 Row.Choice("İngilizcesi de", listOf("no" to "Görünmesin", "yes" to "Altına yazılsın"), { if (settings.english) "yes" else "no" }) { settings.english = it == "yes" },
                 Row.Action("Örnek altyazı") { sample() })),
             Page("Okuma", "Okuma ve çeviri", listOfNotNull(
@@ -416,8 +457,14 @@ class MainActivity : Activity() {
     }
 
     private fun sample() {
-        if (!EyeService.works || settings.task == "reader") { toast("Önce \"Tek başına\" ya da \"Yalnız ekran\" ile BAŞLAT'a bas"); return }
-        EyeService.sample("CAL: İçimde bu konuda kötü bir his var. Yanımdan ayrılma.", "CAL - I have a bad feeling about this. Stay close to me.")
+        if (!EyeService.works) { toast("Önce BAŞLAT'a bas"); return }
+        if (settings.task == "reader") {
+            previewLook()
+            book.postDelayed({ if (placer == null) EyeService.preview("", "", null) }, 5000)
+            toast("Örnek televizyona gönderildi")
+            return
+        }
+        EyeService.sample(Placing.SAMPLE_TURKISH, Placing.SAMPLE_ENGLISH_TEXT)
     }
 
     // starting ------------------------------------------------------------------------------

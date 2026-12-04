@@ -83,7 +83,7 @@ class EyeService : Service() {
     private var area = Box(0f, 0f, 1f, 1f)  // where the game stands on this screen
 
     /** What a laptop or phone wants to have on this screen; it stays here while the notebook is open. */
-    private class Sent(val turkish: String = "", val english: String = "", val box: Box? = null, val place: Place? = null)
+    private class Sent(val turkish: String = "", val english: String = "", val box: Box? = null, val place: Place? = null, val look: Look = Look())
     private var sent = Sent()
     private var pieces: List<Piece<Bitmap>> = emptyList()
     private val shelf = Shelf(::picture)
@@ -462,14 +462,21 @@ class EyeService : Service() {
     private fun sendToTv(talk: Talk?, turkish: String) {
         if (turkish == sentText) return
         sentText = turkish
-        val body = JSONObject().put("english", talk?.english ?: "").put("turkish", turkish)
-        talk?.box?.let { b -> body.put("box", JSONArray(listOf(b.x, b.y, b.w, b.h).map { it.toDouble() })) }
+        val body = subtitle(talk?.english ?: "", turkish, talk?.box)
         val shown = talk?.takeIf { turkish.isNotEmpty() }
         sender.execute {
             val sent = toTv("/subtitle", body)
             if (shown != null && sent.isSuccess) timed(shown, "tv")
             tellTv(tvState(sent))
         }
+    }
+
+    /** A line for the television, with the place and look chosen on this phone's Görünüm page. */
+    private fun subtitle(english: String, turkish: String, box: Box?): JSONObject {
+        val place = settings.placeNow
+        val body = JSONObject().put("english", english).put("turkish", turkish).put("place", place.kind).put("move", place.move.toDouble())
+        box?.let { b -> body.put("box", JSONArray(listOf(b.x, b.y, b.w, b.h).map { it.toDouble() })) }
+        return Look(settings.size, settings.style, settings.english).into(body)
     }
 
     /** From the picture the English was first seen in to the screen that shows its Turkish. */
@@ -577,7 +584,7 @@ class EyeService : Service() {
     private fun refresh() {
         if (settings.task != "screen") return
         val now = if (quiet) Sent() else sent
-        overlay?.show(now.turkish, if (settings.english) now.english else "", now.box, now.place)
+        overlay?.show(now.turkish, now.english, now.box, now.place, now.look)
         overlay?.showPieces(if (quiet || !settings.all) emptyList() else pieces)
     }
 
@@ -626,7 +633,7 @@ class EyeService : Service() {
                 val english = body.optString("english").take(600)
                 if (turkish.isNotEmpty()) last = english to turkish
                 // where the English stands on the sender's picture of the game
-                val now = Sent(turkish, english, Shelf.box(body.optJSONArray("box")), Place.sent(body.optString("place"), body.optDouble("move", 0.0)))
+                val now = Sent(turkish, english, Shelf.box(body.optJSONArray("box")), Place.sent(body.optString("place"), body.optDouble("move", 0.0)), Look.from(body))
                 ui.post { sent = now; refresh() }
                 tell(if (settings.playing) "Çalışıyor" else "Laptop bağlı. BAŞLAT'a bas")
                 return JSONObject().put("ok", true).put("waiting", !settings.playing)
@@ -752,6 +759,15 @@ class EyeService : Service() {
             val service = self ?: return
             service.ui.post { service.overlay?.show(turkish, english, Box(0.3f, 0.84f, 0.4f, 0.05f)) }
             service.ui.postDelayed({ if (service.settings.task == "screen") service.refresh() else service.overlay?.show("") }, 5000)
+        }
+
+        /** Görünüm, while this phone reads for a television: a sample with the look just chosen; empty hides it. */
+        fun preview(turkish: String, english: String, box: Box?) {
+            val service = self ?: return
+            if (!service.forTv) return
+            service.sentText = turkish
+            val body = service.subtitle(english, turkish, box)
+            service.sender.execute { service.toTv("/subtitle", body) }
         }
 
         var listener: ((String) -> Unit)? = null

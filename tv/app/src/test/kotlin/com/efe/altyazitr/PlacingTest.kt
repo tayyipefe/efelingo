@@ -42,6 +42,19 @@ class PlacingTest {
         assertEquals(0.3f, shownAt(place, Box(0.1f, 0.1f, 0.5f, 0.05f)), 1e-4f)
     }
 
+    @Test fun theArrowsCarryTheTurkishOverTheEnglish() {
+        val under = Place("below", 0f)
+        val top = shownAt(under)
+        val over = Placing.nudged(under, follow = true, top = top, tall = tall, by = -0.02f, english = english)
+        assertEquals(Place("above", 0f), over)
+        assertEquals(under, Placing.nudged(over, follow = true, top = shownAt(over), tall = tall, by = 0.02f, english = english))
+    }
+
+    @Test fun theArrowsMoveAFixedPlaceStepByStep() {
+        val place = Placing.dragged(follow = false, top = 0.3f, tall = tall, english = english)
+        assertEquals(0.32f, shownAt(Placing.nudged(place, follow = false, top = 0.3f, tall = tall, by = 0.02f, english = english)), 1e-4f)
+    }
+
     @Test fun theOldTopAndBottomChoicesBecomeFixedPlaces() {
         assertEquals(Place("fixed", 1f), Place.saved("bottom", 0f))
         assertEquals(Place("fixed", 0f), Place.saved("top", 0.4f))

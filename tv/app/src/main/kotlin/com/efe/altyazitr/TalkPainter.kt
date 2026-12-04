@@ -1,0 +1,98 @@
+package com.efe.altyazitr
+
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.text.TextPaint
+import kotlin.math.max
+
+/** Draws one Turkish talk in its box: over the game, and on the drawn television of the Görünüm page. */
+object TalkPainter {
+    /** [size] in percent; [english] the English is written small under the Turkish. */
+    data class Style(val size: Int, val paper: Boolean, val english: Boolean)
+
+    /** Lines that fit, broken between words. */
+    fun wrap(text: String, paint: Paint, wide: Float): List<String> = text.split('\n').flatMap { part ->
+        val out = mutableListOf<String>()
+        var line = ""
+        for (word in part.split(' ')) {
+            val longer = if (line.isEmpty()) word else "$line $word"
+            if (line.isNotEmpty() && Sketch.measure(paint, longer) > wide) { out += line; line = word } else line = longer
+        }
+        out + line
+    }
+
+    /**
+     * Draws [turkish] in [frame] (the screen of the game); returns where its box stands. Under the English the
+     * letters get a little smaller before the Turkish gives up its place there and goes above it.
+     */
+    fun draw(c: Canvas, frame: RectF, turkish: String, english: String, where: Box?, place: Place, ceiling: Float?, style: Style): RectF? {
+        if (place.kind == "below") {
+            for (size in listOf(0.040f, 0.037f, 0.034f, 0.031f)) drawAt(c, frame, turkish, english, where, place, ceiling, style, size, 0.88f)?.let { return it }
+            return drawAt(c, frame, turkish, english, where, Place("above"), ceiling, style, 0.040f, 0.66f)
+        }
+        return drawAt(c, frame, turkish, english, where, place, ceiling, style, 0.040f, 0.66f)
+    }
+
+    private fun drawAt(
+        c: Canvas, frame: RectF, turkish: String, english: String, where: Box?, place: Place, ceiling: Float?, style: Style,
+        letters: Float, room: Float,
+    ): RectF? {
+        val width = frame.width()
+        val height = frame.height()
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = if (style.paper) Sketch.hand else Typeface.create("sans-serif", Typeface.BOLD)
+            textSize = height * letters * style.size / 100f
+            isFakeBoldText = style.paper          // the pen of the handwriting is too thin for a room
+        }
+        var lines = wrap(turkish, paint, width * room)
+        while (lines.size > 3 && paint.textSize > height * 0.026f) {
+            paint.textSize *= 0.92f
+            lines = wrap(turkish, paint, width * room)
+        }
+        val small = TextPaint(paint).apply { isFakeBoldText = false; textSize = paint.textSize * 0.62f; typeface = Typeface.create("sans-serif", Typeface.NORMAL) }
+        val extra = if (style.english && english.isNotEmpty()) wrap(english, small, width * room) else emptyList()
+        val step = paint.fontSpacing
+        val tall = lines.size * step + extra.size * small.fontSpacing + (if (extra.isEmpty()) 0f else step * 0.12f)
+        val wide = max(lines.maxOf { Sketch.measure(paint, it) }, extra.maxOfOrNull { Sketch.measure(small, it) } ?: 0f)
+        val padX = step * 0.45f
+        val padY = step * 0.16f
+        val middle = frame.left + (where?.let { it.centerX * width } ?: (width / 2f))
+        val top = place.top(where, ceiling, (tall + 2 * padY) / height) ?: return null
+        val bottom = frame.top + top * height + tall + 2 * padY
+        val left = (middle - wide / 2).coerceIn(frame.left + padX + 4, max(frame.left + padX + 4, frame.right - wide - padX - 4))
+        val box = RectF(left - padX, bottom - tall - 2 * padY, left + wide + padX, bottom)
+        if (style.paper) {
+            val sheet = Sketch.torn(box, turkish.length, step * 0.05f)
+            c.drawPath(sheet, Sketch.fill(Color.argb(70, 0, 0, 0)).apply { setShadowLayer(8f, 2f, 3f, Color.argb(120, 0, 0, 0)) })
+            c.drawPath(sheet, Sketch.fill(Sketch.PAPER))
+            var y = box.top + padY + step
+            while (y < box.bottom) { c.drawLine(box.left, y, box.right, y, Sketch.pen(Sketch.GRID, 1.5f)); y += step }
+        } else {
+            c.drawRoundRect(box, step * 0.3f, step * 0.3f, Sketch.fill(Color.argb(178, 12, 14, 18)))
+        }
+        var y = box.top + padY - paint.fontMetrics.ascent - (paint.fontMetrics.descent - paint.fontMetrics.ascent - step) / 2
+        val name = splitSpeaker(turkish).first
+        lines.forEachIndexed { n, text ->
+            val x = left + (wide - Sketch.measure(paint, text)) / 2
+            val head = if (n == 0 && name != null && text.startsWith("$name:")) "$name:" else ""
+            if (!style.paper) paint.setShadowLayer(step * 0.07f, 0f, step * 0.03f, Color.argb(220, 0, 0, 0))
+            if (head.isNotEmpty()) {
+                paint.color = if (style.paper) Sketch.RED else Color.parseColor("#ffd166")
+                Sketch.write(c, head, x, y, paint)
+            }
+            paint.color = if (style.paper) Sketch.BLUE else Color.WHITE
+            Sketch.write(c, text.substring(head.length), x + Sketch.measure(paint, head), y, paint)
+            y += step
+        }
+        small.color = if (style.paper) Sketch.FAINT else Color.argb(215, 230, 232, 238)
+        y += paint.fontMetrics.descent - step - small.fontMetrics.ascent
+        for (text in extra) {
+            Sketch.write(c, text, left + (wide - Sketch.measure(small, text)) / 2, y, small)
+            y += small.fontSpacing
+        }
+        return box
+    }
+}
