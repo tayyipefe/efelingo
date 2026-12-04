@@ -194,7 +194,7 @@ class MainActivity : Activity() {
                 Row.Info {
                     when (settings.task) {
                         "screen" -> "Oyunu laptop ya da telefon okur, Türkçesi burada çıkar. Laptopta Bağlan'a bas, sonra burada BAŞLAT'a bas: oyuna dönülür.\nBu ekranın kodu: ${settings.code}     Adresi: ${address().replace(".", " . ")}"
-                        "reader" -> if (EyeService.works) EyeService.sight.text()
+                        "reader" -> if (EyeService.works) EyeService.sight.text(readsPs5)
                         else "Bu cihaz oyunu okur, Türkçesini televizyona gönderir. Önce Bağlantı sayfasından televizyonu seç."
                         else -> if (readsPs5) "Bu cihaz oyunu doğrudan PS5'ten okur ve Türkçesini bu ekrana yazar."
                         else "Bu cihaz ekrandaki İngilizceyi kendisi okur ve Türkçesini üstüne yazar. PS Remote Play bu cihazda açık olmalı."
@@ -216,9 +216,9 @@ class MainActivity : Activity() {
                 if (isTelevision || !NativeBridge.available) null
                 else Row.Choice("Görüntü", listOf("ps5" to "PS5'ten", "screen" to "Ekrandan oku"), { settings.source }) { settings.source = it; stopIfWorks() },
                 Row.Choice("Okunan yer", listOf("low" to "Alt yarı", "lower" to "Alt şerit", "wide" to "Geniş"), { settings.area }) { settings.area = it; stopIfWorks() },
-                Row.Choice("Okuma yolu", listOf("plain" to "Normal", "codec" to "Uyumluluk"), { settings.method }) { settings.method = it; stopIfWorks() },
-                Row.Info { "Görüntü siyah gelirse Uyumluluk'u seç." },
-                Row.Info { if (isScreen) "" else EyeService.sight.text() },
+                Row.Choice("Okuma yolu", listOf("plain" to "Normal", "codec" to "Uyumluluk"), { settings.method }) { settings.method = it; stopIfWorks() }.onlyWhen { !readsPs5 },
+                Row.Info { "Görüntü siyah gelirse Uyumluluk'u seç." }.onlyWhen { !readsPs5 },
+                Row.Info { if (isScreen) "" else EyeService.sight.text(readsPs5) },
                 if (isTelevision) null else Row.Info { EyeService.timing.text() },
                 Row.Choice("Ne okudu", listOf("no" to "Gösterme", "yes" to "Köşede göster"), { if (settings.watch) "yes" else "no" }) { settings.watch = it == "yes" },
                 if (!isTelevision) null else Row.Action("Ekranı çevirme tuşu", { if (learning) "şimdi bir tuşa bas..." else keyName() + if (settings.key != 0 && !keysOn()) " (izin gerekli)" else "" }) { learning = true },
