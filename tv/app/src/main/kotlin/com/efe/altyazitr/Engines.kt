@@ -62,6 +62,20 @@ class DeviceEngine {
 private const val MODEL = "gemini-3.5-flash-lite"
 
 /** Google's Gemini with the player's own key. Only the text goes there, never a picture. */
+/** At most the first 4 KiB of an error answer: enough for its reason. */
+private fun errorStart(c: HttpURLConnection): String = runCatching {
+    c.errorStream?.use { input ->
+        val buffer = ByteArray(4096)
+        var filled = 0
+        while (filled < buffer.size) {
+            val n = input.read(buffer, filled, buffer.size - filled)
+            if (n < 0) break
+            filled += n
+        }
+        String(buffer, 0, filled, Charsets.UTF_8)
+    }
+}.getOrNull() ?: ""
+
 class GeminiEngine(private val key: String, private val pack: GamePack) : Engine {
     override val name = "Gemini"
 
@@ -88,7 +102,7 @@ class GeminiEngine(private val key: String, private val pack: GamePack) : Engine
             c.setRequestProperty("Content-Type", "application/json")
             c.setRequestProperty("x-goog-api-key", key)
             c.outputStream.use { it.write(body.toString().toByteArray()) }
-            if (c.responseCode != 200) throw IOException("Gemini ${c.responseCode}")
+            if (c.responseCode != 200) throw GeminiRefused(c.responseCode, errorStart(c))
             val answer = JSONObject(c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) })
             val text = answer.getJSONArray("candidates").getJSONObject(0).getJSONObject("content")
                 .getJSONArray("parts").getJSONObject(0).getString("text")
