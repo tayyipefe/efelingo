@@ -33,6 +33,8 @@ class Settings(private val context: Context) {
     var watch: Boolean get() = prefs.getBoolean("watch", false); set(v) = prefs.edit().putBoolean("watch", v).apply()
     var key: Int get() = prefs.getInt("key", 0); set(v) = prefs.edit().putInt("key", v).apply()
     var geminiKey: String get() = text("gemini", ""); set(v) = put("gemini", v)
+    /** What trying the key told last (GeminiCheck.verdict); "" when it was not tried since it was saved. */
+    var geminiCheck: String get() = text("geminiCheck", ""); set(v) = put("geminiCheck", v)
     /** phone: this device translates as CouchSubs does | gemini | laptop; this device steps in when they cannot. */
     var translator: String get() = text("translator", "phone"); set(v) = put("translator", v)
     var laptop: String get() = text("laptop", ""); set(v) = put("laptop", v)          // address:port

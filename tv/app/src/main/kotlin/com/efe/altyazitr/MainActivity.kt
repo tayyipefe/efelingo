@@ -54,6 +54,7 @@ class MainActivity : Activity() {
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         settings = Settings(this)
+        if (settings.geminiCheck == GeminiCheck.CHECKING) settings.geminiCheck = ""   // a try cut off when the app was closed
         book = NotebookView(this, pages(), { EyeService.status }, { EyeService.last }, ::playing, ::toggle)
         root = FrameLayout(this).apply { setBackgroundColor(FilmView.DESK) }
         root.addView(book, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -223,11 +224,10 @@ class MainActivity : Activity() {
                 if (!isTelevision) null else Row.Action("Ekranı çevirme tuşu", { if (learning) "şimdi bir tuşa bas..." else keyName() + if (settings.key != 0 && !keysOn()) " (izin gerekli)" else "" }) { learning = true },
                 if (!isTelevision) null else Row.Action("Tuş izni", { if (keysOn()) "verildi" else "ayarı aç" }) { open(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS) },
                 Row.Choice("Çevirici", listOf("phone" to (if (isTelevision) "Bu cihazda" else "Telefonda (hızlı)"), "gemini" to "Gemini", "laptop" to "Laptop"),
-                    { settings.translator }) { settings.translator = it; stopIfWorks() },
-                Row.Info { "Gemini ya da laptop cevap veremezse bu cihaz kendisi çevirir." },
-                Row.Action("Gemini anahtarı", { if (settings.geminiKey.isEmpty()) "yok (isteğe bağlı)" else "kayıtlı" }) {
-                    ask("Gemini anahtarı", "", true) { settings.geminiKey = it.trim(); stopIfWorks() }
-                })),
+                    { settings.translator }) { chooseTranslator(it) },
+                Row.Action("Gemini anahtarı", { GeminiCheck.label(settings.geminiKey.isNotEmpty(), settings.geminiCheck) }) { geminiKeyWindow() }
+                    .onlyWhen { settings.translator == "gemini" },
+                Row.Info { "Gemini ya da laptop cevap veremezse bu cihaz kendisi çevirir." })),
             Page("Bağlantı", "Laptop ve telefon", listOfNotNull(
                 if (isTelevision) null else Row.Info { "PS5 bağlantısı: " + if (NativeBridge.available) "hazır" else "bu yapıda yok" },
                 if (isTelevision || !NativeBridge.available) null
@@ -248,6 +248,82 @@ class MainActivity : Activity() {
                 if (isTelevision) null else Row.Action("Arka planda çalışma", { "pil ayarını aç" }) { openBattery() },
                 Row.Info { HelpText.steps(readsPs5 && !isScreen, isTelevision) })),
         )
+    }
+
+    // Gemini key ---------------------------------------------------------------------------
+    /** Gemini is chosen only with a key: without one, the key window comes first and Vazgeç keeps the old choice. */
+    private fun chooseTranslator(choice: String) {
+        if (choice == "gemini" && settings.geminiKey.isEmpty()) { askGeminiKey(); return }
+        settings.translator = choice
+        stopIfWorks()
+    }
+
+    private fun geminiKeyWindow() {
+        if (settings.geminiKey.isEmpty()) { askGeminiKey(); return }
+        AlertDialog.Builder(this).setTitle("Gemini anahtarı")
+            .setMessage("Anahtar: " + GeminiCheck.label(true, settings.geminiCheck))
+            .setPositiveButton("Değiştir") { _, _ -> askGeminiKey() }
+            .setNeutralButton("Yeniden dene") { _, _ -> tryGeminiKey() }
+            .setNegativeButton("Sil") { _, _ ->
+                settings.geminiKey = ""
+                settings.geminiCheck = ""
+                settings.translator = "phone"
+                stopIfWorks()
+                book.invalidate()
+                toast("Gemini anahtarı silindi. Çeviriyi telefon yapar.")
+            }.show()
+    }
+
+    /** The window stays open while Google's key page is visited, so the key can be pasted on return. */
+    private fun askGeminiKey() {
+        val field = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            hint = "Anahtarı buraya yapıştır"
+        }
+        val window = AlertDialog.Builder(this).setTitle("Gemini anahtarı")
+            .setMessage("Gemini için Google'dan ücretsiz bir anahtar gerekir.\n" +
+                "1. \"Anahtar al\"a bas. Google'ın sayfası açılır, orada anahtar oluştur ve kopyala.\n" +
+                "2. Anahtarı buraya yapıştır ve Kaydet'e bas.")
+            .setView(field)
+            .setPositiveButton("Kaydet", null)
+            .setNeutralButton("Anahtar al", null)
+            .setNegativeButton("Vazgeç", null)
+            .show()
+        window.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { openKeyPage() }
+        window.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val key = field.text.toString().filterNot { it.isWhitespace() }
+            if (key.isEmpty()) { toast("Önce anahtarı yapıştır"); return@setOnClickListener }
+            window.dismiss()
+            settings.geminiKey = key
+            settings.translator = "gemini"
+            stopIfWorks()
+            tryGeminiKey()
+        }
+    }
+
+    private fun openKeyPage() {
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GEMINI_KEY_PAGE))) }
+        catch (_: ActivityNotFoundException) { say("Bu cihazda tarayıcı yok. Şu adresi telefonda aç:\naistudio.google.com/apikey") }
+    }
+
+    /** Sends the single word "Hello" with the saved key; the row then tells what Gemini answered. */
+    private fun tryGeminiKey() {
+        val key = settings.geminiKey
+        if (key.isEmpty()) return
+        settings.geminiCheck = GeminiCheck.CHECKING
+        book.invalidate()
+        thread(name = "gemini-check") {
+            val problem = runCatching { GeminiEngine(key, GamePack()).translate(listOf("Hello")) }.exceptionOrNull()
+            val verdict = GeminiCheck.verdict(problem)
+            android.util.Log.i(TAG, "Gemini key tried: $verdict")
+            runOnUiThread {
+                if (settings.geminiKey != key) return@runOnUiThread
+                settings.geminiCheck = verdict
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                book.invalidate()
+                toast("Gemini anahtarı: " + GeminiCheck.label(true, verdict))
+            }
+        }
     }
 
     /** Menus and all other texts of the laptop, or only what is said. */
@@ -490,6 +566,7 @@ class MainActivity : Activity() {
         const val ASK_SCREEN = 1
         const val ASK_NOTE = 2
         const val ASK_PSN = 3
+        const val GEMINI_KEY_PAGE = "https://aistudio.google.com/apikey"
         val FIXED = setOf(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_UP,
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_POWER)
     }
