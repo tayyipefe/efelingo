@@ -1,6 +1,6 @@
 # Telefon PS5'e kendisi bağlanır – tasarım
 
-Tarih: 4 Aralık 2026. Durum: Efe'nin onayını bekliyor.
+Tarih: 4 Aralık 2026. Durum: Efe onayladı (4 Aralık 2026).
 
 ## Neden
 
