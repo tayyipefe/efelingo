@@ -26,6 +26,13 @@ data class Place(val kind: String, val move: Float = 0f) {
         const val LOWEST = 0.99f
         private val KINDS = setOf("below", "above", "fixed")
 
+        /** The place kept on this device; the old "En üst" and "En alt" choices are fixed places now. */
+        fun saved(kind: String, move: Float): Place = when (kind) {
+            "top" -> Place("fixed", 0f)
+            "bottom" -> Place("fixed", 1f)
+            else -> Place(kind, move)
+        }
+
         fun sent(kind: String, move: Double): Place? =
             if (kind !in KINDS) null else Place(kind, if (move.isNaN()) 0f else move.coerceIn(-1.0, 1.0).toFloat())
     }
