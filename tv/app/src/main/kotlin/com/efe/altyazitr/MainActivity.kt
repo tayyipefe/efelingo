@@ -59,6 +59,10 @@ class MainActivity : Activity() {
     private var sawStreaming = false
     /** The Görünüm page's full screen, while it is open. */
     private var placer: Placer? = null
+    /** Ekranı çevir's full screen, while it is open; [screenAsked] while a translation is awaited. */
+    private var screenView: ScreenView? = null
+    private var screenAsked = false
+    private var screensSeen = 0
     /** The Öğren page's full screen, while it is open. */
     private var lesson: LessonView? = null
     /** Turkish meanings of the game's words, from the translator on the phone; made when first needed. */
@@ -71,7 +75,8 @@ class MainActivity : Activity() {
         settings = Settings(this)
         if (settings.geminiCheck == GeminiCheck.CHECKING) settings.geminiCheck = ""   // a try cut off when the app was closed
         book = NotebookView(this, pages(), { EyeService.status }, ::lastTalk, ::playing, ::toggle, ::canDim, ::dimNow,
-            ::lastWords, if (isTelevision) null else ({ openLesson(quizFirst = false) }))
+            ::lastWords, if (isTelevision) null else ({ openLesson(quizFirst = false) }),
+            { !isTelevision && EyeService.works && EyeService.readsPs5 }, ::translateScreen, { screenAsked })
         root = FrameLayout(this).apply { setBackgroundColor(FilmView.DESK) }
         root.addView(book, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         setContentView(root)
@@ -114,7 +119,8 @@ class MainActivity : Activity() {
         super.onResume()
         EyeService.front = true
         waitForLaptop()
-        EyeService.listener = { listGames(); updateScreen(); book.invalidate() }
+        EyeService.listener = { listGames(); updateScreen(); screenCame(); book.invalidate() }
+        screensSeen = EyeService.screens
         listGames()
         // a picture that came while the app was away does not darken the screen on return
         sawStreaming = EyeService.streaming
@@ -188,7 +194,7 @@ class MainActivity : Activity() {
             return
         }
         val streaming = EyeService.streaming
-        if (streaming && !sawStreaming && placer == null && lesson == null && dimmer.streamingStarted(settings.dimOnStart, canDim(), window.attributes.screenBrightness)) darken()
+        if (streaming && !sawStreaming && placer == null && lesson == null && screenView == null && dimmer.streamingStarted(settings.dimOnStart, canDim(), window.attributes.screenBrightness)) darken()
         sawStreaming = streaming
     }
 
@@ -217,7 +223,7 @@ class MainActivity : Activity() {
         curtain?.let(root::removeView)
         curtain = null
         catchBack()
-        (placer ?: lesson ?: book).requestFocus()
+        (placer ?: lesson ?: screenView ?: book).requestFocus()
         book.invalidate()
         android.util.Log.i(TAG, "Ekran açıldı")
     }
@@ -225,10 +231,17 @@ class MainActivity : Activity() {
     /** On Android 13+ the back gesture comes as a callback; it is held only while a black or Görünüm screen is open. */
     private fun catchBack() {
         if (Build.VERSION.SDK_INT < 33) return
-        val wanted = curtain != null || placer != null || lesson != null
+        val wanted = curtain != null || placer != null || lesson != null || screenView != null
         if (wanted == (backCatcher != null)) return
         if (wanted) {
-            val back = OnBackInvokedCallback { if (curtain != null) wake(stopped = false) else if (placer != null) closePlacer() else closeLesson() }
+            val back = OnBackInvokedCallback {
+                when {
+                    curtain != null -> wake(stopped = false)
+                    screenView != null -> closeScreen()
+                    placer != null -> closePlacer()
+                    else -> closeLesson()
+                }
+            }
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, back)
             backCatcher = back
         } else {
@@ -257,6 +270,42 @@ class MainActivity : Activity() {
         placer = null
         catchBack()
         EyeService.preview("", "", null)
+        book.requestFocus()
+        book.invalidate()
+    }
+
+    // Ekranı çevir: the PS5's whole picture with the Turkish on it ----------------------------
+    private fun translateScreen() {
+        if (screenAsked) return
+        if (!EyeService.translateScreen()) { toast("Önce BAŞLAT'a bas, PS5'in görüntüsü gelsin"); return }
+        screenAsked = true
+        book.invalidate()
+        // a PS5 that sends no new picture is not waited for forever
+        book.postDelayed({ if (screenAsked) { screenAsked = false; toast("PS5'ten görüntü gelmedi, yeniden dene"); book.invalidate() } }, 25_000)
+    }
+
+    /** A translated screen came: it opens, or the open one shows it. */
+    private fun screenCame() {
+        if (EyeService.screens == screensSeen) return
+        screensSeen = EyeService.screens
+        val shot = EyeService.screen ?: return
+        screenAsked = false
+        screenView?.let { it.show(shot); return }
+        if (curtain != null) wake(stopped = false)
+        screenView = ScreenView(this, shot, { if (!EyeService.translateScreen()) toast("Okuma durdu") }, ::closeScreen).also {
+            root.addView(it, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            it.requestFocus()
+        }
+        catchBack()
+    }
+
+    private fun closeScreen() {
+        val open = screenView ?: return
+        root.removeView(open)
+        screenView = null
+        catchBack()
+        EyeService.hideScreenOnTv()
+        EyeService.screen = null        // the picture is not kept
         book.requestFocus()
         book.invalidate()
     }
@@ -318,6 +367,7 @@ class MainActivity : Activity() {
             return true
         }
         placer?.let { if (it.key(event)) return true }
+        screenView?.let { if (it.key(event)) return true }
         lesson?.let { if (it.key(event)) return true }
         if (learning && event.action == KeyEvent.ACTION_DOWN) {
             learning = false

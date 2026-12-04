@@ -20,7 +20,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** One Turkish text in its place, for the translation of the whole screen. */
-data class Patch(val turkish: String, val box: Box, val background: Int)
+data class Patch(val turkish: String, val box: Box, val background: Int, val english: String = "")
 
 /** Writes the Turkish over whatever is on the screen; it never takes a key or a touch. */
 @SuppressLint("ViewConstructor")
@@ -76,28 +76,7 @@ class Overlay(context: Context, private val settings: Settings) : View(context) 
         covered = Box(box.left / width, box.top / height, box.width() / width, box.height() / height)
     }
 
-    private fun drawPatch(c: Canvas, patch: Patch) {
-        val area = RectF(patch.box.x * width, patch.box.y * height, patch.box.right * width, patch.box.bottom * height)
-        val dark = Color.luminance(patch.background) < 0.4f
-        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            color = if (dark) Color.WHITE else Color.parseColor("#14161a")
-            textSize = min(area.height(), height * 0.05f)
-        }
-        val widest = max(area.width() * 1.15f, height * 0.12f)
-        var lines = wrap(patch.turkish, paint, widest)
-        while ((lines.size * paint.fontSpacing > area.height() * 1.4f || lines.any { Sketch.measure(paint, it) > widest }) && paint.textSize > height * 0.018f) {
-            paint.textSize *= 0.93f
-            lines = wrap(patch.turkish, paint, widest)
-        }
-        val wide = lines.maxOf { Sketch.measure(paint, it) }
-        val tall = lines.size * paint.fontSpacing
-        val box = RectF(area.left - 6, area.centerY() - max(area.height(), tall) / 2 - 2,
-            area.left + max(area.width(), wide) + 8, area.centerY() + max(area.height(), tall) / 2 + 2)
-        c.drawRoundRect(box, 6f, 6f, Sketch.fill(patch.background))
-        var y = area.centerY() - tall / 2 - paint.fontMetrics.ascent
-        for (text in lines) { Sketch.write(c, text, area.left, y, paint); y += paint.fontSpacing }
-    }
+    private fun drawPatch(c: Canvas, patch: Patch) = PatchPainter.draw(c, RectF(0f, 0f, width.toFloat(), height.toFloat()), patch)
 
     /** A small sheet at the top right that tells what is going on. */
     private fun drawNote(c: Canvas) {

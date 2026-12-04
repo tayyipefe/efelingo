@@ -353,7 +353,7 @@ class EyeService : Service() {
                 }
                 if (wholeAsked) {
                     wholeAsked = false
-                    wholeScreen(picture, reader)
+                    if (ps5) gameScreen(picture, reader) else wholeScreen(picture, reader)
                     tracker.clear(now())
                     conversation.clear()
                     continue
@@ -538,6 +538,8 @@ class EyeService : Service() {
 
     // the whole screen, once --------------------------------------------------------------
     @Volatile private var wholeUntil = 0.0
+    /** How many screens the phone sent; an older one does not take a newer away. */
+    @Volatile private var patchesShown = 0
 
     private fun wholeScreen(picture: Bitmap, reader: Reader) {
         if (now() < wholeUntil) { endWhole(); return }
@@ -557,6 +559,28 @@ class EyeService : Service() {
             if (wholeAsked) { wholeAsked = false; endWhole() }
             Thread.sleep(80)
         }
+    }
+
+    /**
+     * The PS5's picture, once, asked on this phone: every English text on it is translated and the picture is shown
+     * with the Turkish on it on the phone (Ekranı çevir), and on the television in Okuyucu. Only the texts are
+     * translated; the picture never leaves the phone and is not saved.
+     */
+    private fun gameScreen(picture: Bitmap, reader: Reader) {
+        val found = reader.read(picture, 0f, 1f).filter { line -> line.text.count(Char::isLetter) >= 3 && !looksTurkish(line.text) }
+        val blocks = rows(found)
+        val answers = runCatching { translator?.translate(blocks.map { it.text }) }.getOrNull() ?: emptyList()
+        val patches = blocks.zip(answers).mapNotNull { (block, answer) ->
+            answer?.takeIf { it.text.isNotBlank() }?.let { Patch(it.text, block.box, around(picture, block.box), block.text) }
+        }
+        Log.i(TAG, "EKRAN (PS5) ${patches.size}/${blocks.size} yazı")
+        screen = GameScreen(picture.copy(Bitmap.Config.ARGB_8888, false), patches, blocks.size)
+        screens++
+        if (forTv) {
+            val body = JSONObject().put("patches", Patches.toJson(patches)).put("seconds", WHOLE_SECONDS)
+            sender.execute { toTv("/patches", body) }
+        }
+        ui.post { listener?.invoke(status) }
     }
 
     private fun endWhole() {
@@ -655,6 +679,15 @@ class EyeService : Service() {
                     Log.i(TAG, "Laptoptan $seen resim")
                 }
                 return JSONObject().put("ok", true).put("missing", JSONArray(missing)).put("waiting", !settings.playing).put("all", all)
+            }
+            "/patches" -> {      // the phone translated the whole screen of the PS5 (Ekranı çevir)
+                if (settings.task != "screen") return JSONObject().put("ok", false).put("solo", true)
+                val patches = Patches.from(body.optJSONArray("patches"))
+                val seconds = body.optDouble("seconds", WHOLE_SECONDS).coerceIn(1.0, 60.0)
+                val shownAt = ++patchesShown
+                ui.post { overlay?.showPatches(patches) }
+                if (patches.isNotEmpty()) ui.postDelayed({ if (patchesShown == shownAt) overlay?.showPatches(emptyList()) }, (seconds * 1000).toLong())
+                return JSONObject().put("ok", true)
             }
             "/open" -> return JSONObject().put("ok", true).put("opened", settings.task == "screen" && openNotebook())
             "/hello" -> {        // a laptop that may be asked for translations
@@ -760,6 +793,25 @@ class EyeService : Service() {
         val album = Album<Bitmap>(5.0, 4)
         @Volatile var status = "Kapalı"
         @Volatile var last: Pair<String, String>? = null
+        /** The PS5's picture last translated as a whole, for the phone's Ekranı çevir screen; [screens] counts them. */
+        @Volatile var screen: GameScreen? = null
+        @Volatile var screens = 0
+
+        /** Ekranı çevir on the phone: the next picture of the PS5 is translated as a whole. */
+        fun translateScreen(): Boolean {
+            val service = self ?: return false
+            if (!readsPs5) return false
+            service.wholeAsked = true
+            return true
+        }
+
+        /** The phone's Ekranı çevir screen was closed: the television takes the texts away too. */
+        fun hideScreenOnTv() {
+            val service = self ?: return
+            if (!service.forTv) return
+            service.sender.execute { service.toTv("/patches", JSONObject().put("patches", JSONArray())) }
+        }
+
         /** Picture to screen of the last lines, for the Okuma page (the phone has no adb to read the log). */
         val timing = LineTiming()
         fun sample(turkish: String, english: String) {

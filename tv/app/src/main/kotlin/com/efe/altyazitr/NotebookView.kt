@@ -48,6 +48,10 @@ class NotebookView(
     private val lastWords: (String) -> List<Pair<String, String?>> = { emptyList() },
     /** Opens the last line word by word (Öğren). */
     private val learn: (() -> Unit)? = null,
+    /** The PS5's whole screen may be translated now (Ekranı çevir); [translating] while it is being done. */
+    private val canTranslate: () -> Boolean = { false },
+    private val translate: () -> Unit = {},
+    private val translating: () -> Boolean = { false },
 ) : View(context) {
     private enum class Part { START, ROWS, TABS }
 
@@ -222,7 +226,8 @@ class NotebookView(
         Sketch.write(c, "Efe'nin İngilizce defteri", r.left + 0.5f * u, r.top + 15.4f * u, ink(2.9f, Sketch.FAINT))
 
         val on = works()
-        val button = RectF(r.left, r.top + 20 * u, r.right, r.top + 33 * u)
+        val tools = canTranslate()
+        val button = RectF(r.left, r.top + 20 * u, r.right, r.top + (if (tools) 30.5f else 33f) * u)
         c.drawRoundRect(button, 2 * u, 2 * u, Sketch.fill(if (on) Color.parseColor("#ffd9d4") else Sketch.MARKER))
         c.drawPath(Sketch.box(button, 7, 0.3f * u), Sketch.pen(if (part == Part.START) Sketch.RED else Sketch.PENCIL, (if (part == Part.START) 0.75f else 0.35f) * u))
         if (part == Part.START) c.drawPath(Sketch.box(RectF(button.left - 0.8f * u, button.top - 0.8f * u, button.right + 0.8f * u, button.bottom + 0.8f * u), 17, 0.35f * u), Sketch.pen(Sketch.RED, 0.4f * u))
@@ -236,9 +241,15 @@ class NotebookView(
         else c.drawPath(Path().apply { moveTo(sign.left, sign.top); lineTo(sign.right, sign.centerY()); lineTo(sign.left, sign.bottom); close() }, Sketch.pen(Sketch.GREEN, 0.8f * u))
         spots += button to { part = Part.START; toggle() }
 
-        Sketch.write(c, "Son konuşma", r.left, r.top + 41 * u, ink(3f, Sketch.RED, true))
-        c.drawPath(Sketch.line(r.left, r.top + 42.2f * u, r.left + 20 * u, r.top + 42.2f * u, 3, 0.2f * u), Sketch.pen(Sketch.RED, 0.25f * u))
-        if (canDim()) drawDim(c, RectF(r.right - 22 * u, r.top + 37.2f * u, r.right, r.top + 42.8f * u))
+        // while the PS5 is read: its whole screen translated, and the screen darkened, under the big button
+        if (tools) {
+            val row = RectF(r.left, r.top + 31.8f * u, r.right, r.top + 37.4f * u)
+            val dims = canDim()
+            drawTranslate(c, RectF(row.left, row.top, if (dims) row.centerX() - 0.8f * u else row.right, row.bottom))
+            if (dims) drawDim(c, RectF(row.centerX() + 0.8f * u, row.top, row.right, row.bottom))
+        }
+        Sketch.write(c, "Son konuşma", r.left, r.top + 41.6f * u, ink(3f, Sketch.RED, true))
+        c.drawPath(Sketch.line(r.left, r.top + 42.8f * u, r.left + 20 * u, r.top + 42.8f * u, 3, 0.2f * u), Sketch.pen(Sketch.RED, 0.25f * u))
         val talk = last()
         val note = RectF(r.left + u, r.bottom - 17 * u, r.right - u, r.bottom - 1.5f * u)
         var y = r.top + 45.8f * u
@@ -247,7 +258,7 @@ class NotebookView(
             y = text(c, talk.first, r.left, y, r.width(), ink(2.6f, Sketch.BLUE), 2) + 0.6f * u
             y = text(c, talk.second, r.left, y, r.width(), ink(2.6f, Sketch.PENCIL), 2, true)
             drawWords(c, r.left, y - 0.6f * u, r.right, note.top - 2.4f * u, lastWords(talk.first))
-            learn?.let { spots += RectF(r.left, r.top + 37 * u, if (canDim()) r.right - 23 * u else r.right, note.top - u) to it }
+            learn?.let { spots += RectF(r.left, r.top + 38.4f * u, r.right, note.top - u) to it }
         }
         c.save()
         c.rotate(-1.4f, note.centerX(), note.centerY())
@@ -279,6 +290,19 @@ class NotebookView(
             Sketch.write(c, shown, x + 2.2f * u + Sketch.measure(en, word), base, tr)
             x += wide + 1.2f * u
         }
+    }
+
+    /** A small pencil box with a little screen: every English text of the PS5's picture is translated. */
+    private fun drawTranslate(c: Canvas, area: RectF) {
+        val busy = translating()
+        c.drawRoundRect(area, u, u, Sketch.fill(if (busy) Sketch.MARKER else Color.parseColor("#dff2e2")))
+        c.drawPath(Sketch.box(area, 13, 0.2f * u), Sketch.pen(Sketch.PENCIL, 0.3f * u))
+        val tv = RectF(area.left + 1.2f * u, area.centerY() - 1.5f * u, area.left + 5f * u, area.centerY() + 1.3f * u)
+        c.drawRoundRect(tv, 0.3f * u, 0.3f * u, Sketch.pen(Sketch.GREEN, 0.35f * u))
+        c.drawLine(tv.left + 0.7f * u, tv.centerY(), tv.right - 0.7f * u, tv.centerY(), Sketch.pen(Sketch.GREEN, 0.3f * u))
+        val p = ink(2.5f, Sketch.BLUE)
+        Sketch.write(c, if (busy) "Çevriliyor…" else "Ekranı çevir", area.left + 6.2f * u, area.centerY() - (p.ascent() + p.descent()) / 2, p)
+        spots += area to translate
     }
 
     /** A small pencil box with a moon: the screen turns black, the reading goes on. */
