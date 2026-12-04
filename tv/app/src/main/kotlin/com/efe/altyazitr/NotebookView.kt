@@ -50,6 +50,18 @@ class NotebookView(
     private var row = 0
     private val spots = mutableListOf<Pair<RectF, () -> Unit>>()
 
+    // the right page scrolls when its rows are taller than it, as on a phone held sideways
+    private var scroll = 0f
+    private var content = 0f
+    private val rowsArea = RectF()
+    /** Each row's top and bottom on the scrolled page, from the last drawing. */
+    private val spans = mutableListOf<Pair<Float, Float>>()
+    private var followRow = false
+    private var downY = 0f
+    private var downScroll = 0f
+    private var dragging = false
+    private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+
     init {
         isFocusable = true
         isFocusableInTouchMode = true
@@ -72,6 +84,7 @@ class NotebookView(
     fun openPage(n: Int) {
         page = n.coerceIn(0, pages.size - 1)
         row = firstUsable()
+        scroll = 0f
         invalidate()
     }
 
@@ -104,6 +117,7 @@ class NotebookView(
                         var n = row + by
                         while (n in pages[page].rows.indices && !usable(n)) n += by
                         if (n in pages[page].rows.indices) row = n
+                        followRow = true
                     }
                     Part.START -> Unit
                 }
@@ -119,15 +133,33 @@ class NotebookView(
             }
             else -> return super.onKeyDown(code, event)
         }
+        followRow = true
         invalidate()
         return true
     }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.action == MotionEvent.ACTION_UP) {
-            spots.lastOrNull { it.first.contains(event.x, event.y) }?.second?.invoke()
-            invalidate()
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downY = event.y
+                downScroll = scroll
+                dragging = false
+            }
+            // a finger that moves on the right page scrolls it; one that stays presses what it is on
+            MotionEvent.ACTION_MOVE -> if (content > rowsArea.height() && rowsArea.contains(event.x, downY)) {
+                if (!dragging && kotlin.math.abs(event.y - downY) > slop) dragging = true
+                if (dragging) {
+                    scroll = PageScroll.clamp(downScroll + downY - event.y, content, rowsArea.height())
+                    invalidate()
+                }
+            }
+            MotionEvent.ACTION_UP -> {
+                if (!dragging) spots.lastOrNull { it.first.contains(event.x, event.y) }?.second?.invoke()
+                dragging = false
+                invalidate()
+            }
+            MotionEvent.ACTION_CANCEL -> dragging = false
         }
         return true
     }
@@ -221,15 +253,58 @@ class NotebookView(
         val under = r.left + u + Sketch.measure(head, it.heading) + u
         c.drawPath(Sketch.line(r.left, r.top + 9 * u, under, r.top + 9 * u, 4, 0.25f * u), Sketch.pen(Sketch.RED, 0.35f * u))
         c.drawPath(Sketch.line(r.left, r.top + 10 * u, under, r.top + 10 * u, 5, 0.25f * u), Sketch.pen(Sketch.RED, 0.25f * u))
+        // the rows stand under the heading; the pencil that points at a row is left of it
+        val top = r.top + 12 * u
+        rowsArea.set(r.left - 6 * u, top, r.right + 3.5f * u, r.bottom)
+        val view = rowsArea.height()
+        val first = spots.size
+        spans.clear()
+        c.save()
+        c.clipRect(rowsArea)
+        c.translate(0f, -scroll)
         var y = r.top + 13.5f * u
         it.rows.forEachIndexed { n, row ->
             val chosen = part == Part.ROWS && n == this.row
+            val start = y
             y = when (row) {
-                is Row.Info -> text(c, row.text(), r.left + 1.5f * u, y + 3 * u, r.width() - 3 * u, ink(2.75f, Sketch.FAINT), 9) + 0.5f * u
+                // an empty note takes no room
+                is Row.Info -> row.text().let { said ->
+                    if (said.isEmpty()) y else text(c, said, r.left + 1.5f * u, y + 3 * u, r.width() - 3 * u, ink(2.75f, Sketch.FAINT), 9) + 0.5f * u
+                }
                 is Row.Choice -> drawChoice(c, row, r, y, n, chosen)
                 is Row.Action -> drawAction(c, row, r, y, n, chosen)
                 is Row.Pictures -> drawPictures(c, row, r, y)
             }
+            spans += start - top to y - top
+        }
+        c.restore()
+        content = y - top + u
+
+        // the places to press were found on the scrolled page; only the part that shows can be pressed
+        val made = spots.drop(first)
+        while (spots.size > first) spots.removeAt(spots.size - 1)
+        for ((area, run) in made) {
+            val shown = RectF(area).apply { offset(0f, -scroll) }
+            if (shown.intersect(rowsArea)) spots += shown to run
+        }
+
+        var wanted = PageScroll.clamp(scroll, content, view)
+        if (followRow) {
+            followRow = false
+            if (part == Part.ROWS) spans.getOrNull(row)?.let { (from, to) -> wanted = PageScroll.clamp(PageScroll.follow(wanted, from, to, view), content, view) }
+        }
+        if (wanted != scroll) {
+            scroll = wanted
+            invalidate()
+        }
+        // a pencil line at the page's edge: the thick part shows where on the page the rows are
+        PageScroll.thumb(scroll, content, view)?.let { (at, length) ->
+            val x = r.right + 2f * u
+            val from = rowsArea.top + u
+            val track = view - 2 * u
+            c.drawLine(x, from, x, from + track, Sketch.pen(Sketch.FAINT, 0.25f * u))
+            val bar = Sketch.pen(Sketch.BLUE, 0.9f * u).apply { strokeCap = Paint.Cap.ROUND }
+            c.drawLine(x, from + at / view * track, x, from + (at + length) / view * track, bar)
         }
     }
 
