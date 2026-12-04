@@ -210,6 +210,9 @@ class MainActivity : Activity() {
                 Row.Choice("Ne okudu", listOf("no" to "Gösterme", "yes" to "Köşede göster"), { if (settings.watch) "yes" else "no" }) { settings.watch = it == "yes" },
                 if (!isTelevision) null else Row.Action("Ekranı çevirme tuşu", { if (learning) "şimdi bir tuşa bas..." else keyName() + if (settings.key != 0 && !keysOn()) " (izin gerekli)" else "" }) { learning = true },
                 if (!isTelevision) null else Row.Action("Tuş izni", { if (keysOn()) "verildi" else "ayarı aç" }) { open(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS) },
+                Row.Choice("Çevirici", listOf("phone" to (if (isTelevision) "Bu cihazda" else "Telefonda (hızlı)"), "gemini" to "Gemini", "laptop" to "Laptop"),
+                    { settings.translator }) { settings.translator = it; stopIfWorks() },
+                Row.Info { "Gemini ya da laptop cevap veremezse bu cihaz kendisi çevirir." },
                 Row.Action("Gemini anahtarı", { if (settings.geminiKey.isEmpty()) "yok (isteğe bağlı)" else "kayıtlı" }) {
                     ask("Gemini anahtarı", "", true) { settings.geminiKey = it.trim(); stopIfWorks() }
                 })),
@@ -224,7 +227,7 @@ class MainActivity : Activity() {
                         .setPositiveButton("Sil") { _, _ -> settings.laptop = ""; settings.laptopToken = ""; settings.laptopName = ""; stopIfWorks(); book.invalidate() }
                         .setNegativeButton("Vazgeç", null).show()
                 },
-                Row.Info { "Laptop bağlanınca çeviriyi laptoptaki yama, Gemini ve Qwen yapar; laptop kapalıysa bu cihaz kendisi çevirir." },
+                Row.Info { "Okuma sayfasında Çevirici \"Laptop\" ise çeviriyi laptoptaki yama, Gemini ve Qwen yapar; laptop kapalıysa bu cihaz kendisi çevirir." },
                 Row.Action("Televizyonu bul", { settings.tvName.ifEmpty { "seçilmedi" } }) { findTv() },
                 Row.Action("Televizyonun kodu", { settings.tvCode.ifEmpty { "yazılmadı" } }) {
                     ask("Televizyonun ekranındaki 4 rakam", settings.tvCode, false) { settings.tvCode = it.trim() }

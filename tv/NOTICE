@@ -27,12 +27,38 @@ By Sinan Yorulmaz, https://github.com/yorulmazsinan/couchsubs, AGPL-3.0.
 Files adapted from it carry this line at their top: "Based on CouchSubs by Sinan Yorulmaz
 (https://github.com/yorulmazsinan/couchsubs), modified on <date>". They are:
   - app/src/main/cpp/CMakeLists.txt
+  - app/src/main/cpp/oboe-stub/oboe-config.cmake
   - app/src/main/cpp/play-jni.c
   - app/src/main/cpp/video-decoder.c
   - app/src/main/cpp/video-decoder.h
-  - app/src/main/cpp/oboe-stub/oboe-config.cmake
+  - app/src/main/kotlin/com/efe/altyazitr/local/FreeText.kt
+  - app/src/main/kotlin/com/efe/altyazitr/local/Glossary.kt
+  - app/src/main/kotlin/com/efe/altyazitr/local/PhoneEngine.kt
+  - app/src/main/kotlin/com/efe/altyazitr/local/Sentences.kt
+  - app/src/main/kotlin/com/efe/altyazitr/local/SpeakerNameGuard.kt
+  - app/src/main/kotlin/com/efe/altyazitr/local/TermProtector.kt
+  - app/src/main/kotlin/com/efe/altyazitr/local/TurkishSuffix.kt
+  - app/src/main/kotlin/com/efe/altyazitr/play/Consoles.kt
+  - app/src/main/kotlin/com/efe/altyazitr/play/Luma.kt
   - app/src/main/kotlin/com/efe/altyazitr/play/NativeBridge.kt
-and the five chiaki-ng patches named above.
+  - app/src/main/kotlin/com/efe/altyazitr/play/Psn.kt
+  - app/src/main/kotlin/com/efe/altyazitr/play/PsnLoginActivity.kt
+  - app/src/main/kotlin/com/efe/altyazitr/play/Reconnect.kt
+  - app/src/main/kotlin/com/efe/altyazitr/play/StreamSession.kt
+  - app/src/main/kotlin/com/efe/altyazitr/steady/ButtonPrompts.kt
+  - app/src/main/kotlin/com/efe/altyazitr/steady/LatinLookalikes.kt
+  - app/src/main/kotlin/com/efe/altyazitr/steady/LineCleaner.kt
+  - app/src/main/kotlin/com/efe/altyazitr/steady/OcrLetters.kt
+  - app/src/main/kotlin/com/efe/altyazitr/steady/OcrNoise.kt
+  - app/src/main/kotlin/com/efe/altyazitr/steady/ReadPlausibility.kt
+  - app/src/test/kotlin/com/efe/altyazitr/local/SpeakerNameGuardTest.kt
+  - app/src/test/kotlin/com/efe/altyazitr/play/ConsolesTest.kt
+  - app/src/test/kotlin/com/efe/altyazitr/play/LumaTest.kt
+  - app/src/test/kotlin/com/efe/altyazitr/play/PsnTest.kt
+  - app/src/test/kotlin/com/efe/altyazitr/play/ReconnectTest.kt
+  - app/src/test/kotlin/com/efe/altyazitr/steady/LineCleanerTest.kt
+  - app/src/test/kotlin/com/efe/altyazitr/steady/ReadPlausibilityTest.kt
+and the five chiaki-ng patches named above. The adapted Kotlin files are in every build of the app.
 
 
 Libraries in libefelingo-play.so

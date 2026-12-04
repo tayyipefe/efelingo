@@ -12,9 +12,27 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.TimeUnit
 
-/** Translates in the device itself, without internet once its model is there (about 30 MB). */
-class DeviceEngine : Engine {
+/**
+ * Which engines translate, in order: the one chosen on the Okuma page when it can, and this device's own after it.
+ * "phone" uses no Gemini even with a key.
+ */
+fun engineOrder(translator: String, laptopSet: Boolean, geminiKeySet: Boolean): List<String> = when {
+    translator == "laptop" && laptopSet -> listOf("laptop", "phone")
+    translator == "gemini" && geminiKeySet -> listOf("gemini", "phone")
+    else -> listOf("phone")
+}
+
+/** The answers of the phone chosen as translator are kept apart: choosing Gemini later does not bring them back. */
+fun cacheName(translator: String): String = if (translator == "phone") "cache-phone.jsonl" else "cache.jsonl"
+
+/** An engine that only stands in for the chosen one: its answers are not kept. */
+fun unkept(engine: Engine): Engine = object : Engine {
     override val name = ROUGH
+    override fun translate(texts: List<String>) = engine.translate(texts)
+}
+
+/** The language model in the device itself, without internet once it is there (about 30 MB). */
+class DeviceEngine {
     private val client = Translation.getClient(
         TranslatorOptions.Builder().setSourceLanguage(TranslateLanguage.ENGLISH)
             .setTargetLanguage(TranslateLanguage.TURKISH).build())
@@ -32,10 +50,10 @@ class DeviceEngine : Engine {
             .addOnFailureListener { done(it) }
     }
 
-    override fun translate(texts: List<String>): List<String?> {
-        if (!ready) return texts.map { null }
-        val running = texts.map { client.translate(it) }
-        return running.map { runCatching { Tasks.await(it, 10, TimeUnit.SECONDS) }.getOrNull() }
+    /** One text, waiting at most 10 s; throws when the model is not there yet or does not answer. */
+    fun machine(text: String): String {
+        if (!ready) throw IOException("ML Kit is not ready")
+        return Tasks.await(client.translate(text), 10, TimeUnit.SECONDS)
     }
 
     fun close() = client.close()

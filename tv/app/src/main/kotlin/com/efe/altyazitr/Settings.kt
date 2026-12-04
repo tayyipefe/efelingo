@@ -33,6 +33,8 @@ class Settings(private val context: Context) {
     var watch: Boolean get() = prefs.getBoolean("watch", false); set(v) = prefs.edit().putBoolean("watch", v).apply()
     var key: Int get() = prefs.getInt("key", 0); set(v) = prefs.edit().putInt("key", v).apply()
     var geminiKey: String get() = text("gemini", ""); set(v) = put("gemini", v)
+    /** phone: this device translates as CouchSubs does | gemini | laptop; this device steps in when they cannot. */
+    var translator: String get() = text("translator", "phone"); set(v) = put("translator", v)
     var laptop: String get() = text("laptop", ""); set(v) = put("laptop", v)          // address:port
     var laptopToken: String get() = text("laptopToken", ""); set(v) = put("laptopToken", v)
     var laptopName: String get() = text("laptopName", ""); set(v) = put("laptopName", v)
@@ -56,7 +58,6 @@ class Settings(private val context: Context) {
     }
 
     val packsFolder: File get() = File(context.filesDir, "packs").apply { mkdirs() }
-    val cacheFile: File get() = File(context.filesDir, "cache.jsonl")
 
     /** The packs that came with the app and those the laptop sent. */
     fun packs(): List<GamePack> {

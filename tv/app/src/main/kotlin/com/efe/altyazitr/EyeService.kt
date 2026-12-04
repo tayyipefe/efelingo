@@ -24,6 +24,8 @@ import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.WindowManager
+import com.efe.altyazitr.local.Glossary
+import com.efe.altyazitr.local.PhoneEngine
 import com.efe.altyazitr.play.PlayEye
 import com.efe.altyazitr.play.PlayStatus
 import com.efe.altyazitr.play.PlayStore
@@ -34,6 +36,7 @@ import com.efe.altyazitr.steady.LineTiming
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -61,6 +64,9 @@ class EyeService : Service() {
     private var loop: Thread? = null
     @Volatile private var translator: Translator? = null
     @Volatile private var pack = GamePack()
+    @Volatile private var glossary = Glossary.Empty
+    /** This device's own translation, the way CouchSubs does it; it keeps the speakers it learned all along. */
+    private val phone = PhoneEngine({ text -> device?.machine(text) ?: throw IOException("ML Kit is not there") }, { glossary })
     @Volatile private var conversation = Conversation()
     private val pool = ThreadPoolExecutor(3, 3, 1, TimeUnit.MINUTES, ArrayBlockingQueue(64), ThreadPoolExecutor.DiscardOldestPolicy())
     private val sender = ThreadPoolExecutor(1, 1, 1, TimeUnit.MINUTES, ArrayBlockingQueue(8), ThreadPoolExecutor.DiscardOldestPolicy())
@@ -182,15 +188,19 @@ class EyeService : Service() {
         loop = Thread({ if (got != null) read(got) else readPs5() }, "eye-loop").apply { start() }
     }
 
-    /** A laptop translates best; without one Gemini, and without that this device. */
+    /** The translator chosen on the Okuma page first, and this device's own after it when that one cannot answer. */
     private fun chooseEngines() {
-        val engines = mutableListOf<Engine>()
-        settings.laptop.takeIf { it.contains(':') && settings.laptopToken.isNotEmpty() }?.let {
-            engines += LaptopEngine(it.substringBefore(':'), it.substringAfter(':').toIntOrNull() ?: 0, settings.laptopToken)
+        glossary = Glossary.of(pack)
+        val laptop = settings.laptop.takeIf { it.contains(':') && settings.laptopToken.isNotEmpty() }
+        val order = engineOrder(settings.translator, laptop != null, settings.geminiKey.isNotEmpty())
+        val engines = order.map { name ->
+            when (name) {
+                "laptop" -> LaptopEngine(laptop!!.substringBefore(':'), laptop.substringAfter(':').toIntOrNull() ?: 0, settings.laptopToken)
+                "gemini" -> GeminiEngine(settings.geminiKey, pack)
+                else -> if (order.size == 1) phone else unkept(phone)
+            }
         }
-        if (settings.geminiKey.isNotEmpty()) engines += GeminiEngine(settings.geminiKey, pack)
-        device?.let { engines += it }
-        translator = Translator(pack, TextCache(settings.cacheFile), engines)
+        translator = Translator(pack, TextCache(File(filesDir, cacheName(settings.translator))), engines)
     }
 
     private fun read(source: MediaProjection) {
@@ -411,6 +421,7 @@ class EyeService : Service() {
     private fun ask(talk: Talk) {
         val version = talk.version
         val english = pack.fixSpeaker(talk.english)
+        splitSpeaker(english).first?.let(phone::noteSpeaker)      // the translator gives the phone only what is said
         val begun = now()
         pool.execute {
             val answer = runCatching { translator?.translate(english) }.getOrNull()
