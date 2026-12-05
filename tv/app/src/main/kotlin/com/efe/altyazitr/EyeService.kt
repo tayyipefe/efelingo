@@ -77,6 +77,10 @@ class EyeService : Service() {
     private val sender = ThreadPoolExecutor(1, 1, 1, TimeUnit.MINUTES, ArrayBlockingQueue(8), ThreadPoolExecutor.DiscardOldestPolicy())
     @Volatile private var lastPicture: Bitmap? = null
     @Volatile private var wholeAsked = false
+    /** Her şeyi çevir: the translated texts of the last whole reading, and whether the phone keeps up with it. */
+    @Volatile private var livePatches: List<Patch> = emptyList()
+    @Volatile private var liveSlow = false
+    private val liveWork = ThreadPoolExecutor(1, 1, 1, TimeUnit.MINUTES, ArrayBlockingQueue(1), ThreadPoolExecutor.DiscardOldestPolicy())
     private var sentText = ""
     private var overlaid = ""
     /** The Turkish last put into the lesson book. */
@@ -278,7 +282,7 @@ class EyeService : Service() {
     /** The PS5's line, with the television's part after it. */
     private fun tellPlay() {
         val state = playState ?: return
-        val tip = SubtitleOffTip.TEXT.takeIf { offTip.shouldTell(nowMs()) }
+        val tip = LIVE_SLOW.takeIf { liveSlow && settings.wholeAlways } ?: SubtitleOffTip.TEXT.takeIf { offTip.shouldTell(nowMs()) }
         val line = PlayStatus.line(state, session?.framesPerSecond ?: 0f, tvLine, tip)
         if (line != status) tell(line)
     }
@@ -310,6 +314,8 @@ class EyeService : Service() {
     private fun watch(eye: Eye, reader: Reader) {
         val tracker = TalkTracker()
         val change = ChangeWatch()
+        val live = LiveScreen()
+        val whole = ChangeWatch()
         val (top, bottom) = settings.band
         var lines: List<Line> = emptyList()
         var heard: List<Line> = emptyList()     // what the talks are made of: the PS5's lines cleaned as CouchSubs does
@@ -365,6 +371,7 @@ class EyeService : Service() {
                     heard = if (ps5) LineCleaner.clean(lines) else lines
                     Log.d(TAG, "okuma ${reader.lastMs} ms | " + lines.joinToString(" / ") { it.text })
                 }
+                if (ps5 && settings.wholeAlways && live.ready(began) && whole.changed(cells(picture, 0f, 1f))) readLive(picture, reader, heard, live)
             } else if (!seenAny && !away && !ps5 && now() - started > 6) {
                 started = now()
                 tell("Görüntü gelmiyor. Okuma sayfasından okuma yolunu değiştir.")
@@ -375,6 +382,7 @@ class EyeService : Service() {
                 ask(talk)
                 offTip.line(nowMs())
             }
+            if (ps5) shareLive(live)
             if (ps5 && began - toldAt >= PLAY_LINE_SECONDS) {
                 toldAt = began
                 tellPlay()
@@ -585,6 +593,41 @@ class EyeService : Service() {
         ui.post { listener?.invoke(status) }
     }
 
+    /** Her şeyi çevir: the whole picture is read on this thread, its texts are translated on their own. */
+    private fun readLive(picture: Bitmap, reader: Reader, talks: List<Line>, live: LiveScreen) {
+        val began = SystemClock.elapsedRealtime()
+        val blocks = try {
+            live.texts(reader.read(picture, 0f, 1f), talks)
+        } catch (error: Exception) {
+            if (error is InterruptedException) Thread.currentThread().interrupt()
+            Log.w(TAG, "HER ŞEY okunamadı", error)
+            emptyList()
+        }
+        val ms = SystemClock.elapsedRealtime() - began
+        live.read(now(), ms)
+        liveSlow = live.slow
+        // the colour beside each text is taken now: the next frame writes over this picture
+        val seen = blocks.map { Patch("", it.box, around(picture, it.box), it.text) }
+        Log.d(TAG, "HER ŞEY ${seen.size} yazı, $ms ms")
+        liveWork.execute {
+            val answers = runCatching { translator?.translate(seen.map { it.english }) }.getOrNull() ?: emptyList()
+            livePatches = seen.zip(answers).mapNotNull { (patch, answer) -> answer?.text?.takeIf { it.isNotBlank() }?.let { patch.copy(turkish = it) } }
+        }
+    }
+
+    /** The texts of Her şeyi çevir go where the Turkish goes: to the television, or over this phone's screen. */
+    private fun shareLive(live: LiveScreen) {
+        if (!settings.wholeAlways) livePatches = emptyList()
+        val patches = livePatches
+        if (!live.send(now(), patches)) return
+        if (forTv) {
+            val body = JSONObject().put("patches", Patches.toJson(patches)).put("seconds", LiveScreen.HOLD).put("live", true)
+            sender.execute { toTv("/patches", body) }
+        } else {
+            ui.post { overlay?.showPatches(patches, live = true) }
+        }
+    }
+
     private fun readScreen(picture: Bitmap, reader: Reader): Pair<List<Patch>, Int> {
         val found = reader.read(picture, 0f, 1f).filter { line -> line.text.count(Char::isLetter) >= 3 && !looksTurkish(line.text) }
         val blocks = rows(found)
@@ -697,7 +740,8 @@ class EyeService : Service() {
                 val patches = Patches.from(body.optJSONArray("patches"))
                 val seconds = body.optDouble("seconds", WHOLE_SECONDS).coerceIn(1.0, 60.0)
                 val shownAt = ++patchesShown
-                ui.post { overlay?.showPatches(patches) }
+                val live = body.optBoolean("live")         // Her şeyi çevir: the talk stays under them
+                ui.post { overlay?.showPatches(patches, live) }
                 if (patches.isNotEmpty()) ui.postDelayed({ if (patchesShown == shownAt) overlay?.showPatches(emptyList()) }, (seconds * 1000).toLong())
                 return JSONObject().put("ok", true)
             }
@@ -782,6 +826,7 @@ class EyeService : Service() {
         private const val SMALL_WIDE = 320
         private const val BLACK_PICTURES = 10
         private const val WHOLE_SECONDS = 20.0
+        private const val LIVE_SLOW = "Her şeyi çevir bu telefonu yoruyor. Yavaşsa Başla'da \"Basınca\" seç."
         @Volatile var self: EyeService? = null
         /** The PS5's picture is being read: the app keeps a small window when it is left. */
         @Volatile var readsPs5 = false

@@ -32,6 +32,7 @@ class Overlay(context: Context, private val settings: Settings) : View(context) 
     private var look = Look()               // chosen on the phone that reads for this screen
     private var ceiling: Float? = null      // highest English seen lately, so the Turkish does not jump
     private var patches: List<Patch> = emptyList()
+    private var patchesLive = false         // Her şeyi çevir: the talk stays under the texts of the screen
     private var pieces: List<Piece<Bitmap>> = emptyList()       // from the laptop
     private val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
     private var debug = ""
@@ -52,7 +53,7 @@ class Overlay(context: Context, private val settings: Settings) : View(context) 
     }
 
     fun showPieces(pieces: List<Piece<Bitmap>>) { if (pieces != this.pieces) { this.pieces = pieces; invalidate() } }
-    fun showPatches(patches: List<Patch>) { this.patches = patches; invalidate() }
+    fun showPatches(patches: List<Patch>, live: Boolean = false) { this.patches = patches; patchesLive = live; invalidate() }
     fun showDebug(text: String) { if (text != debug) { debug = text; invalidate() } }
     fun showNote(text: String) { if (text != note) { note = text; invalidate() } }
     fun setCeiling(y: Float?) { if (y != ceiling) { ceiling = y; invalidate() } }
@@ -64,7 +65,7 @@ class Overlay(context: Context, private val settings: Settings) : View(context) 
             c.drawBitmap(piece.picture, null, RectF(x * width, y * height, right * width, bottom * height), smooth)
         }
         for (patch in patches) drawPatch(c, patch)
-        if (turkish.isNotEmpty() && patches.isEmpty()) drawTalk(c)
+        if (turkish.isNotEmpty() && (patches.isEmpty() || patchesLive)) drawTalk(c)
         if (note.isNotEmpty()) drawNote(c)
         if (debug.isNotEmpty()) drawDebug(c)
     }

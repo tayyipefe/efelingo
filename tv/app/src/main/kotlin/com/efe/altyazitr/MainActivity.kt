@@ -462,6 +462,12 @@ class MainActivity : Activity() {
                     .onlyWhen { settings.task == "reader" && readsPs5 && settings.dimOnStart },
                 if (!isTelevision) null else Row.Choice("Her şeyi çevir", listOf("yes" to "Açık", "no" to "Kapalı"), { if (settings.all) "yes" else "no" }) { changeAll(it == "yes") },
                 Row.Action("Oyun", { settings.game.ifEmpty { "Her oyun" } }) { openPicker() },
+                if (isTelevision) null else Row.Choice("Her şeyi çevir", listOf("press" to "Basınca", "always" to "Her zaman"), { if (settings.wholeAlways) "always" else "press" }) {
+                    settings.wholeAlways = it == "always"
+                    toast(if (settings.wholeAlways) "Menüler ve ekrandaki bütün yazılar kendiliğinden çevrilecek" else "Ekranın tamamı yalnız Ekranı çevir'e basınca çevrilir")
+                }.onlyWhen { readsPs5 },
+                Row.Info { "Menüler, görevler, ekrandaki bütün yazılar kendiliğinden çevrilir; altyazı da sürer. Telefon yetişemezse \"Basınca\"ya dön." }
+                    .onlyWhen { readsPs5 && settings.wholeAlways },
                 Row.Action("Deneme sahnesi", { "oyunsuz dene: önce BAŞLAT" }) { startActivity(Intent(this, DemoActivity::class.java)) },
                 if (!isTelevision) null else Row.Action("Örnek altyazı") { sample() })),
             if (isTelevision) null else Page("Öğren", "Oyundan İngilizce", listOf(

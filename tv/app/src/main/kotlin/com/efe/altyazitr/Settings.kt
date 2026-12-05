@@ -26,6 +26,8 @@ class Settings(private val context: Context) {
     var playing: Boolean get() = prefs.getBoolean("playing", false); set(v) = prefs.edit().putBoolean("playing", v).apply()
     /** Everything the laptop translates, or only what is said. */
     var all: Boolean get() = prefs.getBoolean("all", true); set(v) = prefs.edit().putBoolean("all", v).apply()
+    /** Her şeyi çevir on the phone that reads the PS5: the whole screen is translated all the time, not only on a press. */
+    var wholeAlways: Boolean get() = prefs.getBoolean("wholeAlways", false); set(v) = prefs.edit().putBoolean("wholeAlways", v).apply()
     var english: Boolean get() = prefs.getBoolean("english", false); set(v) = prefs.edit().putBoolean("english", v).apply()
     /** In "Okuyucu" the phone's screen turns black when the PS5's picture first comes. */
     var dimOnStart: Boolean get() = prefs.getBoolean("dimOnStart", true); set(v) = prefs.edit().putBoolean("dimOnStart", v).apply()
