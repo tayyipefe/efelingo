@@ -22,8 +22,11 @@ class LiveScreen(private val every: Double = EVERY, private val keep: Double = K
     /** The phone cannot keep up: its last three whole readings took more than [SLOW_MS] on average. */
     val slow get() = took.size >= 3 && took.average() > SLOW_MS
 
-    /** The texts worth a patch: words, not Turkish, and not the subtitles, which get their own Turkish below. */
-    fun texts(found: List<Line>, talks: List<Line>): List<Line> = rows(found.filter { line ->
+    /**
+     * The texts worth a patch: words, not Turkish, and not the subtitles, which get their own Turkish below. The
+     * wrapped lines of one text come as one, so it is translated whole and its Turkish fills the same place.
+     */
+    fun texts(found: List<Line>, talks: List<Line>): List<Block> = blocks(found.filter { line ->
         line.text.count(Char::isLetter) >= 3 && !looksTurkish(line.text) && talks.none { it.box.overlap(line.box) > 0.3f }
     }).take(Patches.MOST)
 

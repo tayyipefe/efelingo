@@ -3,12 +3,17 @@ package com.efe.altyazitr
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ComposeShader
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.PorterDuff
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.TextPaint
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -19,10 +24,23 @@ class GameScreen(val picture: Bitmap, val patches: List<Patch>, val found: Int)
 object Patches {
     const val MOST = 60
     const val LONGEST = 300
+    private const val EDGES = 2 * Backdrop.STEPS
 
     fun toJson(patches: List<Patch>): JSONArray = JSONArray().apply {
         for (p in patches) put(JSONObject().put("turkish", p.turkish).put("bg", p.background)
-            .put("box", JSONArray(listOf(p.box.x, p.box.y, p.box.w, p.box.h).map { it.toDouble() })))
+            .put("box", JSONArray(listOf(p.box.x, p.box.y, p.box.w, p.box.h).map { it.toDouble() })).apply {
+                if (p.top.isNotEmpty() && p.top.size == p.bottom.size) put("top", JSONArray(p.top)).put("bot", JSONArray(p.bottom))
+                p.ink?.let { put("ink", it) }
+                if (p.lineHeight > 0f) put("lh", p.lineHeight.toDouble())
+            })
+    }
+
+    /** At most [EDGES] colours a side, the same number on both. */
+    private fun edges(o: JSONObject): Pair<List<Int>, List<Int>> {
+        val top = o.optJSONArray("top")
+        val bottom = o.optJSONArray("bot")
+        if (top == null || bottom == null || top.length() != bottom.length() || top.length() !in 2..EDGES) return emptyList<Int>() to emptyList()
+        return List(top.length()) { top.optInt(it) } to List(bottom.length()) { bottom.optInt(it) }
     }
 
     fun from(json: JSONArray?): List<Patch> {
@@ -34,7 +52,10 @@ object Patches {
             val turkish = o.optString("turkish").take(LONGEST)
             val box = Shelf.box(o.optJSONArray("box")) ?: continue
             if (turkish.isBlank()) continue
-            out += Patch(turkish, box, o.optInt("bg"))
+            val (top, bottom) = edges(o)
+            val ink = if (o.has("ink")) o.optInt("ink") else null
+            val line = o.optDouble("lh", 0.0).toFloat().takeIf { it > 0f && it < 0.5f } ?: 0f
+            out += Patch(turkish, box, o.optInt("bg"), "", top, bottom, ink, line)
         }
         return out
     }
@@ -47,11 +68,14 @@ object PatchPainter {
         val text = if (english && patch.english.isNotEmpty()) patch.english else patch.turkish
         val area = RectF(frame.left + patch.box.x * frame.width(), frame.top + patch.box.y * frame.height(),
             frame.left + patch.box.right * frame.width(), frame.top + patch.box.bottom * frame.height())
-        val dark = Color.luminance(patch.background) < 0.4f
+        val wipe = !english && patch.top.size >= 2 && patch.top.size == patch.bottom.size
+        val behind = if (wipe) Backdrop.middle(patch.top + patch.bottom) else patch.background
+        val dark = Color.luminance(behind or OPAQUE) < 0.4f
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            color = if (dark) Color.WHITE else Color.parseColor("#14161a")
-            textSize = min(area.height(), frame.height() * 0.05f)
+            color = letters(patch.ink.takeIf { wipe }, behind, dark)
+            textSize = if (patch.lineHeight > 0f) min(patch.lineHeight * frame.height() * 0.88f, frame.height() * 0.06f)
+                else min(area.height(), frame.height() * 0.05f)
         }
         val widest = max(area.width() * 1.15f, frame.height() * 0.12f)
         var lines = TalkPainter.wrap(text, paint, widest)
@@ -63,11 +87,34 @@ object PatchPainter {
         val tall = lines.size * paint.fontSpacing
         val box = RectF(area.left - 6, area.centerY() - max(area.height(), tall) / 2 - 2,
             area.left + max(area.width(), wide) + 8, area.centerY() + max(area.height(), tall) / 2 + 2)
-        c.drawRoundRect(box, 6f, 6f, Sketch.fill(patch.background))
+        if (wipe) wipe(c, box, area, patch) else c.drawRoundRect(box, 6f, 6f, Sketch.fill(patch.background))
         if (english) c.drawRoundRect(box, 6f, 6f, Sketch.pen(Sketch.GOLD, 3f))
         var y = area.centerY() - tall / 2 - paint.fontMetrics.ascent
         for (line in lines) { Sketch.write(c, line, area.left, y, paint); y += paint.fontSpacing }
     }
+
+    /**
+     * The English goes under the game's own background: the colours over it, from left to right, fading into the
+     * colours under it. Colours past the ends of the English go on as the last ones.
+     */
+    private fun wipe(c: Canvas, box: RectF, area: RectF, patch: Patch) {
+        val x0 = area.left
+        val x1 = max(area.right, area.left + 1f)
+        val stops = FloatArray(patch.top.size) { (it + 0.5f) / patch.top.size }
+        val over = LinearGradient(x0, 0f, x1, 0f, patch.top.map { it or OPAQUE }.toIntArray(), stops, Shader.TileMode.CLAMP)
+        c.drawRoundRect(box, 4f, 4f, Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = over })
+        val under = LinearGradient(x0, 0f, x1, 0f, patch.bottom.map { it or OPAQUE }.toIntArray(), stops, Shader.TileMode.CLAMP)
+        val fade = LinearGradient(0f, box.top, 0f, box.bottom, Color.TRANSPARENT, Color.BLACK, Shader.TileMode.CLAMP)
+        c.drawRoundRect(box, 4f, 4f, Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = ComposeShader(under, fade, PorterDuff.Mode.DST_IN) })
+    }
+
+    /** The game's own letter colour when it reads on the background; otherwise white or near black. */
+    private fun letters(ink: Int?, behind: Int, dark: Boolean): Int {
+        if (ink != null && abs(Color.luminance(ink or OPAQUE) - Color.luminance(behind or OPAQUE)) >= 0.3f) return ink or OPAQUE
+        return if (dark) Color.WHITE else Color.parseColor("#14161a")
+    }
+
+    private const val OPAQUE = 0xFF shl 24
 
     /** Where [patch] was drawn on [frame], roughly: for a finger. */
     fun spot(frame: RectF, patch: Patch) = RectF(frame.left + patch.box.x * frame.width() - 8, frame.top + patch.box.y * frame.height() - 8,

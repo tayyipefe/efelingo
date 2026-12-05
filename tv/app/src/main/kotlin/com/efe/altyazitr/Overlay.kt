@@ -20,7 +20,15 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** One Turkish text in its place, for the translation of the whole screen. */
-data class Patch(val turkish: String, val box: Box, val background: Int, val english: String = "")
+/**
+ * A translated text of a whole screen where its English stood: [background] the colour around it; [top] and [bottom]
+ * the colours just over and under it from left to right, to wipe the English with; [ink] the colour of its letters;
+ * [lineHeight] the height of one of its lines (shares of the picture's height).
+ */
+data class Patch(
+    val turkish: String, val box: Box, val background: Int, val english: String = "",
+    val top: List<Int> = emptyList(), val bottom: List<Int> = emptyList(), val ink: Int? = null, val lineHeight: Float = 0f,
+)
 
 /** Writes the Turkish over whatever is on the screen; it never takes a key or a touch. */
 @SuppressLint("ViewConstructor")

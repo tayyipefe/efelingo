@@ -14,15 +14,22 @@ data class Answer(val text: String, val engine: String)
 const val ROUGH = "Cihaz"            // the engine in the device itself; its answers are not kept
 
 /** Good translations, kept in a file between two starts. */
-class TextCache(private val file: File?, private val most: Int = 4000) {
+class TextCache(private val file: File?, private val most: Int = MOST) {
     private val texts = object : LinkedHashMap<String, String>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > most
     }
 
+    /** Lines in the file; past twice [most] it is written again with only what is kept. */
+    private var written = 0
+
     init {
+        val file = file
         if (file != null && file.exists()) {
-            file.forEachLine { line ->
-                runCatching { JSONObject(line) }.getOrNull()?.let { texts[it.getString("e")] = it.getString("t") }
+            runCatching {
+                file.forEachLine { line ->
+                    written++
+                    runCatching { JSONObject(line) }.getOrNull()?.let { texts[it.getString("e")] = it.getString("t") }
+                }
             }
         }
     }
@@ -32,7 +39,22 @@ class TextCache(private val file: File?, private val most: Int = 4000) {
     @Synchronized fun put(english: String, turkish: String) {
         val key = squeeze(english)
         if (key.isEmpty() || texts.put(key, turkish) == turkish) return
-        runCatching { file?.appendText(JSONObject().put("e", key).put("t", turkish).toString() + "\n") }
+        val file = file ?: return
+        runCatching {
+            if (++written > 2 * most) {
+                val fresh = File(file.path + ".new")
+                fresh.writeText(texts.entries.joinToString("") { JSONObject().put("e", it.key).put("t", it.value).toString() + "\n" })
+                if (!fresh.renameTo(file)) { file.delete(); fresh.renameTo(file) }
+                written = texts.size
+            } else {
+                file.appendText(JSONObject().put("e", key).put("t", turkish).toString() + "\n")
+            }
+        }
+    }
+
+    companion object {
+        /** Every text of a long game fits: a few megabytes on the phone. */
+        const val MOST = 20_000
     }
 }
 

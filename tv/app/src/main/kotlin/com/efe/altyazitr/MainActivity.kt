@@ -14,6 +14,7 @@ import android.media.tv.TvContract
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.os.Bundle
 import android.text.InputType
 import android.util.Rational
@@ -402,6 +403,56 @@ class MainActivity : Activity() {
             .setNegativeButton("Vazgeç", null).show()
     }
 
+    /** The words with a meaning go to a file the person picks; nothing leaves the phone otherwise. */
+    private fun exportAnki() {
+        val ask = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain")
+            .putExtra(Intent.EXTRA_TITLE, "efelingo-kelimeler.txt")
+        try {
+            @Suppress("DEPRECATION") startActivityForResult(ask, ASK_ANKI)
+        } catch (_: ActivityNotFoundException) {
+            say("Bu cihazda dosya kaydetme penceresi açılmadı.")
+        }
+    }
+
+    private fun ankiAnswered(result: Int, data: Intent?) {
+        val place = data?.data
+        if (result != RESULT_OK || place == null) return
+        val text = AnkiFile.write(LessonBook.of(this).cards())
+        Thread {
+            val written = runCatching { contentResolver.openOutputStream(place)?.use { it.write(text.toByteArray(Charsets.UTF_8)) } != null }
+                .getOrDefault(false)
+            runOnUiThread { toast(if (written) "Kaydedildi. Anki'de İçe aktar ile bu dosyayı aç." else "Dosya yazılamadı.") }
+        }.start()
+    }
+
+    /** The translation memory, counted now and then off the screen's thread. */
+    @Volatile private var memoryCount: MemoryFiles.Tally? = null
+    private var memoryCountAt = 0L
+
+    private fun memoryLine(): String {
+        val now = SystemClock.elapsedRealtime()
+        if (memoryCountAt == 0L || now - memoryCountAt > 5000) {
+            memoryCountAt = now
+            Thread { memoryCount = MemoryFiles.tally(filesDir); runOnUiThread { book.invalidate() } }.start()
+        }
+        val count = memoryCount ?: return "Hafıza sayılıyor..."
+        if (count.translations == 0 && count.screens == 0) return "Hafıza boş. Çevrilen her yazı bu cihazda saklanır, bir daha anında gelir."
+        return "Hafızada yaklaşık ${count.translations} çeviri ve ${count.screens} ekran var. Hepsi bu cihazda; aynısı bir daha anında gelir."
+    }
+
+    private fun clearMemory() {
+        AlertDialog.Builder(this).setMessage("Hafızadaki bütün çeviriler ve ekranlar silinsin mi? Öğren defteri kalır. Geri alınamaz.")
+            .setPositiveButton("Sil") { _, _ ->
+                stopIfWorks()
+                MemoryFiles.clear(filesDir)
+                memoryCount = MemoryFiles.Tally(0, 0)
+                memoryCountAt = SystemClock.elapsedRealtime()
+                toast("Hafıza silindi")
+                book.invalidate()
+            }
+            .setNegativeButton("Vazgeç", null).show()
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         film?.let { if (event.action == KeyEvent.ACTION_DOWN) it.skip(); return true }
         // while dark, a key (the back key too, on older Androids) lights the screen; the volume keys still work
@@ -475,6 +526,8 @@ class MainActivity : Activity() {
                 Row.Action("Kelime kelime oku", { LessonBook.of(this).tally().let { "${it.lines} cümle, ${it.words} kelime" } }) { openLesson(quizFirst = false) },
                 Row.Action("Kelime sına", { "${LessonBook.of(this).tally().learned} kelime öğrenildi" }) { openLesson(quizFirst = true) },
                 Row.Info { frequentWords() },
+                Row.Action("Anki'ye aktar", { "${LessonBook.of(this).known()} kelime, dosyaya" }) { exportAnki() }.onlyWhen { LessonBook.of(this).known() > 0 },
+                Row.Info { "Anlamı bulunan kelimeler geçtikleri cümleyle bir dosyaya yazılır; Anki'de İçe aktar ile açılır." }.onlyWhen { LessonBook.of(this).known() > 0 },
                 Row.Action("Defteri sil") { clearLessons() }.onlyWhen { LessonBook.of(this).tally().lines > 0 },
             )),
             Page("Görünüm", "Altyazının görünüşü", listOf(
@@ -507,7 +560,9 @@ class MainActivity : Activity() {
                     { settings.translator }) { chooseTranslator(it) },
                 Row.Action("Gemini anahtarı", { GeminiCheck.label(settings.geminiKey.isNotEmpty(), settings.geminiCheck) }) { geminiKeyWindow() }
                     .onlyWhen { settings.translator == "gemini" },
-                Row.Info { "Gemini ya da laptop cevap veremezse bu cihaz kendisi çevirir." })),
+                Row.Info { "Gemini ya da laptop cevap veremezse bu cihaz kendisi çevirir." },
+                Row.Info { memoryLine() },
+                Row.Action("Hafızayı sil") { clearMemory() }.onlyWhen { memoryCount?.let { it.translations + it.screens > 0 } == true })),
             Page("Bağlantı", "Laptop ve telefon", listOfNotNull(
                 if (isTelevision) null else Row.Info { "PS5 bağlantısı: " + if (NativeBridge.available) "hazır" else "bu yapıda yok" },
                 if (isTelevision || !NativeBridge.available) null
@@ -681,6 +736,7 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
         if (code == ASK_PSN) { psnAnswered(result, data); return }
+        if (code == ASK_ANKI) { ankiAnswered(result, data); return }
         if (code != ASK_SCREEN) return
         if (result != RESULT_OK || data == null) { toast("Ekran okuma izni verilmedi"); return }
         startForegroundService(Intent(this, EyeService::class.java).putExtra("data", data))
@@ -852,6 +908,7 @@ class MainActivity : Activity() {
         const val ASK_SCREEN = 1
         const val ASK_NOTE = 2
         const val ASK_PSN = 3
+        const val ASK_ANKI = 4
         const val GEMINI_KEY_PAGE = "https://aistudio.google.com/apikey"
         val FIXED = setOf(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_UP,
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_POWER)

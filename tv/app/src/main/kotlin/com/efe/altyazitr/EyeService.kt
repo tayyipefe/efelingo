@@ -81,6 +81,10 @@ class EyeService : Service() {
     @Volatile private var livePatches: List<Patch> = emptyList()
     @Volatile private var liveSlow = false
     private val liveWork = ThreadPoolExecutor(1, 1, 1, TimeUnit.MINUTES, ArrayBlockingQueue(1), ThreadPoolExecutor.DiscardOldestPolicy())
+    /** A whole reading translated: the screen it was read on, kept in the screen memory if it still stands there. */
+    @Volatile private var liveDone: Pair<FloatArray, List<Patch>>? = null
+    /** The screens of the game being played that were translated before; only the reading loop's thread uses it. */
+    private var screensOf: Pair<String, ScreenMemory>? = null
     private var sentText = ""
     private var overlaid = ""
     /** The Turkish last put into the lesson book. */
@@ -348,7 +352,8 @@ class EyeService : Service() {
                 lastPicture = picture
                 seenAny = true
                 looks++
-                val dark = isBlack(cells(picture, 0f, 1f))
+                val all = cells(picture, 0f, 1f)
+                val dark = isBlack(all)
                 if (sight.look(began, dark, picture.width, picture.height)) album.clear()
                 album.offer(began) { Bitmap.createScaledBitmap(picture, SMALL_WIDE, SMALL_WIDE * picture.height / picture.width, true) }
                 black = if (dark) black + 1 else 0
@@ -371,7 +376,7 @@ class EyeService : Service() {
                     heard = if (ps5) LineCleaner.clean(lines) else lines
                     Log.d(TAG, "okuma ${reader.lastMs} ms | " + lines.joinToString(" / ") { it.text })
                 }
-                if (ps5 && settings.wholeAlways && live.ready(began) && whole.changed(cells(picture, 0f, 1f))) readLive(picture, reader, heard, live)
+                if (eye is PlayEye && settings.wholeAlways) followLive(eye, picture, all, reader, heard, live, whole, began)
             } else if (!seenAny && !away && !ps5 && now() - started > 6) {
                 started = now()
                 tell("Görüntü gelmiyor. Okuma sayfasından okuma yolunu değiştir.")
@@ -553,10 +558,10 @@ class EyeService : Service() {
         if (now() < wholeUntil) { endWhole(); return }
         ui.post { overlay?.show(""); overlay?.showNote("Ekran çevriliyor...") }
         val found = reader.read(picture, 0f, 1f).filter { line -> line.text.count(Char::isLetter) >= 3 && !looksTurkish(line.text) }
-        val blocks = rows(found)
+        val blocks = blocks(found)
         val answers = runCatching { translator?.translate(blocks.map { it.text }) }.getOrNull() ?: emptyList()
         val patches = blocks.zip(answers).mapNotNull { (block, answer) ->
-            answer?.let { Patch(it.text, block.box.within(area), around(picture, block.box)) }
+            answer?.let { patchFor(picture, block, it.text).copy(box = block.box.within(area), lineHeight = block.lineHeight * area.h) }
         }
         Log.i(TAG, "EKRAN ${patches.size}/${blocks.size} yazı")
         ui.post { overlay?.showNote(if (patches.isEmpty()) "Çevrilecek yazı bulunamadı" else ""); overlay?.showPatches(patches) }
@@ -593,11 +598,35 @@ class EyeService : Service() {
         ui.post { listener?.invoke(status) }
     }
 
+    /**
+     * Her şeyi çevir, once a picture: a translation that came back is remembered when its screen still stands there;
+     * a changed screen is read again, and one seen before gets its Turkish at once, before the reading.
+     */
+    private fun followLive(eye: PlayEye, picture: Bitmap, all: FloatArray, reader: Reader, talks: List<Line>, live: LiveScreen, whole: ChangeWatch, began: Double) {
+        liveDone?.let { (read, patches) ->
+            liveDone = null
+            // the file is written on another thread: the reading loop does not wait for it
+            if (ScreenMemory.alike(ScreenMemory.print(read), ScreenMemory.print(all))) screens().let { memory -> pool.execute { memory.keep(read, patches) } }
+        }
+        if (!live.ready(began) || !whole.changed(all)) return
+        screens().find(all)?.let { known ->
+            livePatches = known
+            Log.d(TAG, "HER ŞEY bilinen ekran, ${known.size} yazı")
+        }
+        readLive(eye, picture, all, reader, talks, live)
+    }
+
     /** Her şeyi çevir: the whole picture is read on this thread, its texts are translated on their own. */
-    private fun readLive(picture: Bitmap, reader: Reader, talks: List<Line>, live: LiveScreen) {
+    private fun readLive(eye: PlayEye, picture: Bitmap, all: FloatArray, reader: Reader, talks: List<Line>, live: LiveScreen) {
         val began = SystemClock.elapsedRealtime()
-        val blocks = try {
-            live.texts(reader.read(picture, 0f, 1f), talks)
+        // the game's colours, to put the Turkish on the English's own background; without them a plain box
+        val coloured = runCatching { eye.colourPicture(COLOUR_WAIT_MS)?.let(::game) }.getOrNull()
+        val seen = try {
+            val sheet = coloured ?: picture
+            // the colours around each text are taken now: the next frame writes over this picture
+            live.texts(reader.read(sheet, 0f, 1f), talks).map { block ->
+                if (coloured != null) patchFor(sheet, block) else Patch("", block.box, around(sheet, block.box), block.text, lineHeight = block.lineHeight)
+            }
         } catch (error: Exception) {
             if (error is InterruptedException) Thread.currentThread().interrupt()
             Log.w(TAG, "HER ŞEY okunamadı", error)
@@ -606,13 +635,29 @@ class EyeService : Service() {
         val ms = SystemClock.elapsedRealtime() - began
         live.read(now(), ms)
         liveSlow = live.slow
-        // the colour beside each text is taken now: the next frame writes over this picture
-        val seen = blocks.map { Patch("", it.box, around(picture, it.box), it.text) }
-        Log.d(TAG, "HER ŞEY ${seen.size} yazı, $ms ms")
+        Log.d(TAG, "HER ŞEY ${seen.size} yazı, $ms ms" + if (coloured == null) " (renksiz)" else "")
+        val read = all.copyOf()
         liveWork.execute {
             val answers = runCatching { translator?.translate(seen.map { it.english }) }.getOrNull() ?: emptyList()
-            livePatches = seen.zip(answers).mapNotNull { (patch, answer) -> answer?.text?.takeIf { it.isNotBlank() }?.let { patch.copy(turkish = it) } }
+            val patches = seen.zip(answers).mapNotNull { (patch, answer) -> answer?.text?.takeIf { it.isNotBlank() }?.let { patch.copy(turkish = it) } }
+            livePatches = patches
+            liveDone = read to patches
         }
+    }
+
+    /** The screens of the game being played: one file a game, on this phone only. */
+    private fun screens(): ScreenMemory {
+        val game = settings.game
+        screensOf?.takeIf { it.first == game }?.let { return it.second }
+        return ScreenMemory(File(File(filesDir, "screens"), ScreenMemory.fileName(game))).also { screensOf = game to it }
+    }
+
+    /** A text of the screen where its English stands: the colours behind it to wipe the English, and its letters' colour. */
+    private fun patchFor(picture: Bitmap, block: Block, turkish: String = ""): Patch {
+        val pixel = { x: Int, y: Int -> picture.getPixel(x, y) }
+        val (top, bottom) = Backdrop.edges(pixel, picture.width, picture.height, block.box)
+        val ink = Backdrop.ink(pixel, picture.width, picture.height, block.box, top, bottom)
+        return Patch(turkish, block.box, around(picture, block.box), block.text, top, bottom, ink, block.lineHeight)
     }
 
     /** The texts of Her şeyi çevir go where the Turkish goes: to the television, or over this phone's screen. */
@@ -630,10 +675,10 @@ class EyeService : Service() {
 
     private fun readScreen(picture: Bitmap, reader: Reader): Pair<List<Patch>, Int> {
         val found = reader.read(picture, 0f, 1f).filter { line -> line.text.count(Char::isLetter) >= 3 && !looksTurkish(line.text) }
-        val blocks = rows(found)
+        val blocks = blocks(found)
         val answers = runCatching { translator?.translate(blocks.map { it.text }) }.getOrNull() ?: emptyList()
         val patches = blocks.zip(answers).mapNotNull { (block, answer) ->
-            answer?.takeIf { it.text.isNotBlank() }?.let { Patch(it.text, block.box, around(picture, block.box), block.text) }
+            answer?.takeIf { it.text.isNotBlank() }?.let { patchFor(picture, block, it.text) }
         }
         return patches to blocks.size
     }
@@ -826,6 +871,8 @@ class EyeService : Service() {
         private const val SMALL_WIDE = 320
         private const val BLACK_PICTURES = 10
         private const val WHOLE_SECONDS = 20.0
+        /** How long Her şeyi çevir waits for a frame with its colours; without them the reading goes on in gray. */
+        private const val COLOUR_WAIT_MS = 150L
         private const val LIVE_SLOW = "Her şeyi çevir bu telefonu yoruyor. Yavaşsa Başla'da \"Basınca\" seç."
         @Volatile var self: EyeService? = null
         /** The PS5's picture is being read: the app keeps a small window when it is left. */

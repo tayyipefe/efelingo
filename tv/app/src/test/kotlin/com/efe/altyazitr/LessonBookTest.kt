@@ -14,6 +14,24 @@ class LessonBookTest {
     private var time = 1_000_000L
     private fun book(file: File? = null) = LessonBook(file) { time }
 
+    @Test fun theCardsAreTheWordsWithAMeaningAndALineToShowThem() {
+        val book = book()
+        book.record("The ship is leaving without us.", "Gemi bizsiz gidiyor.")
+        book.define("ship", "Gemi")
+        book.define("leaving", "leaving")
+        val card = book.cards().single()
+        assertEquals(LessonBook.Card("ship", "gemi", "The ship is leaving without us.", "Gemi bizsiz gidiyor."), card)
+    }
+
+    @Test fun theWordsWithAMeaningAreCounted() {
+        val book = book()
+        book.record("The ship is leaving without us.", "Gemi bizsiz gidiyor.")
+        assertEquals(0, book.known())
+        book.define("ship", "Gemi")
+        book.define("leaving", "leaving")
+        assertEquals(1, book.known())
+    }
+
     @Test fun aLineIsKeptWithoutItsSpeaker() {
         val book = book()
         assertTrue(book.record("CAL - I have a bad feeling about this.", "CAL: İçimde kötü bir his var."))

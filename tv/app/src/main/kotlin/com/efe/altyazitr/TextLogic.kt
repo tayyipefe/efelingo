@@ -109,6 +109,39 @@ fun isTalk(text: String, box: Box): Boolean {
     return words.size >= MANY_WORDS || words.isNotEmpty() && END.containsMatchIn(body.trim())
 }
 
+/** A text of the screen translated as one: a row, or the wrapped lines of one text; [lineHeight] of one line. */
+data class Block(val text: String, val box: Box, val lineHeight: Float)
+
+/** The rows of a whole screen, the wrapped lines of one text joined: a sentence is translated whole, a menu item alone. */
+internal fun blocks(lines: List<Line>): List<Block> {
+    class Open(var text: String, var box: Box, var last: Line, var heights: Float, var count: Int)
+    val open = mutableListOf<Open>()
+    for (row in rows(lines)) {
+        val into = open.firstOrNull { wraps(it.last, row) }
+        if (into == null) {
+            open += Open(row.text, row.box, row, row.box.h, 1)
+            continue
+        }
+        val text = into.text
+        into.text = if (text.length > 1 && text.endsWith('-') && text[text.length - 2].isLetter()) text.dropLast(1) + row.text else "$text ${row.text}"
+        into.box = into.box.union(row.box)
+        into.last = row
+        into.heights += row.box.h
+        into.count++
+    }
+    return open.map { Block(it.text, it.box, it.heights / it.count) }
+}
+
+/** [next] goes on with [above]: a long line, a next one just under it, of the same size and over the same place. */
+private fun wraps(above: Line, next: Line): Boolean {
+    if (above.text.trim().split(Regex("\\s+")).size < 4) return false
+    val low = min(above.box.h, next.box.h)
+    if (max(above.box.h, next.box.h) > 1.3f * low) return false
+    val gap = next.box.y - above.box.bottom
+    if (gap < -0.3f * low || gap > 0.6f * low) return false
+    return min(above.box.right, next.box.right) - max(above.box.x, next.box.x) >= 0.5f * min(above.box.w, next.box.w)
+}
+
 /** Pieces that stand next to each other become rows, from top to bottom. */
 internal fun rows(lines: List<Line>): List<Line> {
     val rows = mutableListOf<MutableList<Line>>()

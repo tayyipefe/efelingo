@@ -34,5 +34,18 @@ class PatchesTest {
         assertEquals(Patches.LONGEST, came.first().turkish.length)
     }
 
+    @Test fun theBackgroundAndTheLetterColourTravelToo() {
+        val patch = Patch("Devam et", Box(0.1f, 0.2f, 0.3f, 0.05f), -1, top = listOf(1, 2, 3), bottom = listOf(4, 5, 6), ink = -16777216, lineHeight = 0.04f)
+        assertEquals(listOf(patch), Patches.from(Patches.toJson(listOf(patch))))
+    }
+
+    @Test fun strangeBackgroundsAreLeftOut() {
+        val json = JSONArray().put(JSONObject().put("turkish", "Devam et").put("box", JSONArray(listOf(0.1, 0.2, 0.3, 0.05))).put("bg", 0)
+            .put("top", JSONArray(List(100) { 1 })).put("bot", JSONArray(List(100) { 1 })))
+            .put(JSONObject().put("turkish", "Ayarlar").put("box", JSONArray(listOf(0.1, 0.3, 0.3, 0.05))).put("bg", 0)
+            .put("top", JSONArray(listOf(1, 2))).put("bot", JSONArray(listOf(1))))
+        Patches.from(json).forEach { assertTrue(it.top.isEmpty() && it.bottom.isEmpty()) }
+    }
+
     @Test fun nothingComesFromNothing() = assertEquals(emptyList<Patch>(), Patches.from(null))
 }

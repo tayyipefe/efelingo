@@ -17,6 +17,8 @@ class LessonBook(private val file: File?, private val clock: () -> Long = System
     data class Token(val text: String, val key: String?)
     data class Quiz(val word: String, val line: Line, val options: List<String>, val answer: Int)
     data class Tally(val lines: Int, val words: Int, val learned: Int)
+    /** A word for Anki: its Turkish, and the last line of the game it came in with that line's Turkish. */
+    data class Card(val word: String, val meaning: String, val english: String, val turkish: String)
 
     private class Word(var seen: Int = 0, var box: Int = 0, var due: Long = 0, var asked: Int = 0, var meaning: String? = null)
 
@@ -100,6 +102,20 @@ class LessonBook(private val file: File?, private val clock: () -> Long = System
     /** The words heard most, with how many lines had them. */
     @Synchronized fun frequent(count: Int): List<Pair<String, Int>> =
         words.entries.sortedByDescending { it.value.seen }.take(count).map { it.key to it.value.seen }
+
+    /** How many words have a meaning: the cards Anki would get. */
+    @Synchronized fun known(): Int = words.values.count { !it.meaning.isNullOrEmpty() }
+
+    /** Every word the translator gave a meaning for, in the order first heard. */
+    @Synchronized fun cards(): List<Card> {
+        val last = HashMap<String, Line>()
+        for (line in lines) for (key in keys(line.english)) last[key] = line
+        return words.entries.mapNotNull { (key, word) ->
+            val meaning = word.meaning?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val line = last[key]
+            Card(key, meaning, line?.english ?: "", line?.turkish ?: "")
+        }
+    }
 
     /** Lines, words, and words in the fourth box or later: answered right three times in a row. */
     @Synchronized fun tally() = Tally(lines.size, words.size, words.values.count { it.box >= LEARNED })
