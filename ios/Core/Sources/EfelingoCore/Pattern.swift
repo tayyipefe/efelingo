@@ -127,5 +127,9 @@ extension StringProtocol {
     }
 
     /// Kotlin split(Regex("\\s+")).filter { it.isNotEmpty() }.
-    var words: [String] { split(whereSeparator: { $0.isWhitespace }).map(String.init) }
+    var words: [String] {
+        // The type annotation picks Collection.split; Sequence.split would also match and the call is ambiguous.
+        let parts: [SubSequence] = split(whereSeparator: { $0.isWhitespace })
+        return parts.map { String($0) }
+    }
 }
