@@ -13,3 +13,10 @@ settings.json
 tv/third-party/chiaki-ng/
 tv/app/.cxx/
 tv/third-party/tools/
+
+# the iPhone app: chiaki is built on the cloud Mac, the Xcode project is made by XcodeGen
+ios/chiaki/
+ios/build/
+ios/Efelingo.xcodeproj/
+ios/Core/.build/
+ios/Support/

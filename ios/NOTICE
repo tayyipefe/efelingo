@@ -1,0 +1,48 @@
+Efelingo iPhone app (this folder, ios/)
+=======================================
+
+The iPhone app is distributed under the GNU Affero General Public License, version 3 only (AGPL-3.0-only),
+with the additional permission to link OpenSSL that chiaki-ng grants. The full text is in tv/LICENSE.
+Whoever receives the app has the right to its complete source code.
+
+The app carries one static library, libCChiaki.a, built on the cloud Mac by scripts/build-chiaki-ios.sh
+from the parts below. None of them is kept in this repository.
+
+
+chiaki-ng
+---------
+https://github.com/chiaki-ng/chiaki-ng, the same commit and the same patches as the Android app
+(tv/third-party/fetch-chiaki.sh, tv/third-party/patches/). AGPL-3.0-only with an additional permission to
+link OpenSSL. chiaki-ng's own parts (nanopb, Jerasure, gf-complete) and their licence texts are listed in
+tv/NOTICE.
+
+OpenSSL 3.5.4        https://github.com/openssl/openssl            Apache License 2.0
+json-c 0.18          https://github.com/json-c/json-c              MIT licence
+libevent 2.1.12      https://github.com/libevent/libevent          3-clause BSD licence
+miniupnpc 2.3.3      https://github.com/miniupnp/miniupnp          3-clause BSD licence
+
+
+CouchSubs
+---------
+By Sinan Yorulmaz, https://github.com/yorulmazsinan/couchsubs, AGPL-3.0.
+Files adapted from it carry this line at their top: "Based on CouchSubs by Sinan Yorulmaz
+(https://github.com/yorulmazsinan/couchsubs), modified on <date>". In this folder they are:
+  - scripts/build-chiaki-ios.sh
+  - Core/Sources/EfelingoCore/Play/Consoles.swift
+  - Core/Sources/EfelingoCore/Play/Psn.swift
+  - Core/Sources/EfelingoCore/Play/Reconnect.swift
+  - Core/Sources/EfelingoCore/Steady/ButtonPrompts.swift
+  - Core/Sources/EfelingoCore/Steady/LineCleaner.swift
+  - Core/Sources/EfelingoCore/Steady/OcrLetters.swift
+  - Core/Sources/EfelingoCore/Steady/OcrNoise.swift
+  - Core/Sources/EfelingoCore/Steady/ReadPlausibility.swift
+  - Core/Tests/EfelingoCoreTests/LineCleanerTests.swift
+  - Core/Tests/EfelingoCoreTests/PlayTests.swift
+  - Efelingo/Play/Chiaki.swift
+  - Efelingo/Play/PlayStore.swift
+  - Efelingo/Play/PsnSignIn.swift
+  - Efelingo/Play/StreamSession.swift
+  - Efelingo/Play/efelingo_play.c
+  - Efelingo/Play/efelingo_play.h
+Most of them are Swift ports of the Android app's Kotlin files of the same name, which were adapted from
+CouchSubs (see tv/NOTICE).
