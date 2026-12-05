@@ -196,12 +196,11 @@ final class AppModel: ObservableObject {
             onMain { [self] in
                 findingTv = false
                 tvs = found
-                if found.isEmpty {
-                    message = "Televizyon bulunamadı. TV'de Efelingo açık mı, iPhone aynı Wi-Fi'da mı? " +
-                        "İstersen TV'nin IP adresini elle yaz."
-                } else if found.count == 1 {
-                    chooseTv(found[0])
-                }
+                // never chosen by itself: any device in the home network can answer, and the TV's code goes to the
+                // chosen one, so the person picks the name that their own TV shows
+                message = found.isEmpty
+                    ? "Televizyon bulunamadı. TV'de Efelingo açık mı, iPhone aynı Wi-Fi'da mı? İstersen TV'nin IP adresini elle yaz."
+                    : "Listeden kendi televizyonunu seç (adı TV'deki Efelingo'da yazar)."
             }
         }
     }

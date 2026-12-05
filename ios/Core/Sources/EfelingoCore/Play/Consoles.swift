@@ -133,13 +133,13 @@ public enum Consoles {
         return hostId(mac.prefix(6).map { String(format: "%02X", $0) }.joined())
     }
 
-    /// Our console among the answers: by host ID when the pairing has one; else the saved address or the only same name.
+    /// Our console among the answers: by host ID when the pairing has one, else only at the saved address. A name is
+    /// never enough to follow a moved console: any device in the home network could answer with the same name and would
+    /// then get the wake packet and the session request.
     public static func find(_ saved: RegisteredConsole, _ seen: [ConsoleInfo]) -> ConsoleInfo? {
         let sameKind = seen.filter { $0.ps5 == saved.ps5 }
         if !saved.hostId.isEmpty { return sameKind.first { $0.hostId == saved.hostId } }
-        if let atAddress = sameKind.first(where: { $0.host == saved.host }) { return atAddress }
-        let named = sameKind.filter { $0.name.trimmed.lowercased() == saved.name.trimmed.lowercased() }
-        return named.count == 1 ? named[0] : nil
+        return sameKind.first { $0.host == saved.host }
     }
 
     /// The 8-digit code the PS5 shows; spaces, dashes and dots are skipped. Anything else, or not 8 digits: nil.

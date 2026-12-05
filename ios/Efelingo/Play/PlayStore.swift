@@ -3,6 +3,7 @@
 // Swift port of tv/app/src/main/kotlin/com/efe/altyazitr/play/PlayStore.kt.
 import EfelingoCore
 import Foundation
+import Security
 
 /// What the iPhone keeps for the PS5 link, in the app's own folder (play.json, locked while the phone is locked after a
 /// start): the PSN account ID (base64) and the pairing with the PS5 (its keys). Nothing of it goes to the log or the
@@ -53,10 +54,14 @@ final class Settings {
         get { defaults.string(forKey: "translator") ?? (AppleEngine.supported ? "phone" : "gemini") }
         set { defaults.set(newValue, forKey: "translator") }
     }
-    /// The player's own Gemini key; never shown in full, never logged.
+    /// The player's own Gemini key, in the iPhone's Keychain (this device only, readable while it is unlocked); never
+    /// shown, never logged.
     var geminiKey: String {
-        get { defaults.string(forKey: "geminiKey") ?? "" }
-        set { defaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "geminiKey") }
+        get { Keychain.read("geminiKey") ?? "" }
+        set {
+            Keychain.write("geminiKey", newValue.trimmingCharacters(in: .whitespacesAndNewlines))
+            defaults.removeObject(forKey: "geminiKey")
+        }
     }
     /// The television: "address:port", "" when none (the Turkish then stands on the iPhone only).
     var tv: String {
@@ -85,5 +90,34 @@ final class Settings {
         case "wide": return (0.45, 1)
         default: return (0.58, 1)
         }
+    }
+}
+
+/// A secret of the person (the Gemini key) in the Keychain: it stays on this iPhone and is not in a backup.
+private enum Keychain {
+    private static let service = "com.efe.efelingo"
+
+    private static func query(_ account: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
+    }
+
+    static func read(_ account: String) -> String? {
+        var ask = query(account)
+        ask[kSecReturnData as String] = true
+        ask[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(ask as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    /// An empty value deletes the secret.
+    static func write(_ account: String, _ value: String) {
+        SecItemDelete(query(account) as CFDictionary)
+        guard !value.isEmpty else { return }
+        var add = query(account)
+        add[kSecValueData as String] = Data(value.utf8)
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        let status = SecItemAdd(add as CFDictionary, nil)
+        if status != errSecSuccess { logger.warning("Gemini anahtarı saklanamadı (\(status))") }
     }
 }

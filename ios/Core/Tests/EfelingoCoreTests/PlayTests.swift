@@ -150,6 +150,25 @@ final class PlayStatusTests: XCTestCase {
     }
 }
 
+final class ConsolesTests: XCTestCase {
+    private func saved(hostId: String) -> RegisteredConsole {
+        RegisteredConsole(host: "192.168.1.20", name: "PS5-123", hostId: hostId, registKey: [1], morning: [2], ps5: true)
+    }
+
+    func testAMovedConsoleIsFollowedByItsHostId() {
+        let moved = ConsoleInfo(host: "192.168.1.31", name: "PS5-123", hostId: "ABCDEF", awake: true, ps5: true)
+        XCTAssertEqual(Consoles.find(saved(hostId: "ABCDEF"), [moved]), moved)
+        XCTAssertNil(Consoles.find(saved(hostId: "ABCDEF"), [ConsoleInfo(host: "192.168.1.31", name: "PS5-123", hostId: "999999", awake: true, ps5: true)]))
+    }
+
+    func testANameIsNotEnoughToFollowAMove() {
+        let sameName = ConsoleInfo(host: "192.168.1.66", name: "PS5-123", hostId: "", awake: true, ps5: true)
+        XCTAssertNil(Consoles.find(saved(hostId: ""), [sameName]))
+        let atHome = ConsoleInfo(host: "192.168.1.20", name: "PS5-123", hostId: "", awake: true, ps5: true)
+        XCTAssertEqual(Consoles.find(saved(hostId: ""), [sameName, atHome]), atHome)
+    }
+}
+
 final class TvAddressTests: XCTestCase {
     func testTheTypedAddressGetsTheUsualPort() {
         XCTAssertEqual(TvLink.address(" 192.168.1.103 ")?.host, "192.168.1.103")
