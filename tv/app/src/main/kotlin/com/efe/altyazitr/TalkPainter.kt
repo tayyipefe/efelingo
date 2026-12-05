@@ -31,17 +31,21 @@ object TalkPainter {
      * Draws [turkish] in [frame] (the screen of the game); returns where its box stands. Under the English the
      * letters get a little smaller before the Turkish gives up its place there and goes above it.
      */
-    fun draw(c: Canvas, frame: RectF, turkish: String, english: String, where: Box?, place: Place, ceiling: Float?, style: Style): RectF? {
+    fun draw(
+        c: Canvas, frame: RectF, turkish: String, english: String, where: Box?, place: Place, ceiling: Float?, style: Style,
+        behind: Behind? = null,
+    ): RectF? {
         if (place.kind == "below") {
-            for (size in listOf(0.040f, 0.037f, 0.034f, 0.031f)) drawAt(c, frame, turkish, english, where, place, ceiling, style, size, 0.88f)?.let { return it }
-            return drawAt(c, frame, turkish, english, where, Place("above"), ceiling, style, 0.040f, 0.66f)
+            for (size in listOf(0.040f, 0.037f, 0.034f, 0.031f)) drawAt(c, frame, turkish, english, where, place, ceiling, style, size, 0.88f, behind)?.let { return it }
+            return drawAt(c, frame, turkish, english, where, Place("above"), ceiling, style, 0.040f, 0.66f, behind)
         }
-        return drawAt(c, frame, turkish, english, where, place, ceiling, style, 0.040f, 0.66f)
+        return drawAt(c, frame, turkish, english, where, place, ceiling, style, 0.040f, 0.66f, behind)
     }
 
+    /** [behind]: the game blurred, for the Bulanık box; without it that box is a plain one. */
     private fun drawAt(
         c: Canvas, frame: RectF, turkish: String, english: String, where: Box?, place: Place, ceiling: Float?, style: Style,
-        letters: Float, room: Float,
+        letters: Float, room: Float, behind: Behind?,
     ): RectF? {
         val width = frame.width()
         val height = frame.height()
@@ -75,6 +79,9 @@ object TalkPainter {
             c.drawPath(sheet, Sketch.fill(Sketch.PAPER))
             var y = box.top + padY + step
             while (y < box.bottom) { c.drawLine(box.left, y, box.right, y, Sketch.pen(Sketch.GRID, 1.5f)); y += step }
+        } else if (behind != null && style.box == TalkColors.BLUR) {
+            BlurPainter.draw(c, behind, box, step * 0.3f)
+            c.drawRoundRect(box, step * 0.3f, step * 0.3f, Sketch.fill(Color.argb(75, 0, 0, 0)))
         } else {
             backing?.let { c.drawRoundRect(box, step * 0.3f, step * 0.3f, Sketch.fill(it)) }
         }

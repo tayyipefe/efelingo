@@ -4,6 +4,7 @@ package com.efe.altyazitr.play
 
 import android.os.SystemClock
 import android.util.Log
+import com.efe.altyazitr.Blur
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -288,6 +289,11 @@ class StreamSession(
     /** Ekranı çevir: the next frame also brings its colour (once; the reading needs only the brightness). */
     @Volatile var colourWanted = false
 
+    /** Bulanık: the next frame is also made into a small blurred picture of itself, for behind the subtitle. */
+    @Volatile var sheetWanted = false
+    @Volatile var sheet: Blur? = null
+        private set
+
     /** On the decoder's thread: the brightness is copied into a free array, then it becomes the newest frame. */
     private val frameListener = NativeFrameListener { buffer, width, height, rowStride, _, chroma ->
         val now = SystemClock.elapsedRealtime()
@@ -299,9 +305,17 @@ class StreamSession(
             synchronized(frames) { if (spare == null) spare = target }
             return@NativeFrameListener
         }
-        val colour = if (chroma && colourWanted && rowStride == width) Luma.copyChroma(buffer, width, height) else null
-        if (colour != null) colourWanted = false
-        val frame = LumaFrame(pixels, width, height, now, colour)
+        val wantColour = colourWanted
+        val wantSheet = sheetWanted
+        val colour = if (chroma && (wantColour || wantSheet) && rowStride == width) Luma.copyChroma(buffer, width, height) else null
+        if (colour != null && wantSheet) {
+            sheet = Luma.sheet(pixels, colour, width, height, Blur.SHEET_WIDE, Blur.SHEET_TALL)
+            sheetWanted = false
+        }
+        // only a colour picture that was asked for gets the colour: the reading compares gray with gray
+        val shown = colour?.takeIf { wantColour }
+        if (shown != null) colourWanted = false
+        val frame = LumaFrame(pixels, width, height, now, shown)
         synchronized(frames) {
             val old = published
             published = frame

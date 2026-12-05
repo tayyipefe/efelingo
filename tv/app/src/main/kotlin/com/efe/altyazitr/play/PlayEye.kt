@@ -2,6 +2,7 @@ package com.efe.altyazitr.play
 
 import android.graphics.Bitmap
 import android.os.SystemClock
+import com.efe.altyazitr.Blur
 import com.efe.altyazitr.Eye
 
 /**
@@ -37,6 +38,10 @@ class PlayEye(private val session: StreamSession, private val everyMs: Long = 10
      * Ekranı çevir: a frame of the PS5 in colour, waited for up to [waitMs]; null when the decoder gives no colour, and
      * the gray picture is used as before.
      */
+    /** Bulanık: the blurred picture of a frame is made soon after this; [sheet] is the newest one made. */
+    fun wantSheet() { session.sheetWanted = true }
+    val sheet: Blur? get() = session.sheet
+
     fun colourPicture(waitMs: Long = 700): Bitmap? {
         session.colourWanted = true
         val deadline = SystemClock.elapsedRealtime() + waitMs

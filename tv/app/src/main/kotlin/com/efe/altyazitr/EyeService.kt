@@ -85,6 +85,9 @@ class EyeService : Service() {
     @Volatile private var liveDone: Pair<FloatArray, List<Patch>>? = null
     /** The screens of the game being played that were translated before; only the reading loop's thread uses it. */
     private var screensOf: Pair<String, ScreenMemory>? = null
+    /** Bulanık: the PS5's frame blurred, made when the subtitle place changed; it goes with the Turkish. */
+    @Volatile private var talkSheet: Blur? = null
+    private val blurTalk get() = settings.boxColor == TalkColors.BLUR && settings.style != "paper"
     private var sentText = ""
     private var overlaid = ""
     /** The Turkish last put into the lesson book. */
@@ -93,7 +96,10 @@ class EyeService : Service() {
     private var area = Box(0f, 0f, 1f, 1f)  // where the game stands on this screen
 
     /** What a laptop or phone wants to have on this screen; it stays here while the notebook is open. */
-    private class Sent(val turkish: String = "", val english: String = "", val box: Box? = null, val place: Place? = null, val look: Look = Look())
+    private class Sent(
+        val turkish: String = "", val english: String = "", val box: Box? = null, val place: Place? = null, val look: Look = Look(),
+        val behind: Blur? = null,
+    )
     private var sent = Sent()
     private var pieces: List<Piece<Bitmap>> = emptyList()
     private val shelf = Shelf(::picture)
@@ -375,7 +381,9 @@ class EyeService : Service() {
                     sight.read(reader.lastMs, lines.map { it.text })
                     heard = if (ps5) LineCleaner.clean(lines) else lines
                     Log.d(TAG, "okuma ${reader.lastMs} ms | " + lines.joinToString(" / ") { it.text })
+                    if (eye is PlayEye && blurTalk) eye.wantSheet()
                 }
+                if (eye is PlayEye) talkSheet = eye.sheet
                 if (eye is PlayEye && settings.wholeAlways) followLive(eye, picture, all, reader, heard, live, whole, began)
             } else if (!seenAny && !away && !ps5 && now() - started > 6) {
                 started = now()
@@ -468,7 +476,7 @@ class EyeService : Service() {
             overlaid = text
             ui.post {
                 overlay?.setCeiling(ceiling)
-                overlay?.show(text, if (settings.english) talk?.english ?: "" else "", talk?.box)
+                overlay?.show(text, if (settings.english) talk?.english ?: "" else "", talk?.box, behind = talkSheet.takeIf { blurTalk })
             }
         }
         if (talk != null) last = talk.english to text
@@ -496,6 +504,7 @@ class EyeService : Service() {
         val place = settings.placeNow
         val body = JSONObject().put("english", english).put("turkish", turkish).put("place", place.kind).put("move", place.move.toDouble())
         box?.let { b -> body.put("box", JSONArray(listOf(b.x, b.y, b.w, b.h).map { it.toDouble() })) }
+        if (blurTalk) talkSheet?.let { body.put("sheet", it.encode()).put("sw", it.width) }
         return Look(settings.size, settings.style, settings.english, settings.textColor, settings.nameColor, settings.boxColor).into(body)
     }
 
@@ -559,9 +568,10 @@ class EyeService : Service() {
         ui.post { overlay?.show(""); overlay?.showNote("Ekran çevriliyor...") }
         val found = reader.read(picture, 0f, 1f).filter { line -> line.text.count(Char::isLetter) >= 3 && !looksTurkish(line.text) }
         val blocks = blocks(found)
+        val pixels = pixelsOf(picture)
         val answers = runCatching { translator?.translate(blocks.map { it.text }) }.getOrNull() ?: emptyList()
         val patches = blocks.zip(answers).mapNotNull { (block, answer) ->
-            answer?.let { patchFor(picture, block, it.text).copy(box = block.box.within(area), lineHeight = block.lineHeight * area.h) }
+            answer?.let { patchFor(picture, pixels, block, it.text).copy(box = block.box.within(area), lineHeight = block.lineHeight * area.h) }
         }
         Log.i(TAG, "EKRAN ${patches.size}/${blocks.size} yazı")
         ui.post { overlay?.showNote(if (patches.isEmpty()) "Çevrilecek yazı bulunamadı" else ""); overlay?.showPatches(patches) }
@@ -624,8 +634,10 @@ class EyeService : Service() {
         val seen = try {
             val sheet = coloured ?: picture
             // the colours around each text are taken now: the next frame writes over this picture
-            live.texts(reader.read(sheet, 0f, 1f), talks).map { block ->
-                if (coloured != null) patchFor(sheet, block) else Patch("", block.box, around(sheet, block.box), block.text, lineHeight = block.lineHeight)
+            val blocks = live.texts(reader.read(sheet, 0f, 1f), talks)
+            val pixels = if (coloured != null && blocks.isNotEmpty()) pixelsOf(sheet) else null
+            blocks.map { block ->
+                if (pixels != null) patchFor(sheet, pixels, block) else Patch("", block.box, around(sheet, block.box), block.text, lineHeight = block.lineHeight)
             }
         } catch (error: Exception) {
             if (error is InterruptedException) Thread.currentThread().interrupt()
@@ -652,12 +664,24 @@ class EyeService : Service() {
         return ScreenMemory(File(File(filesDir, "screens"), ScreenMemory.fileName(game))).also { screensOf = game to it }
     }
 
-    /** A text of the screen where its English stands: the colours behind it to wipe the English, and its letters' colour. */
-    private fun patchFor(picture: Bitmap, block: Block, turkish: String = ""): Patch {
-        val pixel = { x: Int, y: Int -> picture.getPixel(x, y) }
-        val (top, bottom) = Backdrop.edges(pixel, picture.width, picture.height, block.box)
-        val ink = Backdrop.ink(pixel, picture.width, picture.height, block.box, top, bottom)
-        return Patch(turkish, block.box, around(picture, block.box), block.text, top, bottom, ink, block.lineHeight)
+    /**
+     * A text of the screen where its English stands: the game around it blurred (the English goes under the blur),
+     * the colours over and under it, and its letters' colour. [pixels] are [picture]'s, taken once for all its texts.
+     */
+    private fun patchFor(picture: Bitmap, pixels: IntArray, block: Block, turkish: String = ""): Patch {
+        val width = picture.width
+        val height = picture.height
+        val pixel = { x: Int, y: Int -> pixels[y * width + x] }
+        val (top, bottom) = Backdrop.edges(pixel, width, height, block.box)
+        val ink = Backdrop.ink(pixel, width, height, block.box, top, bottom)
+        val place = Blur.around(block.box, block.lineHeight)
+        val (cols, rows) = Blur.cells(place, block.lineHeight, width, height)
+        val blur = Blur.of(pixels, width, height, place, cols, rows)
+        return Patch(turkish, block.box, around(picture, block.box), block.text, top, bottom, ink, block.lineHeight, blur)
+    }
+
+    private fun pixelsOf(picture: Bitmap) = IntArray(picture.width * picture.height).also {
+        picture.getPixels(it, 0, picture.width, 0, 0, picture.width, picture.height)
     }
 
     /** The texts of Her şeyi çevir go where the Turkish goes: to the television, or over this phone's screen. */
@@ -676,9 +700,10 @@ class EyeService : Service() {
     private fun readScreen(picture: Bitmap, reader: Reader): Pair<List<Patch>, Int> {
         val found = reader.read(picture, 0f, 1f).filter { line -> line.text.count(Char::isLetter) >= 3 && !looksTurkish(line.text) }
         val blocks = blocks(found)
+        val pixels = pixelsOf(picture)
         val answers = runCatching { translator?.translate(blocks.map { it.text }) }.getOrNull() ?: emptyList()
         val patches = blocks.zip(answers).mapNotNull { (block, answer) ->
-            answer?.takeIf { it.text.isNotBlank() }?.let { patchFor(picture, block, it.text) }
+            answer?.takeIf { it.text.isNotBlank() }?.let { patchFor(picture, pixels, block, it.text) }
         }
         return patches to blocks.size
     }
@@ -715,7 +740,7 @@ class EyeService : Service() {
     private fun refresh() {
         if (settings.task != "screen") return
         val now = if (quiet) Sent() else sent
-        overlay?.show(now.turkish, now.english, now.box, now.place, now.look)
+        overlay?.show(now.turkish, now.english, now.box, now.place, now.look, now.behind)
         overlay?.showPieces(if (quiet || !settings.all) emptyList() else pieces)
     }
 
@@ -764,7 +789,9 @@ class EyeService : Service() {
                 val english = body.optString("english").take(600)
                 if (turkish.isNotEmpty()) last = english to turkish
                 // where the English stands on the sender's picture of the game
-                val now = Sent(turkish, english, Shelf.box(body.optJSONArray("box")), Place.sent(body.optString("place"), body.optDouble("move", 0.0)), Look.from(body))
+                val behind = Blur.decode(body.optInt("sw"), body.optString("sheet").takeIf { body.has("sheet") }, Blur.SHEET_WIDE, Blur.SHEET_TALL)
+                val now = Sent(turkish, english, Shelf.box(body.optJSONArray("box")), Place.sent(body.optString("place"), body.optDouble("move", 0.0)),
+                    Look.from(body), behind)
                 ui.post { sent = now; refresh() }
                 tell(if (settings.playing) "Çalışıyor" else "Laptop bağlı. BAŞLAT'a bas")
                 return JSONObject().put("ok", true).put("waiting", !settings.playing)

@@ -10,12 +10,14 @@ object TalkColors {
     const val BOX = "dark"
     /** No box: the letters get a dark edge so they still read over a bright game. */
     const val NONE = "none"
+    /** The game behind the Turkish, blurred: from the PS5's picture; a plain box when that picture is not known. */
+    const val BLUR = "blur"
     /** The notebook paper of the "paper" style, offered on the same row as the boxes. */
     const val PAPER = "paper"
 
     val TEXTS = listOf("white" to "Beyaz", "yellow" to "Sarı", "cyan" to "Turkuaz", "green" to "Yeşil", "pink" to "Pembe")
     val NAMES = listOf("gold" to "Altın", "orange" to "Turuncu", "red" to "Kırmızı", "cyan" to "Turkuaz", "green" to "Yeşil", "white" to "Beyaz")
-    val BOXES = listOf("dark" to "Koyu", "black" to "Siyah", "navy" to "Lacivert", "wine" to "Bordo", NONE to "Saydam")
+    val BOXES = listOf("dark" to "Koyu", "black" to "Siyah", "navy" to "Lacivert", "wine" to "Bordo", BLUR to "Bulanık", NONE to "Saydam")
     val BACKS = BOXES + (PAPER to "Defter")
 
     private fun argb(a: Int, r: Int, g: Int, b: Int) = (a shl 24) or (r shl 16) or (g shl 8) or b
@@ -31,6 +33,7 @@ object TalkColors {
     )
     private val boxes = mapOf(
         "dark" to argb(178, 12, 14, 18), "black" to argb(220, 0, 0, 0), "navy" to argb(205, 18, 34, 82), "wine" to argb(205, 82, 18, 34),
+        BLUR to argb(165, 20, 22, 28),
     )
 
     fun text(key: String?): Int = texts[key] ?: texts.getValue(TEXT)

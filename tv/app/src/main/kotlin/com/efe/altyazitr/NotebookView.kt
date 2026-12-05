@@ -429,25 +429,27 @@ class NotebookView(
         val on = ink(3f, Sketch.BLUE)
         Sketch.write(c, row.label, r.left + 1.5f * u, top + 4.6f * u, label)
         val now = row.get()
-        var x = r.left + maxOf(24 * u, Sketch.measure(label, row.label) + 4.5f * u)
-        val fits = x + row.options.sumOf { (Sketch.measure(p, it.second) + 5 * u).toDouble() } < r.right + 5 * u
-        val shown = if (fits) row.options else listOf(row.options.firstOrNull { it.first == now } ?: row.options[0])
+        val start = r.left + maxOf(24 * u, Sketch.measure(label, row.label) + 4.5f * u)
+        // options that do not fit on one line go on the next ones, under the first option
+        var x = start
+        var line = 0
         val cells = mutableListOf<Pair<RectF, String>>()
-        for ((key, text) in shown) {
+        for ((key, text) in row.options) {
             val wide = Sketch.measure(p, text)
-            val cell = RectF(x - 1.6f * u, top + 0.9f * u, x + wide + 1.6f * u, top + 6.6f * u)
-            if (fits) cells += RectF(cell.left - 0.8f * u, top + 0.2f * u, cell.right + 0.8f * u, top + 7.2f * u) to key
-            Sketch.write(c, text, x, top + 4.6f * u, if (key == now) on else p)
-            if (key == now && fits) c.drawPath(Sketch.ring(cell, n + text.length), Sketch.pen(Sketch.RED, 0.4f * u))
+            if (x > start && x + wide > r.right + 3 * u) { line++; x = start }
+            val y = top + line * LINE * u
+            val cell = RectF(x - 1.6f * u, y + 0.9f * u, x + wide + 1.6f * u, y + 6.6f * u)
+            cells += RectF(cell.left - 0.8f * u, y + 0.2f * u, cell.right + 0.8f * u, y + 7.2f * u) to key
+            Sketch.write(c, text, x, y + 4.6f * u, if (key == now) on else p)
+            if (key == now) c.drawPath(Sketch.ring(cell, n + text.length), Sketch.pen(Sketch.RED, 0.4f * u))
             x += wide + 5 * u
         }
-        if (!fits) c.drawPath(Sketch.line(r.left + 26 * u, top + 6 * u, r.right, top + 6 * u, n, 0.2f * u), Sketch.pen(Sketch.PENCIL, 0.25f * u))
-        val area = RectF(r.left, top + 0.2f * u, r.right + u, top + 7.2f * u)
+        val area = RectF(r.left, top + 0.2f * u, r.right + u, top + line * LINE * u + 7.2f * u)
         if (chosen) mark(c, area, n)
         spots += area to { part = Part.ROWS; this.row = n; step(row, 1) }
-        // when every option shows, a tap on one picks that one; the rest of the row steps to the next
+        // a tap on an option picks that one; the rest of the row steps to the next
         for ((cell, key) in cells) spots += cell to { part = Part.ROWS; this.row = n; row.set(key) }
-        return top + 8 * u
+        return top + 8 * u + line * LINE * u
     }
 
     private fun drawAction(c: Canvas, row: Row.Action, r: RectF, top: Float, n: Int, chosen: Boolean): Float {
@@ -484,3 +486,6 @@ class NotebookView(
         return y
     }
 }
+
+/** The height of one more line of options in a choice row, in the page's units. */
+private const val LINE = 7f

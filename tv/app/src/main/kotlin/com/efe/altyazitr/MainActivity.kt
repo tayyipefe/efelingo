@@ -263,6 +263,30 @@ class MainActivity : Activity() {
 
     /** The Görünüm page's sample: the Turkish in the chosen colours over a made-up evening game. */
     private fun drawSample(c: android.graphics.Canvas, area: android.graphics.RectF) {
+        drawScene(c, area)
+        // the letters stand a fifth of the strip tall: the strip is the middle of a much taller television
+        val tall = area.height() * 0.19f / 0.040f
+        val frame = android.graphics.RectF(area.left, area.centerY() - tall / 2, area.right, area.centerY() + tall / 2)
+        val style = TalkPainter.Style(100, settings.style == "paper", settings.english, settings.textColor, settings.nameColor, settings.boxColor)
+        val behind = if (settings.boxColor == TalkColors.BLUR && settings.style != "paper") Behind(sceneBlur(area), area) else null
+        TalkPainter.draw(c, frame, Placing.SAMPLE_TURKISH, Placing.SAMPLE_ENGLISH_TEXT, null, Place("fixed", 0.5f), null, style, behind)
+    }
+
+    /** The drawn game of the sample, small and blurred: what Bulanık shows behind the Turkish. */
+    private var sceneBlur: Pair<Int, Blur>? = null
+
+    private fun sceneBlur(area: android.graphics.RectF): Blur {
+        val wide = 96
+        val tall = (wide * area.height() / area.width()).toInt().coerceIn(6, 96)
+        sceneBlur?.takeIf { it.first == tall }?.let { return it.second }
+        val picture = android.graphics.Bitmap.createBitmap(wide, tall, android.graphics.Bitmap.Config.ARGB_8888)
+        drawScene(android.graphics.Canvas(picture), android.graphics.RectF(0f, 0f, wide.toFloat(), tall.toFloat()))
+        val pixels = IntArray(wide * tall).also { picture.getPixels(it, 0, wide, 0, 0, wide, tall) }
+        picture.recycle()
+        return Blur.of(pixels, wide, tall, Box(0f, 0f, 1f, 1f), wide / 2, maxOf(3, tall / 2)).also { sceneBlur = tall to it }
+    }
+
+    private fun drawScene(c: android.graphics.Canvas, area: android.graphics.RectF) {
         val sky = android.graphics.LinearGradient(0f, area.top, 0f, area.bottom,
             intArrayOf(Color.parseColor("#6f86ad"), Color.parseColor("#d8ae7e"), Color.parseColor("#41513f")), floatArrayOf(0f, 0.55f, 1f),
             android.graphics.Shader.TileMode.CLAMP)
@@ -276,11 +300,6 @@ class MainActivity : Activity() {
             close()
         }
         c.drawPath(hills, Sketch.fill(Color.parseColor("#2f3b2e")))
-        // the letters stand a fifth of the strip tall: the strip is the middle of a much taller television
-        val tall = area.height() * 0.19f / 0.040f
-        val frame = android.graphics.RectF(area.left, area.centerY() - tall / 2, area.right, area.centerY() + tall / 2)
-        val style = TalkPainter.Style(100, settings.style == "paper", settings.english, settings.textColor, settings.nameColor, settings.boxColor)
-        TalkPainter.draw(c, frame, Placing.SAMPLE_TURKISH, Placing.SAMPLE_ENGLISH_TEXT, null, Place("fixed", 0.5f), null, style)
     }
 
     /** While this phone reads for a television, the television shows the sample too. */

@@ -32,6 +32,13 @@ class TalkColorsTest {
 
     @Test fun noneLeavesTheLettersWithoutABox() = assertNull(TalkColors.box(TalkColors.NONE))
 
+    /** Bulanık: the game behind the Turkish, blurred; a plain box when the picture behind is not known. */
+    @Test fun blurIsABackgroundWithABoxForWhenThereIsNoPicture() {
+        assertTrue(TalkColors.isBox(TalkColors.BLUR))
+        assertTrue(TalkColors.BOXES.any { it.first == TalkColors.BLUR && it.second == "Bulanık" })
+        assertTrue(TalkColors.box(TalkColors.BLUR) != null)
+    }
+
     @Test fun anUnknownColourFallsBackToTheUsualOne() {
         assertEquals(TalkColors.text(TalkColors.TEXT), TalkColors.text("neon"))
         assertEquals(TalkColors.name(TalkColors.NAME), TalkColors.name(null))

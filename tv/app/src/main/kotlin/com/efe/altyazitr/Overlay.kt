@@ -19,15 +19,15 @@ import android.view.WindowManager
 import kotlin.math.max
 import kotlin.math.min
 
-/** One Turkish text in its place, for the translation of the whole screen. */
 /**
  * A translated text of a whole screen where its English stood: [background] the colour around it; [top] and [bottom]
- * the colours just over and under it from left to right, to wipe the English with; [ink] the colour of its letters;
- * [lineHeight] the height of one of its lines (shares of the picture's height).
+ * the colours just over and under it from left to right; [ink] the colour of its letters; [lineHeight] the height of
+ * one of its lines (shares of the picture's height); [blur] the game around it, blurred (Blur.around its box).
  */
 data class Patch(
     val turkish: String, val box: Box, val background: Int, val english: String = "",
     val top: List<Int> = emptyList(), val bottom: List<Int> = emptyList(), val ink: Int? = null, val lineHeight: Float = 0f,
+    val blur: Blur? = null,
 )
 
 /** Writes the Turkish over whatever is on the screen; it never takes a key or a touch. */
@@ -39,6 +39,7 @@ class Overlay(context: Context, private val settings: Settings) : View(context) 
     private var place: Place? = null        // chosen on the laptop for this game
     private var look = Look()               // chosen on the phone that reads for this screen
     private var ceiling: Float? = null      // highest English seen lately, so the Turkish does not jump
+    private var behind: Blur? = null        // the whole frame of the game, blurred, for the Bulanık box
     private var patches: List<Patch> = emptyList()
     private var patchesLive = false         // Her şeyi çevir: the talk stays under the texts of the screen
     private var pieces: List<Piece<Bitmap>> = emptyList()       // from the laptop
@@ -49,8 +50,10 @@ class Overlay(context: Context, private val settings: Settings) : View(context) 
     @Volatile var covered: Box? = null
         private set
 
-    fun show(turkish: String, english: String = "", where: Box? = null, place: Place? = null, look: Look = Look()) {
-        if (turkish == this.turkish && where == this.where && english == this.english && place == this.place && look == this.look) return
+    fun show(turkish: String, english: String = "", where: Box? = null, place: Place? = null, look: Look = Look(), behind: Blur? = null) {
+        if (turkish == this.turkish && where == this.where && english == this.english && place == this.place && look == this.look &&
+            behind == this.behind) return
+        this.behind = behind
         this.place = place
         this.look = look
         this.turkish = turkish
@@ -81,8 +84,9 @@ class Overlay(context: Context, private val settings: Settings) : View(context) 
     private fun drawTalk(c: Canvas) {
         val style = TalkPainter.Style(look.size ?: settings.size, (look.style ?: settings.style) == "paper", look.english ?: settings.english,
             look.text ?: settings.textColor, look.name ?: settings.nameColor, look.box ?: settings.boxColor)
-        val box = TalkPainter.draw(c, RectF(0f, 0f, width.toFloat(), height.toFloat()), turkish, english, where,
-            place ?: settings.placeNow, ceiling, style) ?: return
+        val screen = RectF(0f, 0f, width.toFloat(), height.toFloat())
+        val box = TalkPainter.draw(c, screen, turkish, english, where, place ?: settings.placeNow, ceiling, style,
+            behind?.let { Behind(it, screen) }) ?: return
         covered = Box(box.left / width, box.top / height, box.width() / width, box.height() / height)
     }
 

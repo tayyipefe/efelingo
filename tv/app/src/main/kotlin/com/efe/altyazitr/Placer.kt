@@ -2,6 +2,7 @@ package com.efe.altyazitr
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
@@ -91,22 +92,11 @@ class Placer(
         // a night in a game, with its English where English usually stands
         c.save()
         c.clipRect(screen)
-        c.drawRect(screen, Paint().apply { shader = LinearGradient(0f, screen.top, 0f, screen.bottom, Color.parseColor("#2c4260"), Color.parseColor("#0c1017"), Shader.TileMode.CLAMP) })
-        c.drawCircle(screen.left + wide * 0.8f, screen.top + tall * 0.2f, tall * 0.065f, Sketch.fill(Color.argb(210, 236, 231, 210)))
-        hills(c, 0.58f, Color.parseColor("#1a2332"), 1)
-        hills(c, 0.7f, Color.parseColor("#0d1219"), 2)
+        night(c, screen)
         val english = Placing.SAMPLE_ENGLISH
-        val en = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-            textSize = tall * 0.036f
-            color = Color.WHITE
-            setShadowLayer(tall * 0.004f, 0f, tall * 0.002f, Color.BLACK)
-        }
-        while (en.measureText(Placing.SAMPLE_ENGLISH_TEXT) > wide * english.w && en.textSize > tall * 0.02f) en.textSize *= 0.94f
-        c.drawText(Placing.SAMPLE_ENGLISH_TEXT, screen.left + english.centerX * wide - en.measureText(Placing.SAMPLE_ENGLISH_TEXT) / 2,
-            screen.top + english.bottom * tall - en.descent(), en)
         val style = TalkPainter.Style(size, settings.style == "paper", settings.english, settings.textColor, settings.nameColor, settings.boxColor)
-        talk = TalkPainter.draw(c, screen, Placing.SAMPLE_TURKISH, Placing.SAMPLE_ENGLISH_TEXT, english, place, null, style)
+        val behind = if (settings.boxColor == TalkColors.BLUR && settings.style != "paper") Behind(nightBlur, screen) else null
+        talk = TalkPainter.draw(c, screen, Placing.SAMPLE_TURKISH, Placing.SAMPLE_ENGLISH_TEXT, english, place, null, style, behind)
         c.restore()
 
         // a dashed pencil line round the Turkish, with arrows: it can be moved
@@ -120,20 +110,51 @@ class Placer(
         }
     }
 
-    private fun hills(c: Canvas, at: Float, color: Int, seed: Int) {
+    /** A night in a game on the drawn television [s], with its English where English usually stands. */
+    private fun night(c: Canvas, s: RectF) {
+        val wide = s.width()
+        val tall = s.height()
+        c.drawRect(s, Paint().apply { shader = LinearGradient(0f, s.top, 0f, s.bottom, Color.parseColor("#2c4260"), Color.parseColor("#0c1017"), Shader.TileMode.CLAMP) })
+        c.drawCircle(s.left + wide * 0.8f, s.top + tall * 0.2f, tall * 0.065f, Sketch.fill(Color.argb(210, 236, 231, 210)))
+        hills(c, s, 0.58f, Color.parseColor("#1a2332"), 1)
+        hills(c, s, 0.7f, Color.parseColor("#0d1219"), 2)
+        val english = Placing.SAMPLE_ENGLISH
+        val en = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            textSize = tall * 0.036f
+            color = Color.WHITE
+            setShadowLayer(tall * 0.004f, 0f, tall * 0.002f, Color.BLACK)
+        }
+        while (en.measureText(Placing.SAMPLE_ENGLISH_TEXT) > wide * english.w && en.textSize > tall * 0.02f) en.textSize *= 0.94f
+        c.drawText(Placing.SAMPLE_ENGLISH_TEXT, s.left + english.centerX * wide - en.measureText(Placing.SAMPLE_ENGLISH_TEXT) / 2,
+            s.top + english.bottom * tall - en.descent(), en)
+    }
+
+    /** The same night, small and blurred: what Bulanık shows behind the Turkish. */
+    private val nightBlur: Blur by lazy {
+        val wide = 320
+        val tall = 180
+        val picture = Bitmap.createBitmap(wide, tall, Bitmap.Config.ARGB_8888)
+        night(Canvas(picture), RectF(0f, 0f, wide.toFloat(), tall.toFloat()))
+        val pixels = IntArray(wide * tall).also { picture.getPixels(it, 0, wide, 0, 0, wide, tall) }
+        picture.recycle()
+        Blur.of(pixels, wide, tall, Box(0f, 0f, 1f, 1f), Blur.SHEET_WIDE, Blur.SHEET_TALL)
+    }
+
+    private fun hills(c: Canvas, s: RectF, at: Float, color: Int, seed: Int) {
         val path = Path().apply {
-            moveTo(screen.left, screen.bottom)
-            var x = screen.left
-            lineTo(x, screen.top + screen.height() * at)
+            moveTo(s.left, s.bottom)
+            var x = s.left
+            lineTo(x, s.top + s.height() * at)
             var n = seed
-            while (x < screen.right) {
-                val step = screen.width() * (0.12f + 0.05f * (n % 3))
-                val rise = screen.height() * (if (n % 2 == 0) -0.06f else 0.05f)
-                quadTo(x + step / 2, screen.top + screen.height() * at + rise, x + step, screen.top + screen.height() * at)
+            while (x < s.right) {
+                val step = s.width() * (0.12f + 0.05f * (n % 3))
+                val rise = s.height() * (if (n % 2 == 0) -0.06f else 0.05f)
+                quadTo(x + step / 2, s.top + s.height() * at + rise, x + step, s.top + s.height() * at)
                 x += step
                 n++
             }
-            lineTo(screen.right, screen.bottom)
+            lineTo(s.right, s.bottom)
             close()
         }
         c.drawPath(path, Sketch.fill(color))
