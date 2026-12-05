@@ -1,5 +1,6 @@
 package com.efe.altyazitr
 
+import org.json.JSONArray
 import org.json.JSONObject
 
 private const val CANDIDATES = 12
@@ -78,6 +79,14 @@ class GamePack(
                 (0 until (lines?.length() ?: 0)).mapNotNull { n ->
                     lines!!.optJSONArray(n)?.takeIf { it.length() >= 2 }?.let { it.getString(0) to it.getString(1) }
                 }.filter { it.first.isNotBlank() && it.second.isNotBlank() })
+        }
+
+        /** One game, or a list of them (the catalog that comes with the app); a broken one is left out. */
+        fun parseAll(text: String): List<GamePack> {
+            val trimmed = text.trimStart()
+            if (!trimmed.startsWith("[")) return listOfNotNull(runCatching { parse(text) }.getOrNull())
+            val list = runCatching { JSONArray(trimmed) }.getOrNull() ?: return emptyList()
+            return (0 until list.length()).mapNotNull { n -> list.optJSONObject(n)?.let { runCatching { parse(it.toString()) }.getOrNull() } }
         }
     }
 }

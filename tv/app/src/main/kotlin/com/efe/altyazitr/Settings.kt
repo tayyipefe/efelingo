@@ -72,7 +72,7 @@ class Settings(private val context: Context) {
             context.assets.open(name).use { it.readBytes().toString(Charsets.UTF_8) }
         }
         val sent = (packsFolder.listFiles() ?: emptyArray()).filter { it.extension == "json" }.map { it.readText() }
-        return (shipped + sent).mapNotNull { runCatching { GamePack.parse(it) }.getOrNull() }
+        return (shipped + sent).flatMap { GamePack.parseAll(it) }
             .groupBy { it.game }.map { (_, same) -> same.reduce { a, b -> a + b } }.filter { it.game.isNotEmpty() }.sortedBy { it.game }
     }
 

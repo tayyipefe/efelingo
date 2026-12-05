@@ -52,6 +52,8 @@ class NotebookView(
     private val canTranslate: () -> Boolean = { false },
     private val translate: () -> Unit = {},
     private val translating: () -> Boolean = { false },
+    /** "Sürüm 1.1", written small in the lower right corner. */
+    private val version: String = "",
 ) : View(context) {
     private enum class Part { START, ROWS, TABS }
 
@@ -192,6 +194,11 @@ class NotebookView(
         drawWire(c, spine, paper)
         c.drawLine(spine + 5.4f * u, paper.top, spine + 5.4f * u, paper.bottom, Sketch.pen(Color.parseColor("#f0a6a0"), 0.25f * u))
         drawRight(c, RectF(spine + 8 * u, paper.top + 3 * u, paper.right - 4 * u, paper.bottom - 2 * u))
+        if (version.isNotEmpty()) {
+            // a plain face: the hand's dot is too faint for "1.1"
+            val small = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 2.4f * u; color = Color.parseColor("#b9c1cf") }
+            Sketch.write(c, version, width - 2.5f * u - Sketch.measure(small, version), book.bottom - 0.6f * u, small)
+        }
     }
 
     private fun drawWire(c: Canvas, x: Float, paper: RectF) {
