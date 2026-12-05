@@ -260,6 +260,28 @@ class MainActivity : Activity() {
         previewLook()
     }
 
+    /** The Görünüm page's sample: the Turkish in the chosen colours over a made-up evening game. */
+    private fun drawSample(c: android.graphics.Canvas, area: android.graphics.RectF) {
+        val sky = android.graphics.LinearGradient(0f, area.top, 0f, area.bottom,
+            intArrayOf(Color.parseColor("#6f86ad"), Color.parseColor("#d8ae7e"), Color.parseColor("#41513f")), floatArrayOf(0f, 0.55f, 1f),
+            android.graphics.Shader.TileMode.CLAMP)
+        c.drawRect(area, android.graphics.Paint().apply { shader = sky })
+        val hills = android.graphics.Path().apply {
+            moveTo(area.left, area.bottom)
+            lineTo(area.left, area.top + area.height() * 0.62f)
+            quadTo(area.left + area.width() * 0.22f, area.top + area.height() * 0.38f, area.left + area.width() * 0.45f, area.top + area.height() * 0.6f)
+            quadTo(area.left + area.width() * 0.72f, area.top + area.height() * 0.8f, area.right, area.top + area.height() * 0.48f)
+            lineTo(area.right, area.bottom)
+            close()
+        }
+        c.drawPath(hills, Sketch.fill(Color.parseColor("#2f3b2e")))
+        // the letters stand a fifth of the strip tall: the strip is the middle of a much taller television
+        val tall = area.height() * 0.19f / 0.040f
+        val frame = android.graphics.RectF(area.left, area.centerY() - tall / 2, area.right, area.centerY() + tall / 2)
+        val style = TalkPainter.Style(100, settings.style == "paper", settings.english, settings.textColor, settings.nameColor, settings.boxColor)
+        TalkPainter.draw(c, frame, Placing.SAMPLE_TURKISH, Placing.SAMPLE_ENGLISH_TEXT, null, Place("fixed", 0.5f), null, style)
+    }
+
     /** While this phone reads for a television, the television shows the sample too. */
     private fun previewLook() = EyeService.preview(Placing.SAMPLE_TURKISH, Placing.SAMPLE_ENGLISH_TEXT, Placing.SAMPLE_ENGLISH)
 
@@ -456,8 +478,13 @@ class MainActivity : Activity() {
                     else "Açılan televizyon resminde Türkçe yazıyı parmağınla kaydır, iki parmakla büyüt." +
                         (if (settings.task == "reader") " Okurken televizyona da gider." else "")
                 },
-                Row.Choice("Arka plan", listOf("soft" to "Koyu kutu", "paper" to "Defter kâğıdı"), { settings.style }) { settings.style = it },
+                Row.Choice("Arka plan", TalkColors.BACKS, { TalkColors.back(settings.style, settings.boxColor) }) {
+                    if (it == TalkColors.PAPER) settings.style = "paper" else { settings.style = "soft"; settings.boxColor = it }
+                },
+                Row.Choice("Yazı rengi", TalkColors.TEXTS, { settings.textColor }) { settings.textColor = it }.onlyWhen { settings.style != "paper" },
+                Row.Choice("İsim rengi", TalkColors.NAMES, { settings.nameColor }) { settings.nameColor = it }.onlyWhen { settings.style != "paper" },
                 Row.Choice("İngilizcesi de", listOf("no" to "Görünmesin", "yes" to "Altına yazılsın"), { if (settings.english) "yes" else "no" }) { settings.english = it == "yes" },
+                Row.Drawing(17f) { c, area -> drawSample(c, area) },
                 Row.Action("Örnek altyazı") { sample() })),
             Page("Okuma", "Okuma ve çeviri", listOfNotNull(
                 if (isTelevision || !NativeBridge.available) null

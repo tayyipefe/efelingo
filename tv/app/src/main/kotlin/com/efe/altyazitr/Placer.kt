@@ -105,7 +105,7 @@ class Placer(
         while (en.measureText(Placing.SAMPLE_ENGLISH_TEXT) > wide * english.w && en.textSize > tall * 0.02f) en.textSize *= 0.94f
         c.drawText(Placing.SAMPLE_ENGLISH_TEXT, screen.left + english.centerX * wide - en.measureText(Placing.SAMPLE_ENGLISH_TEXT) / 2,
             screen.top + english.bottom * tall - en.descent(), en)
-        val style = TalkPainter.Style(size, settings.style == "paper", settings.english)
+        val style = TalkPainter.Style(size, settings.style == "paper", settings.english, settings.textColor, settings.nameColor, settings.boxColor)
         talk = TalkPainter.draw(c, screen, Placing.SAMPLE_TURKISH, Placing.SAMPLE_ENGLISH_TEXT, english, place, null, style)
         c.restore()
 

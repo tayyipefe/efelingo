@@ -33,10 +33,32 @@ class PlayEye(private val session: StreamSession, private val everyMs: Long = 10
         }
     }
 
+    /**
+     * Ekranı çevir: a frame of the PS5 in colour, waited for up to [waitMs]; null when the decoder gives no colour, and
+     * the gray picture is used as before.
+     */
+    fun colourPicture(waitMs: Long = 700): Bitmap? {
+        session.colourWanted = true
+        val deadline = SystemClock.elapsedRealtime() + waitMs
+        while (SystemClock.elapsedRealtime() < deadline) {
+            val frame = session.latest()
+            if (frame?.chroma != null) return draw(frame)
+            try {
+                Thread.sleep(POLL_MS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                break
+            }
+        }
+        session.colourWanted = false
+        return null
+    }
+
     private fun draw(frame: LumaFrame): Bitmap {
         val size = frame.width * frame.height
         val pixels = argb?.takeIf { it.size == size } ?: IntArray(size).also { argb = it }
-        Luma.toArgb(frame.pixels, pixels)
+        val chroma = frame.chroma
+        if (chroma != null) Luma.toArgb(frame.pixels, chroma, frame.width, frame.height, pixels) else Luma.toArgb(frame.pixels, pixels)
         // a picture of another size is left to the collector: the loop may still hold the old one
         val bitmap = picture?.takeIf { it.width == frame.width && it.height == frame.height }
             ?: Bitmap.createBitmap(frame.width, frame.height, Bitmap.Config.ARGB_8888).also { picture = it }

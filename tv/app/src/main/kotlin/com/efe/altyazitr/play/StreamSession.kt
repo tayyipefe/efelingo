@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Based on CouchSubs by Sinan Yorulmaz (https://github.com/yorulmazsinan/couchsubs), modified on 2026-12-04
+// Based on CouchSubs by Sinan Yorulmaz (https://github.com/yorulmazsinan/couchsubs), modified on 2026-12-05
 package com.efe.altyazitr.play
 
 import android.os.SystemClock
@@ -285,8 +285,11 @@ class StreamSession(
         }
     }
 
+    /** Ekranı çevir: the next frame also brings its colour (once; the reading needs only the brightness). */
+    @Volatile var colourWanted = false
+
     /** On the decoder's thread: the brightness is copied into a free array, then it becomes the newest frame. */
-    private val frameListener = NativeFrameListener { buffer, width, height, rowStride, _, _ ->
+    private val frameListener = NativeFrameListener { buffer, width, height, rowStride, _, chroma ->
         val now = SystemClock.elapsedRealtime()
         watchdog.frame(now)
         count(now)
@@ -296,7 +299,9 @@ class StreamSession(
             synchronized(frames) { if (spare == null) spare = target }
             return@NativeFrameListener
         }
-        val frame = LumaFrame(pixels, width, height, now)
+        val colour = if (chroma && colourWanted && rowStride == width) Luma.copyChroma(buffer, width, height) else null
+        if (colour != null) colourWanted = false
+        val frame = LumaFrame(pixels, width, height, now, colour)
         synchronized(frames) {
             val old = published
             published = frame

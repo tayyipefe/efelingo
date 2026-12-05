@@ -10,8 +10,11 @@ import kotlin.math.max
 
 /** Draws one Turkish talk in its box: over the game, and on the drawn television of the Görünüm page. */
 object TalkPainter {
-    /** [size] in percent; [english] the English is written small under the Turkish. */
-    data class Style(val size: Int, val paper: Boolean, val english: Boolean)
+    /** [size] in percent; [english] the English is written small under the Turkish; the colours are TalkColors keys. */
+    data class Style(
+        val size: Int, val paper: Boolean, val english: Boolean,
+        val text: String = TalkColors.TEXT, val name: String = TalkColors.NAME, val box: String = TalkColors.BOX,
+    )
 
     /** Lines that fit, broken between words. */
     fun wrap(text: String, paint: Paint, wide: Float): List<String> = text.split('\n').flatMap { part ->
@@ -64,6 +67,8 @@ object TalkPainter {
         val bottom = frame.top + top * height + tall + 2 * padY
         val left = (middle - wide / 2).coerceIn(frame.left + padX + 4, max(frame.left + padX + 4, frame.right - wide - padX - 4))
         val box = RectF(left - padX, bottom - tall - 2 * padY, left + wide + padX, bottom)
+        val backing = if (style.paper) null else TalkColors.box(style.box)
+        val edged = !style.paper && backing == null      // no box: a dark edge round every letter
         if (style.paper) {
             val sheet = Sketch.torn(box, turkish.length, step * 0.05f)
             c.drawPath(sheet, Sketch.fill(Color.argb(70, 0, 0, 0)).apply { setShadowLayer(8f, 2f, 3f, Color.argb(120, 0, 0, 0)) })
@@ -71,7 +76,7 @@ object TalkPainter {
             var y = box.top + padY + step
             while (y < box.bottom) { c.drawLine(box.left, y, box.right, y, Sketch.pen(Sketch.GRID, 1.5f)); y += step }
         } else {
-            c.drawRoundRect(box, step * 0.3f, step * 0.3f, Sketch.fill(Color.argb(178, 12, 14, 18)))
+            backing?.let { c.drawRoundRect(box, step * 0.3f, step * 0.3f, Sketch.fill(it)) }
         }
         var y = box.top + padY - paint.fontMetrics.ascent - (paint.fontMetrics.descent - paint.fontMetrics.ascent - step) / 2
         val name = splitSpeaker(turkish).first
@@ -80,19 +85,34 @@ object TalkPainter {
             val head = if (n == 0 && name != null && text.startsWith("$name:")) "$name:" else ""
             if (!style.paper) paint.setShadowLayer(step * 0.07f, 0f, step * 0.03f, Color.argb(220, 0, 0, 0))
             if (head.isNotEmpty()) {
-                paint.color = if (style.paper) Sketch.RED else Color.parseColor("#ffd166")
-                Sketch.write(c, head, x, y, paint)
+                paint.color = if (style.paper) Sketch.RED else TalkColors.name(style.name)
+                write(c, head, x, y, paint, edged)
             }
-            paint.color = if (style.paper) Sketch.BLUE else Color.WHITE
-            Sketch.write(c, text.substring(head.length), x + Sketch.measure(paint, head), y, paint)
+            paint.color = if (style.paper) Sketch.BLUE else TalkColors.text(style.text)
+            write(c, text.substring(head.length), x + Sketch.measure(paint, head), y, paint, edged)
             y += step
         }
         small.color = if (style.paper) Sketch.FAINT else Color.argb(215, 230, 232, 238)
         y += paint.fontMetrics.descent - step - small.fontMetrics.ascent
         for (text in extra) {
-            Sketch.write(c, text, left + (wide - Sketch.measure(small, text)) / 2, y, small)
+            write(c, text, left + (wide - Sketch.measure(small, text)) / 2, y, small, edged)
             y += small.fontSpacing
         }
         return box
+    }
+
+    /** With [edged] the letters are first drawn as a thick dark outline, then filled in their own colour. */
+    private fun write(c: Canvas, text: String, x: Float, y: Float, paint: TextPaint, edged: Boolean) {
+        if (edged) {
+            val outline = TextPaint(paint).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = paint.textSize * 0.14f
+                strokeJoin = Paint.Join.ROUND
+                color = Color.argb(235, 0, 0, 0)
+                clearShadowLayer()
+            }
+            Sketch.write(c, text, x, y, outline)
+        }
+        Sketch.write(c, text, x, y, paint)
     }
 }

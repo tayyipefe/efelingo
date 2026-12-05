@@ -83,4 +83,12 @@ class PlacingTest {
 
     @Test fun aStrangeLookIsIgnored() =
         assertEquals(Look(), Look.from(JSONObject().put("size", 999).put("style", "neon")))
+
+    @Test fun theColoursTravelToTheTelevision() {
+        val look = Look(110, "soft", false, "yellow", "cyan", TalkColors.NONE)
+        assertEquals(look, Look.from(look.into(JSONObject().put("turkish", "Merhaba"))))
+    }
+
+    @Test fun aStrangeColourIsIgnored() =
+        assertEquals(Look(), Look.from(JSONObject().put("textColor", "neon").put("nameColor", 5).put("boxColor", "paper")))
 }

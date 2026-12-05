@@ -30,6 +30,10 @@ class Settings(private val context: Context) {
     /** In "Okuyucu" the phone's screen turns black when the PS5's picture first comes. */
     var dimOnStart: Boolean get() = prefs.getBoolean("dimOnStart", true); set(v) = prefs.edit().putBoolean("dimOnStart", v).apply()
     var size: Int get() = prefs.getInt("size", 100); set(v) = prefs.edit().putInt("size", v).apply()
+    /** The colours of the Turkish in its dark box (see TalkColors); the notebook paper keeps its own pens. */
+    var textColor: String get() = text("textColor", TalkColors.TEXT); set(v) = put("textColor", v)
+    var nameColor: String get() = text("nameColor", TalkColors.NAME); set(v) = put("nameColor", v)
+    var boxColor: String get() = text("boxColor", TalkColors.BOX); set(v) = put("boxColor", v)
     var game: String get() = text("game", ""); set(v) = put("game", v)
     var area: String get() = text("area", "low"); set(v) = put("area", v)
     var method: String get() = text("method", "plain"); set(v) = put("method", v)

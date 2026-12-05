@@ -59,11 +59,17 @@ object Placing {
 }
 
 /** How the sender wants the Turkish to look on the television; what it leaves out, the television's own settings decide. */
-data class Look(val size: Int? = null, val style: String? = null, val english: Boolean? = null) {
+data class Look(
+    val size: Int? = null, val style: String? = null, val english: Boolean? = null,
+    val text: String? = null, val name: String? = null, val box: String? = null,
+) {
     fun into(body: JSONObject): JSONObject = body.apply {
         size?.let { put("size", it) }
         style?.let { put("style", it) }
         english?.let { put("withEnglish", it) }
+        text?.let { put("textColor", it) }
+        name?.let { put("nameColor", it) }
+        box?.let { put("boxColor", it) }
     }
 
     companion object {
@@ -73,6 +79,9 @@ data class Look(val size: Int? = null, val style: String? = null, val english: B
             body.optInt("size", 0).takeIf { it in Placing.SMALLEST..Placing.LARGEST },
             body.optString("style").takeIf { it in STYLES },
             if (body.has("withEnglish")) body.optBoolean("withEnglish") else null,
+            body.optString("textColor").takeIf { TalkColors.isText(it) },
+            body.optString("nameColor").takeIf { TalkColors.isName(it) },
+            body.optString("boxColor").takeIf { TalkColors.isBox(it) },
         )
     }
 }

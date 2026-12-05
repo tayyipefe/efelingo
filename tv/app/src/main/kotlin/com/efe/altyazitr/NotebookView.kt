@@ -23,6 +23,8 @@ sealed class Row(val label: String) {
     class Action(label: String, val value: () -> String = { "" }, val run: () -> Unit) : Row(label)
     class Info(val text: () -> String) : Row("")
     class Pictures(label: String, val all: () -> List<Bitmap>) : Row(label)
+    /** A picture drawn at every drawing, [tall] in hundredths of the screen's height: the sample of the Görünüm page. */
+    class Drawing(val tall: Float, val draw: (Canvas, RectF) -> Unit) : Row("")
 
     fun onlyWhen(test: () -> Boolean): Row = apply { shown = test }
 }
@@ -352,6 +354,7 @@ class NotebookView(
                 is Row.Choice -> drawChoice(c, row, r, y, n, chosen)
                 is Row.Action -> drawAction(c, row, r, y, n, chosen)
                 is Row.Pictures -> drawPictures(c, row, r, y)
+                is Row.Drawing -> drawDrawing(c, row, r, y)
             }
             spans += start - top to y - top
         }
@@ -402,6 +405,16 @@ class NotebookView(
         return top + tall + 7.5f * u
     }
 
+    private fun drawDrawing(c: Canvas, row: Row.Drawing, r: RectF, top: Float): Float {
+        val area = RectF(r.left + 1.5f * u, top + 1.5f * u, r.left + 1.5f * u + minOf(r.width() - 3 * u, 120 * u), top + 1.5f * u + row.tall * u)
+        c.save()
+        c.clipRect(area)
+        row.draw(c, area)
+        c.restore()
+        c.drawPath(Sketch.box(area, 7, 0.2f * u), Sketch.pen(Sketch.PENCIL, 0.25f * u))
+        return area.bottom + 2 * u
+    }
+
     private fun mark(c: Canvas, area: RectF, n: Int) {
         c.drawPath(Sketch.box(area, 30 + n, 0.25f * u), Sketch.pen(Sketch.RED, 0.4f * u))
         val y = area.centerY()      // a pencil that points at the line
@@ -419,9 +432,11 @@ class NotebookView(
         var x = r.left + maxOf(24 * u, Sketch.measure(label, row.label) + 4.5f * u)
         val fits = x + row.options.sumOf { (Sketch.measure(p, it.second) + 5 * u).toDouble() } < r.right + 5 * u
         val shown = if (fits) row.options else listOf(row.options.firstOrNull { it.first == now } ?: row.options[0])
+        val cells = mutableListOf<Pair<RectF, String>>()
         for ((key, text) in shown) {
             val wide = Sketch.measure(p, text)
             val cell = RectF(x - 1.6f * u, top + 0.9f * u, x + wide + 1.6f * u, top + 6.6f * u)
+            if (fits) cells += RectF(cell.left - 0.8f * u, top + 0.2f * u, cell.right + 0.8f * u, top + 7.2f * u) to key
             Sketch.write(c, text, x, top + 4.6f * u, if (key == now) on else p)
             if (key == now && fits) c.drawPath(Sketch.ring(cell, n + text.length), Sketch.pen(Sketch.RED, 0.4f * u))
             x += wide + 5 * u
@@ -430,6 +445,8 @@ class NotebookView(
         val area = RectF(r.left, top + 0.2f * u, r.right + u, top + 7.2f * u)
         if (chosen) mark(c, area, n)
         spots += area to { part = Part.ROWS; this.row = n; step(row, 1) }
+        // when every option shows, a tap on one picks that one; the rest of the row steps to the next
+        for ((cell, key) in cells) spots += cell to { part = Part.ROWS; this.row = n; row.set(key) }
         return top + 8 * u
     }
 

@@ -353,7 +353,7 @@ class EyeService : Service() {
                 }
                 if (wholeAsked) {
                     wholeAsked = false
-                    if (ps5) gameScreen(picture, reader) else wholeScreen(picture, reader)
+                    if (ps5) gameScreen((eye as? PlayEye)?.colourPicture()?.let(::game) ?: picture, reader) else wholeScreen(picture, reader)
                     tracker.clear(now())
                     conversation.clear()
                     continue
@@ -483,7 +483,7 @@ class EyeService : Service() {
         val place = settings.placeNow
         val body = JSONObject().put("english", english).put("turkish", turkish).put("place", place.kind).put("move", place.move.toDouble())
         box?.let { b -> body.put("box", JSONArray(listOf(b.x, b.y, b.w, b.h).map { it.toDouble() })) }
-        return Look(settings.size, settings.style, settings.english).into(body)
+        return Look(settings.size, settings.style, settings.english, settings.textColor, settings.nameColor, settings.boxColor).into(body)
     }
 
     /** From the picture the English was first seen in to the screen that shows its Turkish. */
@@ -567,20 +567,32 @@ class EyeService : Service() {
      * translated; the picture never leaves the phone and is not saved.
      */
     private fun gameScreen(picture: Bitmap, reader: Reader) {
-        val found = reader.read(picture, 0f, 1f).filter { line -> line.text.count(Char::isLetter) >= 3 && !looksTurkish(line.text) }
-        val blocks = rows(found)
-        val answers = runCatching { translator?.translate(blocks.map { it.text }) }.getOrNull() ?: emptyList()
-        val patches = blocks.zip(answers).mapNotNull { (block, answer) ->
-            answer?.takeIf { it.text.isNotBlank() }?.let { Patch(it.text, block.box, around(picture, block.box), block.text) }
+        // a reading that fails still shows the picture: the phone is not left waiting and the subtitles go on
+        val (patches, count) = try {
+            readScreen(picture, reader)
+        } catch (error: Exception) {
+            if (error is InterruptedException) Thread.currentThread().interrupt()
+            Log.w(TAG, "EKRAN (PS5) okunamadı", error)
+            emptyList<Patch>() to 0
         }
-        Log.i(TAG, "EKRAN (PS5) ${patches.size}/${blocks.size} yazı")
-        screen = GameScreen(picture.copy(Bitmap.Config.ARGB_8888, false), patches, blocks.size)
+        Log.i(TAG, "EKRAN (PS5) ${patches.size}/$count yazı")
+        screen = runCatching { GameScreen(picture.copy(Bitmap.Config.ARGB_8888, false), patches, count) }.getOrNull() ?: return
         screens++
         if (forTv) {
             val body = JSONObject().put("patches", Patches.toJson(patches)).put("seconds", WHOLE_SECONDS)
             sender.execute { toTv("/patches", body) }
         }
         ui.post { listener?.invoke(status) }
+    }
+
+    private fun readScreen(picture: Bitmap, reader: Reader): Pair<List<Patch>, Int> {
+        val found = reader.read(picture, 0f, 1f).filter { line -> line.text.count(Char::isLetter) >= 3 && !looksTurkish(line.text) }
+        val blocks = rows(found)
+        val answers = runCatching { translator?.translate(blocks.map { it.text }) }.getOrNull() ?: emptyList()
+        val patches = blocks.zip(answers).mapNotNull { (block, answer) ->
+            answer?.takeIf { it.text.isNotBlank() }?.let { Patch(it.text, block.box, around(picture, block.box), block.text) }
+        }
+        return patches to blocks.size
     }
 
     private fun endWhole() {

@@ -70,7 +70,8 @@ class Overlay(context: Context, private val settings: Settings) : View(context) 
     }
 
     private fun drawTalk(c: Canvas) {
-        val style = TalkPainter.Style(look.size ?: settings.size, (look.style ?: settings.style) == "paper", look.english ?: settings.english)
+        val style = TalkPainter.Style(look.size ?: settings.size, (look.style ?: settings.style) == "paper", look.english ?: settings.english,
+            look.text ?: settings.textColor, look.name ?: settings.nameColor, look.box ?: settings.boxColor)
         val box = TalkPainter.draw(c, RectF(0f, 0f, width.toFloat(), height.toFloat()), turkish, english, where,
             place ?: settings.placeNow, ceiling, style) ?: return
         covered = Box(box.left / width, box.top / height, box.width() / width, box.height() / height)
