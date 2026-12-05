@@ -80,6 +80,11 @@ public enum RegistrationFailure: String {
 public struct RegistrationError: Error {
     public let failure: RegistrationFailure
     public let detail: String?
+
+    public init(failure: RegistrationFailure, detail: String?) {
+        self.failure = failure
+        self.detail = detail
+    }
 }
 
 /// What libchiaki said about one pairing try (efl_register in efelingo_play.c).
