@@ -184,6 +184,11 @@ public final class LessonBook {
         }
     }
 
+    /// The words heard most that are not among the most common English words (the notebook's "En çok geçenler").
+    public func frequentFresh(_ count: Int) -> [(word: String, count: Int)] {
+        Array(frequent(60).filter { !ReadPlausibility.COMMON.contains($0.word) }.prefix(count))
+    }
+
     /// How many words have a meaning: the cards Anki would get.
     public func known() -> Int { locked { order.filter { meaningOf($0) != nil }.count } }
 
@@ -327,6 +332,12 @@ public final class LessonBook {
 
     /// The words to learn that are not among the most common English words.
     public static func fresh(_ english: String) -> [String] { keys(english).filter { !ReadPlausibility.COMMON.contains($0) } }
+
+    /// Up to four words of a line to show with their meanings, the less common first (the notebook's "Son konuşma").
+    public static func lastWords(_ english: String) -> [String] {
+        var seen = Set<String>()
+        return Array((fresh(english) + keys(english)).filter { seen.insert($0).inserted }.prefix(4))
+    }
 }
 
 /// Sorted by `before`, keeping the first order among equals (as Kotlin's sortedBy).

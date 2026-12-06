@@ -77,6 +77,18 @@ final class LessonBookTests: XCTestCase {
         XCTAssertEqual(LessonBook.fresh("I have a bad feeling about this."), ["feeling"])
     }
 
+    func testTheLastLineShowsFourWordsTheLessCommonFirst() {
+        XCTAssertEqual(LessonBook.lastWords("I have a bad feeling about this tomb."), ["feeling", "tomb", "bad", "about"])
+    }
+
+    func testTheMostHeardWordsLeaveOutTheCommonOnes() {
+        let book = book()
+        book.record("I have a bad feeling.", "Kötü bir his var.")
+        book.record("A bad feeling again.", "Yine kötü bir his.")
+        book.record("Find the tomb.", "Mezarı bul.")
+        XCTAssertEqual(book.frequentFresh(2).map(\.word), ["feeling", "tomb"])
+    }
+
     func testTheOldestLinesGoWhenTheBookIsFull() {
         let book = book()
         for n in 0..<(LessonBook.MOST_LINES + 5) { book.record("Remember number word\(n) carefully.", "Sayı \(n)") }
