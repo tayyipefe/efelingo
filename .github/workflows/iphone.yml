@@ -48,6 +48,8 @@ jobs:
 
   app:
     name: iPhone app (Mac)
+    # a commit whose message has "[yalnız test]" only runs the logic tests (the Mac minutes are dear)
+    if: ${{ !contains(github.event.head_commit.message, '[yalnız test]') }}
     runs-on: macos-15
     timeout-minutes: 90
     steps:
@@ -116,7 +118,8 @@ jobs:
   publish:
     name: Result to the iphone-cikti branch
     needs: [core, app]
-    if: always()
+    # without an app build the branch keeps the last ipa
+    if: ${{ always() && needs.app.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
