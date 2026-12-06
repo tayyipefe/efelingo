@@ -11,7 +11,7 @@
 - Nothing personal goes to git. Lessons and memory stay in the app's own folder.
 
 ## Version groups (in this order)
-1. **0.3 Öğren**
+1. **0.3 Öğren** (done: commits 82c6376..d940a4c)
    - LessonBook and AnkiFile go into Core, with the LessonBookTest and AnkiFileTest cases.
    - Word meanings come from the chosen translator.
    - The words of the last line stand on Başla.
@@ -32,3 +32,7 @@
 - **Word meanings.** Android uses the offline ML Kit; nothing leaves the phone. On the iPhone they come from Apple's translation (iOS 18, on the device). If that is missing, they come from Gemini, only when Gemini is the chosen translator. Those words are part of lines already sent to Gemini.
   - Cost if wrong: on Gemini, single words also go to Google.
 - **Tab count.** Öğren becomes a fifth tab, as on the Android notebook. The other pages are not crowded.
+- **Dark screen at start only with a TV.** "Başlayınca karart" darkens the iPhone at the PS5's first picture only when a television is chosen. Without a TV the Turkish stands on the iPhone, so a black screen would hide it. The "Ekranı karart" button works in both cases.
+  - Cost if wrong: someone without a TV who wants the dark screen at start must press the button once.
+- **Lookups never start while a screen draws.** Missing meanings are asked once per line (`.task(id:)`), when a line is recorded, and when Öğren opens (`catchUp`). If asking on every draw failed, the page would draw and ask again in a loop.
+- **No game name on lines yet.** The game choice comes in 0.5, so lines are kept without a game until then.
