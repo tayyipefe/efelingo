@@ -16,6 +16,8 @@ final class Eye {
     private let settings: Settings
     private let tell: (String) -> Void
     private let show: (Shown) -> Void
+    /// Told once, when the PS5's first picture came (the screen may be darkened then).
+    private let pictured: () -> Void
     private let reader = Reader()
     private let conversation = Conversation()
     private let tracker = TalkTracker()
@@ -35,11 +37,13 @@ final class Eye {
 
     private static let PACE_SECONDS = 10.0
 
-    init(store: PlayStore, settings: Settings, tell: @escaping (String) -> Void, show: @escaping (Shown) -> Void) {
+    init(store: PlayStore, settings: Settings, tell: @escaping (String) -> Void, show: @escaping (Shown) -> Void,
+         pictured: @escaping () -> Void = {}) {
         self.store = store
         self.settings = settings
         self.tell = tell
         self.show = show
+        self.pictured = pictured
         tvTarget = TvLink.address(settings.tv)
         tvCode = settings.tvCode
         let order = engineOrder(settings.translator, laptopSet: false, geminiKeySet: !settings.geminiKey.isEmpty)
@@ -130,6 +134,7 @@ final class Eye {
             if let latest = session.latest(), latest.at != lastPicture {
                 let picture = latest.picture
                 let at = latest.at
+                if lastPicture < 0 { pictured() }
                 lastPicture = at
                 looks += 1
                 if change.changed(cells(picture, top: top, bottom: bottom)) {
@@ -163,6 +168,7 @@ final class Eye {
 
     /// The Turkish does not wait for the next reading, which may be a second away.
     private func showing() {
+        var studied = ""
         while running {
             let at = now()
             let shown = conversation.show(at)
@@ -172,6 +178,11 @@ final class Eye {
             let text = shown?.turkish ?? ""
             tracker.own = text
             show(Shown(english: shown?.english ?? "", turkish: text))
+            if let shown, !text.isEmpty, text != studied {
+                // the line goes to the lesson book with its words, as on the Android phone
+                studied = text
+                Lessons.shared.record(english: shown.english, turkish: text)
+            }
             sendToTv(shown, text)
             Thread.sleep(forTimeInterval: 0.08)
         }

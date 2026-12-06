@@ -22,7 +22,8 @@ enum Ink {
     static let green = Color(hex: 0x2f9e44)
     static let tabText = Color(hex: 0x4a4320)
     static let version = Color(hex: 0xb9c1cf)
-    static let tabs = [Color(hex: 0xf2cf63), Color(hex: 0xff9db0), Color(hex: 0x94d39a), Color(hex: 0x8fc3ee)]
+    static let tabs = [Color(hex: 0xf2cf63), Color(hex: 0xff9db0), Color(hex: 0x94d39a), Color(hex: 0x8fc3ee),
+                       Color(hex: 0xf3b27a)]
 }
 
 extension Color {
@@ -196,12 +197,12 @@ struct Chip: View {
     }
 }
 
-/// The four pages, as the coloured tabs of the notebook.
+/// The five pages, as the coloured tabs of the notebook.
 enum NotebookTab: Int, CaseIterable {
-    case start, link, translate, help
+    case start, learn, link, translate, help
 
-    var title: String { ["Başla", "Bağlantı", "Çeviri", "Yardım"][rawValue] }
-    var icon: String { ["play.circle", "link", "character.bubble", "questionmark.circle"][rawValue] }
+    var title: String { ["Başla", "Öğren", "Bağlantı", "Çeviri", "Yardım"][rawValue] }
+    var icon: String { ["play.circle", "book", "link", "character.bubble", "questionmark.circle"][rawValue] }
     var color: Color { Ink.tabs[rawValue % Ink.tabs.count] }
 }
 
@@ -210,7 +211,7 @@ struct TabStrip: View {
     @Binding var selected: NotebookTab
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 6) {
+        HStack(alignment: .bottom, spacing: 5) {
             ForEach(NotebookTab.allCases, id: \.self) { tab in
                 let open = tab == selected
                 Button {
@@ -218,12 +219,13 @@ struct TabStrip: View {
                 } label: {
                     VStack(spacing: 2) {
                         Image(systemName: tab.icon).font(.system(size: 17, weight: .semibold))
-                        Text(tab.title).font(Hand.font(14, bold: open)).lineLimit(1).minimumScaleFactor(0.8)
+                        Text(tab.title).font(Hand.font(14, bold: open)).lineLimit(1).minimumScaleFactor(0.7)
                     }
                     .foregroundStyle(open ? Ink.blue : Ink.tabText)
                     .frame(maxWidth: .infinity)
                     .padding(.top, open ? 10 : 7)
                     .padding(.bottom, 8)
+                    .padding(.horizontal, 2)
                     .background(RoundedRectangle(cornerRadius: 10).fill(tab.color)
                         .shadow(color: .black.opacity(0.25), radius: 2, x: 0, y: 1))
                     .opacity(open ? 1 : 0.85)
@@ -233,7 +235,7 @@ struct TabStrip: View {
                 .accessibilityAddTraits(open ? [.isSelected] : [])
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 8)
         .padding(.top, 12)
         .padding(.bottom, 4)
         .background(Ink.cover.ignoresSafeArea(edges: .bottom))

@@ -83,6 +83,12 @@ final class Settings {
         set { defaults.set(newValue, forKey: "area") }
     }
 
+    /// The screen turns black at the PS5's first picture (a touch wakes it), as "Başlayınca karart" on Android.
+    var dimOnStart: Bool {
+        get { defaults.object(forKey: "dimOnStart") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "dimOnStart") }
+    }
+
     /// Top and bottom of the part of the picture that is read.
     var band: (top: Float, bottom: Float) {
         switch area {

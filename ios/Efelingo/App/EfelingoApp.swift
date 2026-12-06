@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Efelingo on the iPhone: four pages (Başla, Bağlantı, Çeviri, Yardım) in the notebook look of the Android app. The
+// Efelingo on the iPhone: five pages (Başla, Öğren, Bağlantı, Çeviri, Yardım) in the notebook look of the Android app. The
 // iPhone links to the PS5 itself, reads the English under the game and shows the Turkish on its own screen and on the
 // television's Efelingo.
 import EfelingoCore
@@ -23,6 +23,8 @@ struct EfelingoApp: App {
 }
 
 struct RootView: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.scenePhase) private var phase
     @State private var tab = NotebookTab.start
 
     var body: some View {
@@ -30,6 +32,7 @@ struct RootView: View {
             Group {
                 switch tab {
                 case .start: StartPage()
+                case .learn: LearnPage()
                 case .link: LinkPage()
                 case .translate: TranslatePage()
                 case .help: HelpPage()
@@ -40,6 +43,32 @@ struct RootView: View {
         }
         .preferredColorScheme(.light)
         .tint(Ink.blue)
+        .overlay {
+            if model.dark { DarkScreen { model.wake() } }
+        }
+        .statusBarHidden(model.dark)
+        .persistentSystemOverlays(model.dark ? .hidden : .automatic)
+        .onChange(of: phase) { now in
+            if now != .active { model.wake() }
+        }
+    }
+}
+
+/// The darkened screen while Efelingo reads (less battery, no light in the room); a touch brings the screen back.
+struct DarkScreen: View {
+    let wake: () -> Void
+
+    var body: some View {
+        Color.black
+            .ignoresSafeArea()
+            .overlay(alignment: .bottom) {
+                Text("Ekran karartıldı, okuma sürüyor. Açmak için dokun.")
+                    .font(Hand.font(14))
+                    .foregroundStyle(Color.white.opacity(0.22))
+                    .padding(.bottom, 40)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture(perform: wake)
     }
 }
 
@@ -112,6 +141,7 @@ struct StartPage: View {
                     }
                     if !model.english.isEmpty {
                         Text(model.english).font(Hand.font(16)).foregroundStyle(Ink.pencil)
+                        WordCards(english: model.english).padding(.top, 4)
                     }
                 }
                 .padding(.top, 6)
@@ -144,6 +174,14 @@ struct StartPage: View {
                     .disabled(model.running)
                 }
 
+                VStack(alignment: .leading, spacing: 4) {
+                    Toggle(isOn: $model.dimOnStart) {
+                        Text("Başlayınca ekranı karart").font(Hand.font(17)).foregroundStyle(Ink.pencil)
+                    }
+                    .tint(Ink.green)
+                    Hint(text: "TV seçiliyse PS5'in görüntüsü gelince iPhone ekranı kararır, okuma sürer. Dokununca açılır.")
+                }
+
                 Button {
                     model.running ? model.stop() : model.start()
                 } label: {
@@ -160,6 +198,7 @@ struct StartPage: View {
                 .disabled(!model.running && !model.ready)
 
                 if model.running {
+                    Chip(text: "Ekranı karart", chosen: false) { model.dim() }
                     Hint(text: "Oynarken Efelingo açık ve önde kalsın; iPhone kilitlenince okuma durur.")
                 }
 
@@ -383,8 +422,16 @@ struct HelpPage: View {
                     Text("Efelingo açık ve önde kalsın. iPhone kilitlenirse ya da başka uygulamaya geçersen okuma durur.")
                     Text("PS5'i aynı anda başka bir Uzaktan Oynatma uygulaması kullanıyorsa Efelingo bağlanamaz; önce onu kapat.")
                     Text("Altyazı okunmuyorsa Başla sayfasında okunan yeri değiştir.")
+                    Text("Ekranı karart'a basınca iPhone ekranı kararır ama okuma sürer; dokununca açılır.")
                 } header: {
                     Heading(text: "Oynarken")
+                }
+                Section {
+                    Text("Oynarken duyulan her cümle Öğren sekmesine yazılır; kelimelerin Türkçesi altında durur.")
+                    Text("Kelime sına'da bilemediğin kelime yakında yine sorulur, bildiğin seyrek sorulur. Üç kez bilinen kelime öğrenilmiş sayılır.")
+                    Text("Anki'ye aktar ile anlamı bilinen kelimeleri Anki'ye kart olarak alabilirsin.")
+                } header: {
+                    Heading(text: "Öğren")
                 }
                 Section {
                     Text("Uygulama 7 günde bir yeniden yüklenmeli (Sideloadly ile bilgisayardan).")

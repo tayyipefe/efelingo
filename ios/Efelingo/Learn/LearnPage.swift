@@ -1,0 +1,400 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The "Öğren" page of the iPhone, as on the Android phone: the lines heard in the games with the Turkish of their
+// words, read word by word, a four-choice quiz that asks the weak words more often, the most heard words and the file
+// for Anki. Everything stays on this iPhone.
+import EfelingoCore
+import SwiftUI
+import UIKit
+
+struct LearnPage: View {
+    @ObservedObject private var lessons = Lessons.shared
+    @State private var reading = false
+    @State private var quizzing = false
+    @State private var sharing: SharedFile?
+    @State private var confirmClear = false
+    @State private var noCards = false
+
+    private struct Frequent: Identifiable {
+        let word: String
+        let count: Int
+        let meaning: String?
+        var id: String { word }
+    }
+
+    var body: some View {
+        let tally = lessons.book.tally()
+        let frequent = lessons.book.frequentFresh(8).map {
+            Frequent(word: $0.word, count: $0.count, meaning: lessons.book.meaning($0.word))
+        }
+        NavigationStack {
+            List {
+                Section {
+                    HStack {
+                        TallyBox(name: "Cümle", count: tally.lines)
+                        TallyBox(name: "Kelime", count: tally.words)
+                        TallyBox(name: "Öğrenilen", count: tally.learned)
+                    }
+                    switch lessons.lookup {
+                    case .working:
+                        Text("Kelime anlamları aranıyor…").font(Hand.font(15)).foregroundStyle(Ink.faint)
+                    case .noTranslator:
+                        Text("Kelime anlamları için Çeviri sayfasından bir çevirici seç.")
+                            .font(Hand.font(15, bold: true))
+                            .foregroundStyle(Ink.red)
+                    case .idle:
+                        EmptyView()
+                    }
+                } header: {
+                    Heading(text: "Defterim")
+                } footer: {
+                    Hint(text: "Oyunda duyduğun cümleler ve kelimeleri bu iPhone'da birikir.")
+                }
+
+                Section {
+                    Button {
+                        reading = true
+                    } label: {
+                        Label("Kelime kelime oku", systemImage: "text.word.spacing")
+                    }
+                    Button {
+                        quizzing = true
+                    } label: {
+                        Label("Kelime sına", systemImage: "checkmark.square")
+                    }
+                } header: {
+                    Heading(text: "Çalış")
+                }
+
+                if !frequent.isEmpty {
+                    Section {
+                        ForEach(frequent) { item in
+                            Button {
+                                lessons.speak(item.word)
+                            } label: {
+                                HStack {
+                                    Text(item.word).font(Hand.font(18, bold: true)).foregroundStyle(Ink.blue)
+                                    Spacer()
+                                    Text(item.meaning ?? "…").foregroundStyle(Ink.pencil)
+                                    Text("\(item.count)×").font(Hand.font(14)).foregroundStyle(Ink.faint)
+                                }
+                            }
+                        }
+                    } header: {
+                        Heading(text: "En çok geçenler")
+                    } footer: {
+                        Hint(text: "Kelimeye dokununca sesli okunur.")
+                    }
+                }
+
+                Section {
+                    Button {
+                        if let url = lessons.ankiFile() { sharing = SharedFile(url: url) } else { noCards = true }
+                    } label: {
+                        Label("Anki'ye aktar", systemImage: "square.and.arrow.up")
+                    }
+                    Button(role: .destructive) {
+                        confirmClear = true
+                    } label: {
+                        Label("Defteri sil", systemImage: "trash")
+                    }
+                } footer: {
+                    Hint(text: "Anki dosyası anlamı bilinen kelimeleri, geçtikleri cümleyle birlikte taşır.")
+                }
+            }
+            .onPaper()
+            .navigationTitle("Öğren")
+            .onAppear { lessons.catchUp() }
+            .sheet(isPresented: $reading) { ReadView() }
+            .sheet(isPresented: $quizzing) { QuizView() }
+            .sheet(item: $sharing) { file in
+                ShareSheet(items: [file.url]).presentationDetents([.medium, .large])
+            }
+            .confirmationDialog("Defterdeki bütün cümleler ve kelimeler silinsin mi?", isPresented: $confirmClear,
+                                titleVisibility: .visible) {
+                Button("Sil", role: .destructive) { lessons.clear() }
+                Button("Vazgeç", role: .cancel) {}
+            }
+            .alert("Henüz anlamı bilinen kelime yok.", isPresented: $noCards) {
+                Button("Tamam", role: .cancel) {}
+            }
+        }
+    }
+}
+
+private struct TallyBox: View {
+    let name: String
+    let count: Int
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text("\(count)").font(Hand.font(28, bold: true)).foregroundStyle(Ink.blue)
+            Text(name).font(Hand.font(14)).foregroundStyle(Ink.faint)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+private struct SharedFile: Identifiable {
+    let url: URL
+    var id: URL { url }
+}
+
+/// The iPhone's share sheet (to Anki, Files, AirDrop...).
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+// MARK: Kelime kelime oku
+
+/// The heard lines one by one, the Turkish of each word under it; a touch says the word aloud.
+struct ReadView: View {
+    @ObservedObject private var lessons = Lessons.shared
+    @Environment(\.dismiss) private var dismiss
+    /// The line shown; nil is the last one.
+    @State private var index: Int?
+
+    var body: some View {
+        let lines = lessons.book.lines()
+        NavigationStack {
+            ScrollView {
+                if lines.isEmpty {
+                    Text("Oyun oynarken altyazılar buraya cümle cümle yazılır; her kelimenin Türkçesi altında durur.")
+                        .font(Hand.font(18))
+                        .foregroundStyle(Ink.faint)
+                        .padding(.leading, 30)
+                        .padding(.trailing, 20)
+                        .padding(.top, 24)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    page(lines, at: min(index ?? lines.count - 1, lines.count - 1))
+                }
+            }
+            .background(Paper())
+            .navigationTitle("Kelime kelime oku")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Bitti") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func page(_ lines: [LessonBook.Line], at: Int) -> some View {
+        let line = lines[at]
+        return VStack(alignment: .leading, spacing: 18) {
+            HStack {
+                Text("Cümle \(at + 1) / \(lines.count)").font(Hand.font(15)).foregroundStyle(Ink.faint)
+                Spacer()
+                if !line.game.isEmpty { Text(line.game).font(Hand.font(15)).foregroundStyle(Ink.faint) }
+            }
+            FlowLayout(spacing: 10, lineSpacing: 14) {
+                ForEach(Array(LessonBook.tokens(line.english).enumerated()), id: \.offset) { _, token in
+                    VStack(spacing: 2) {
+                        Text(token.text).font(Hand.font(24, bold: true)).foregroundStyle(Ink.blue)
+                        Text(token.key.flatMap { lessons.book.meaning($0) } ?? " ")
+                            .font(Hand.font(14))
+                            .foregroundStyle(Ink.red)
+                    }
+                    .onTapGesture { lessons.speak(token.text) }
+                }
+            }
+            Text(line.turkish).font(Hand.font(20, bold: true)).foregroundStyle(Ink.pencil)
+            HStack(spacing: 8) {
+                Chip(text: "‹ Önceki", chosen: false) { index = max(at - 1, 0) }
+                    .opacity(at > 0 ? 1 : 0.4)
+                Chip(text: "Sesli oku", chosen: false) { lessons.speak(line.english) }
+                Chip(text: "Sonraki ›", chosen: false) { index = min(at + 1, lines.count - 1) }
+                    .opacity(at < lines.count - 1 ? 1 : 0.4)
+            }
+            Hint(text: "Kelimeye dokununca sesli okunur. Sağa ya da sola kaydırarak da geçebilirsin.")
+        }
+        .padding(.leading, 30)
+        .padding(.trailing, 20)
+        .padding(.top, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 30).onEnded { drag in
+            if drag.translation.width < -60 { index = min(at + 1, lines.count - 1) }
+            if drag.translation.width > 60 { index = max(at - 1, 0) }
+        })
+        .task(id: line.english) { lessons.want(LessonBook.keys(line.english)) }
+    }
+}
+
+// MARK: Kelime sına
+
+/// "What does this word mean?" with four meanings; a word answered wrong comes back soon, a known one rarely.
+struct QuizView: View {
+    @ObservedObject private var lessons = Lessons.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var quiz: LessonBook.Quiz?
+    @State private var picked: Int?
+    @State private var right = 0
+    @State private var wrong = 0
+    @State private var started = false
+
+    var body: some View {
+        let tally = lessons.book.tally()
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if let quiz {
+                        Heading(text: "Bu kelime ne demek?")
+                        Text(quiz.word)
+                            .font(Hand.font(40, bold: true))
+                            .foregroundStyle(Ink.blue)
+                            .onTapGesture { lessons.speak(quiz.word) }
+                        Text(quiz.line.english).font(Hand.font(16)).foregroundStyle(Ink.pencil)
+                        ForEach(quiz.options.indices, id: \.self) { option in
+                            Button {
+                                choose(option)
+                            } label: {
+                                Text(quiz.options[option])
+                                    .font(Hand.font(20))
+                                    .foregroundStyle(Ink.pencil)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(14)
+                                    .background(RoundedRectangle(cornerRadius: 12).fill(color(of: option, in: quiz)))
+                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Ink.faint.opacity(0.5)))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        if let picked {
+                            Text(picked == quiz.answer ? "Doğru!" : "Doğrusu: \(quiz.options[quiz.answer])")
+                                .font(Hand.font(22, bold: true))
+                                .foregroundStyle(picked == quiz.answer ? Ink.green : Ink.red)
+                            Text(quiz.line.turkish).font(Hand.font(16)).foregroundStyle(Ink.faint)
+                            Button {
+                                next()
+                            } label: {
+                                Text("Sıradaki").font(Hand.font(26, bold: true)).foregroundStyle(Ink.blue)
+                            }
+                            .buttonStyle(MarkerButtonStyle(on: false))
+                        }
+                    } else if started {
+                        Text("Sınav için en az 4 kelimenin anlamı gerekli.")
+                            .font(Hand.font(18))
+                            .foregroundStyle(Ink.faint)
+                    }
+                    Hint(text: "Bu sefer \(right) doğru, \(wrong) yanlış. Öğrenilen kelime: \(tally.learned) / \(tally.words)")
+                        .padding(.top, 8)
+                }
+                .padding(.leading, 30)
+                .padding(.trailing, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 20)
+            }
+            .background(Paper())
+            .navigationTitle("Kelime sına")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Bitti") { dismiss() }
+                }
+            }
+            .onAppear {
+                guard !started else { return }
+                started = true
+                next()
+            }
+        }
+    }
+
+    private func color(of option: Int, in quiz: LessonBook.Quiz) -> Color {
+        guard let picked else { return Color.white.opacity(0.85) }
+        if option == quiz.answer { return Ink.green.opacity(0.25) }
+        if option == picked { return Ink.blush }
+        return Color.white.opacity(0.85)
+    }
+
+    private func choose(_ option: Int) {
+        guard let quiz, picked == nil else { return }
+        picked = option
+        let ok = option == quiz.answer
+        if ok { right += 1 } else { wrong += 1 }
+        lessons.answer(quiz.word, right: ok)
+    }
+
+    private func next() {
+        var random = SystemRandomNumberGenerator()
+        let avoid: Set<String> = quiz.map { [$0.word] } ?? []
+        quiz = lessons.book.quiz(&random, avoid: avoid)
+        picked = nil
+    }
+}
+
+// MARK: words under the last line
+
+/// The words to learn of the line just heard, with their Turkish, under the English on the first page.
+struct WordCards: View {
+    let english: String
+    @ObservedObject private var lessons = Lessons.shared
+
+    var body: some View {
+        let words = lessons.words(of: english)
+        FlowLayout(spacing: 8, lineSpacing: 8) {
+            ForEach(words, id: \.self) { word in
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(word.word).font(Hand.font(17, bold: true)).foregroundStyle(Ink.blue)
+                    Text(word.meaning ?? "…").font(Hand.font(14)).foregroundStyle(Ink.red)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.85)))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Ink.faint.opacity(0.4)))
+                .onTapGesture { lessons.speak(word.word) }
+            }
+        }
+        .task(id: english) { lessons.want(LessonBook.lastWords(english)) }
+    }
+}
+
+/// Lays its views in rows, left to right, going to the next row when one is full (as words on a page).
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 8
+    var lineSpacing: CGFloat = 8
+
+    init(spacing: CGFloat = 8, lineSpacing: CGFloat = 8) {
+        self.spacing = spacing
+        self.lineSpacing = lineSpacing
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrange(width: proposal.width ?? .infinity, subviews: subviews).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let places = arrange(width: bounds.width, subviews: subviews).places
+        for (view, place) in zip(subviews, places) {
+            view.place(at: CGPoint(x: bounds.minX + place.x, y: bounds.minY + place.y), proposal: .unspecified)
+        }
+    }
+
+    private func arrange(width: CGFloat, subviews: Subviews) -> (places: [CGPoint], size: CGSize) {
+        var places: [CGPoint] = []
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var widest: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > 0 && x + size.width > width {
+                x = 0
+                y += rowHeight + lineSpacing
+                rowHeight = 0
+            }
+            places.append(CGPoint(x: x, y: y))
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+            widest = max(widest, x - spacing)
+        }
+        return (places, CGSize(width: widest, height: subviews.isEmpty ? 0 : y + rowHeight))
+    }
+}

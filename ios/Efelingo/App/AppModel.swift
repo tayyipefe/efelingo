@@ -38,6 +38,11 @@ final class AppModel: ObservableObject {
     @Published private(set) var geminiKeySet: Bool
     @Published var area: String { didSet { settings.area = area } }
 
+    // the screen
+    @Published private(set) var dark = false
+    @Published var dimOnStart: Bool { didSet { settings.dimOnStart = dimOnStart } }
+    private var brightness: CGFloat = 0.5
+
     /// One line for the person after an action (a pairing, a sign-in, a search), nil when there is nothing to say.
     @Published var message: String?
 
@@ -53,6 +58,7 @@ final class AppModel: ObservableObject {
         translator = settings.translator
         geminiKeySet = !settings.geminiKey.isEmpty
         area = settings.area
+        dimOnStart = settings.dimOnStart
         refreshLink()
     }
 
@@ -78,6 +84,12 @@ final class AppModel: ObservableObject {
                 if self.english != shown.english { self.english = shown.english }
                 if self.turkish != shown.turkish { self.turkish = shown.turkish }
             }
+        }, pictured: { [weak self] in
+            self?.onMain {
+                // only with a television: without one the Turkish stands on this screen
+                guard let self, self.running, self.dimOnStart, !self.settings.tv.isEmpty else { return }
+                self.dim()
+            }
         })
         guard eye.start() else { return }
         self.eye = eye
@@ -87,6 +99,7 @@ final class AppModel: ObservableObject {
     }
 
     func stop() {
+        wake()
         eye?.stop()
         eye = nil
         running = false
@@ -94,6 +107,23 @@ final class AppModel: ObservableObject {
         turkish = ""
         status = "Durdu."
         UIApplication.shared.isIdleTimerDisabled = false
+    }
+
+    // MARK: the screen
+
+    /// Black screen at the lowest light; Efelingo goes on reading.
+    func dim() {
+        guard !dark else { return }
+        brightness = UIScreen.main.brightness
+        UIScreen.main.brightness = 0
+        dark = true
+    }
+
+    /// The screen's light as before.
+    func wake() {
+        guard dark else { return }
+        UIScreen.main.brightness = brightness
+        dark = false
     }
 
     // MARK: PSN
