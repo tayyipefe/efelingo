@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Efelingo on the iPhone: four pages (Başla, Bağlantı, Çeviri, Yardım). The iPhone links to the PS5 itself, reads the
-// English under the game and shows the Turkish on its own screen and on the television's Efelingo.
+// Efelingo on the iPhone: four pages (Başla, Bağlantı, Çeviri, Yardım) in the notebook look of the Android app. The
+// iPhone links to the PS5 itself, reads the English under the game and shows the Turkish on its own screen and on the
+// television's Efelingo.
 import EfelingoCore
 import SwiftUI
 
 @main
 struct EfelingoApp: App {
     @StateObject private var model = AppModel()
+
+    init() {
+        Bars.style()
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -18,19 +23,36 @@ struct EfelingoApp: App {
 }
 
 struct RootView: View {
-    @EnvironmentObject private var model: AppModel
+    @State private var tab = NotebookTab.start
 
     var body: some View {
-        TabView {
-            StartPage().tabItem { Label("Başla", systemImage: "play.circle") }
-            LinkPage().tabItem { Label("Bağlantı", systemImage: "link") }
-            TranslatePage().tabItem { Label("Çeviri", systemImage: "character.bubble") }
-            HelpPage().tabItem { Label("Yardım", systemImage: "questionmark.circle") }
+        VStack(spacing: 0) {
+            Group {
+                switch tab {
+                case .start: StartPage()
+                case .link: LinkPage()
+                case .translate: TranslatePage()
+                case .help: HelpPage()
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            TabStrip(selected: $tab)
         }
+        .preferredColorScheme(.light)
+        .tint(Ink.blue)
     }
 }
 
-/// The last line about an action (a search, a pairing, a sign-in), at the top of a page.
+extension View {
+    /// A form or list written on the notebook's paper.
+    func onPaper() -> some View {
+        scrollContentBackground(.hidden)
+            .background(Paper())
+            .font(Hand.font(17))
+    }
+}
+
+/// The last line about an action (a search, a pairing, a sign-in), on a yellow note at the top of a page.
 struct MessageSection: View {
     @EnvironmentObject private var model: AppModel
 
@@ -38,15 +60,16 @@ struct MessageSection: View {
         if let message = model.message {
             Section {
                 HStack(alignment: .top) {
-                    Text(message)
+                    Text(message).foregroundStyle(Ink.tabText)
                     Spacer()
                     Button {
                         model.message = nil
                     } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(Ink.faint)
                     }
                     .buttonStyle(.plain)
                 }
+                .listRowBackground(Ink.note)
             }
         }
     }
@@ -57,66 +80,100 @@ struct MessageSection: View {
 struct StartPage: View {
     @EnvironmentObject private var model: AppModel
 
+    private struct Area {
+        let tag: String
+        let name: String
+    }
+
+    private static let areas = [Area(tag: "low", name: "Alt kısım"), Area(tag: "lower", name: "En alt"),
+                                Area(tag: "wide", name: "Geniş")]
+
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 20) {
-                VStack(spacing: 10) {
-                    Text(model.turkish.isEmpty ? (model.running ? "…" : "Türkçe burada görünür") : model.turkish)
-                        .font(.system(size: 26, weight: .semibold))
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(model.turkish.isEmpty ? .secondary : .primary)
-                        .frame(maxWidth: .infinity, minHeight: 120)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Efelingo")
+                        .font(Hand.logo(48))
+                        .foregroundStyle(Ink.blue)
+                        .background(alignment: .bottom) {
+                            Ink.marker.opacity(0.85).frame(height: 16).rotationEffect(.degrees(-1.5)).offset(y: -8)
+                        }
+                    Text("Efe'nin İngilizce defteri").font(Hand.font(16)).foregroundStyle(Ink.faint)
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Heading(text: "Son konuşma", underline: true)
+                    if model.turkish.isEmpty {
+                        Text(model.running ? "Altyazı bekleniyor…" : "Oyunda biri konuşunca Türkçesi buraya yazılır.")
+                            .font(Hand.font(18))
+                            .foregroundStyle(Ink.faint)
+                    } else {
+                        Text(model.turkish).font(Hand.font(26, bold: true)).foregroundStyle(Ink.blue)
+                    }
                     if !model.english.isEmpty {
-                        Text(model.english)
-                            .font(.callout)
-                            .multilineTextAlignment(.center)
-                            .foregroundStyle(.secondary)
+                        Text(model.english).font(Hand.font(16)).foregroundStyle(Ink.pencil)
                     }
                 }
-                .padding()
-                .background(RoundedRectangle(cornerRadius: 16).fill(Color(.secondarySystemBackground)))
+                .padding(.top, 6)
+                .frame(maxWidth: .infinity, minHeight: 130, alignment: .topLeading)
 
-                Text(model.status)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-
-                if !model.ready {
-                    Text("Önce Bağlantı sekmesinden PSN ile giriş yap ve PS5'i eşleştir.")
-                        .font(.callout)
-                        .multilineTextAlignment(.center)
+                StickyNote {
+                    HStack(alignment: .top, spacing: 10) {
+                        Circle()
+                            .stroke(model.running ? Ink.green : Ink.red, lineWidth: 3)
+                            .frame(width: 16, height: 16)
+                            .padding(.top, 4)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(model.status).font(Hand.font(16)).foregroundStyle(Ink.tabText)
+                            if !model.ready {
+                                Text("Önce Bağlantı sekmesinden PSN ile giriş yap ve PS5'i eşleştir.")
+                                    .font(Hand.font(16, bold: true))
+                                    .foregroundStyle(Ink.red)
+                            }
+                        }
+                    }
                 }
 
-                Picker("Okunan yer", selection: $model.area) {
-                    Text("Alt kısım").tag("low")
-                    Text("En alt").tag("lower")
-                    Text("Geniş").tag("wide")
+                VStack(alignment: .leading, spacing: 10) {
+                    Heading(text: "Okunan yer")
+                    HStack(spacing: 8) {
+                        ForEach(Self.areas, id: \.tag) { area in
+                            Chip(text: area.name, chosen: model.area == area.tag) { model.area = area.tag }
+                        }
+                    }
+                    .disabled(model.running)
                 }
-                .pickerStyle(.segmented)
-                .disabled(model.running)
 
                 Button {
                     model.running ? model.stop() : model.start()
                 } label: {
-                    Text(model.running ? "Durdur" : "Başlat")
-                        .font(.title3.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 50)
+                    HStack(spacing: 12) {
+                        Image(systemName: model.running ? "stop.fill" : "play.fill")
+                            .font(.system(size: 22, weight: .bold))
+                            .foregroundStyle(model.running ? Ink.red : Ink.green)
+                        Text(model.running ? "Durdur" : "Başlat")
+                            .font(Hand.font(30, bold: true))
+                            .foregroundStyle(Ink.blue)
+                    }
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(model.running ? .red : .accentColor)
+                .buttonStyle(MarkerButtonStyle(on: model.running))
                 .disabled(!model.running && !model.ready)
 
                 if model.running {
-                    Text("Oynarken Efelingo açık ve önde kalsın; iPhone kilitlenince okuma durur.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
+                    Hint(text: "Oynarken Efelingo açık ve önde kalsın; iPhone kilitlenince okuma durur.")
                 }
-                Spacer()
+
+                Text(Version.text)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Ink.version)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .padding()
-            .navigationTitle("Efelingo")
+            .padding(.leading, 30)
+            .padding(.trailing, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 16)
         }
+        .background(Paper())
     }
 }
 
@@ -132,18 +189,18 @@ struct LinkPage: View {
                 MessageSection()
                 Section {
                     if model.signedIn {
-                        Label("PSN girişi yapıldı", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                        Label("PSN girişi yapıldı", systemImage: "checkmark.circle.fill").foregroundStyle(Ink.green)
                     }
                     Button(model.signedIn ? "PSN ile yeniden giriş yap" : "PSN ile giriş yap") { model.signingIn = true }
                 } header: {
-                    Text("1. PSN hesabı")
+                    Heading(text: "1. PSN hesabı")
                 } footer: {
-                    Text("Sony'nin kendi sayfası açılır. Şifreni Efelingo görmez; yalnız hesap numaran bu iPhone'da saklanır.")
+                    Hint(text: "Sony'nin kendi sayfası açılır. Şifreni Efelingo görmez; yalnız hesap numaran bu iPhone'da saklanır.")
                 }
 
                 Section {
                     if let paired = model.paired {
-                        Label("Eşli: \(paired)", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                        Label("Eşli: \(paired)", systemImage: "checkmark.circle.fill").foregroundStyle(Ink.green)
                     }
                     Button {
                         model.searchConsoles()
@@ -162,13 +219,13 @@ struct LinkPage: View {
                                 VStack(alignment: .leading) {
                                     Text(console.name.isEmpty ? (console.ps5 ? "PS5" : "PS4") : console.name)
                                     Text("\(console.host) · \(console.awake ? "açık" : "dinlenmede")")
-                                        .font(.caption).foregroundStyle(.secondary)
+                                        .font(Hand.font(13)).foregroundStyle(Ink.faint)
                                 }
                                 Spacer()
-                                if model.chosenHost == console.host { Image(systemName: "checkmark") }
+                                if model.chosenHost == console.host { Image(systemName: "checkmark").foregroundStyle(Ink.blue) }
                             }
                         }
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(Ink.pencil)
                     }
                     TextField("PS5'in IP adresi (bulunamazsa)", text: $model.chosenHost)
                         .keyboardType(.decimalPad)
@@ -184,9 +241,9 @@ struct LinkPage: View {
                     }
                     .disabled(model.pairing || !model.signedIn)
                 } header: {
-                    Text("2. PS5")
+                    Heading(text: "2. PS5")
                 } footer: {
-                    Text("Kod için PS5'te: Ayarlar > Sistem > Uzaktan Oynatma > Cihazı Bağla.")
+                    Hint(text: "Kod için PS5'te: Ayarlar > Sistem > Uzaktan Oynatma > Cihazı Bağla.")
                 }
 
                 Section {
@@ -213,15 +270,16 @@ struct LinkPage: View {
                         Button("Televizyonu kaldır", role: .destructive) { model.dropTv() }
                     }
                 } header: {
-                    Text("3. Televizyon (isteğe bağlı)")
+                    Heading(text: "3. Televizyon (isteğe bağlı)")
                 } footer: {
-                    Text("TV'de Efelingo açıksa Türkçe TV'de de görünür. TV yoksa Türkçe yalnız iPhone'da görünür.")
+                    Hint(text: "TV'de Efelingo açıksa Türkçe TV'de de görünür. TV yoksa Türkçe yalnız iPhone'da görünür.")
                 }
 
                 Section {
                     Button("PSN ve PS5 bilgilerini sil", role: .destructive) { confirmForget = true }
                 }
             }
+            .onPaper()
             .navigationTitle("Bağlantı")
             .sheet(isPresented: $model.signingIn) {
                 NavigationStack {
@@ -265,9 +323,9 @@ struct TranslatePage: View {
                     .pickerStyle(.inline)
                     .labelsHidden()
                 } header: {
-                    Text("Çeviren")
+                    Heading(text: "Çeviren")
                 } footer: {
-                    Text(AppleEngine.supported
+                    Hint(text: AppleEngine.supported
                          ? "Değişiklik bir sonraki Başlat'ta geçerli olur."
                          : "Telefonun kendi çevirisi iOS 18 ister. Bu iPhone'da Gemini kullanılır.")
                 }
@@ -276,13 +334,13 @@ struct TranslatePage: View {
                     Section {
                         Button("Türkçe dil paketini hazırla") { AppleEngine.open() }
                     } footer: {
-                        Text("İlk seferde iPhone Türkçe paketini indirmek için izin ister.")
+                        Hint(text: "İlk seferde iPhone Türkçe paketini indirmek için izin ister.")
                     }
                 }
 
                 Section {
                     if model.geminiKeySet {
-                        Label("Anahtar kayıtlı", systemImage: "key.fill")
+                        Label("Anahtar kayıtlı", systemImage: "key.fill").foregroundStyle(Ink.green)
                     }
                     SecureField(model.geminiKeySet ? "Yeni anahtar" : "Gemini API anahtarı", text: $key)
                         .textInputAutocapitalization(.never)
@@ -296,11 +354,12 @@ struct TranslatePage: View {
                         Button("Anahtarı sil", role: .destructive) { model.saveGeminiKey("") }
                     }
                 } header: {
-                    Text("Gemini")
+                    Heading(text: "Gemini")
                 } footer: {
-                    Text("Anahtar yalnız bu iPhone'da saklanır. Google'a yalnız altyazı yazısı gider, ekran görüntüsü gitmez.")
+                    Hint(text: "Anahtar yalnız bu iPhone'da saklanır. Google'a yalnız altyazı yazısı gider, ekran görüntüsü gitmez.")
                 }
             }
+            .onPaper()
             .navigationTitle("Çeviri")
         }
     }
@@ -312,24 +371,33 @@ struct HelpPage: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("İlk kurulum") {
+                Section {
                     Text("1. Bağlantı > PSN ile giriş yap.")
                     Text("2. PS5'te Ayarlar > Sistem > Uzaktan Oynatma > Cihazı Bağla. Çıkan 8 haneli kodu Bağlantı sayfasına yaz, Eşleş'e bas.")
                     Text("3. İstersen TV'de Efelingo'yu aç, Televizyonu bul'a bas ve TV'deki 4 haneli kodu yaz.")
                     Text("4. Başla > Başlat.")
+                } header: {
+                    Heading(text: "İlk kurulum")
                 }
-                Section("Oynarken") {
+                Section {
                     Text("Efelingo açık ve önde kalsın. iPhone kilitlenirse ya da başka uygulamaya geçersen okuma durur.")
                     Text("PS5'i aynı anda başka bir Uzaktan Oynatma uygulaması kullanıyorsa Efelingo bağlanamaz; önce onu kapat.")
                     Text("Altyazı okunmuyorsa Başla sayfasında okunan yeri değiştir.")
+                } header: {
+                    Heading(text: "Oynarken")
                 }
-                Section("Ücretsiz Apple hesabı") {
+                Section {
                     Text("Uygulama 7 günde bir yeniden yüklenmeli (Sideloadly ile bilgisayardan).")
+                } header: {
+                    Heading(text: "Ücretsiz Apple hesabı")
                 }
-                Section("Gizlilik") {
+                Section {
                     Text("PSN şifren Sony'nin sayfasında kalır. PS5 anahtarları, hesap numaran ve Gemini anahtarın yalnız bu iPhone'da saklanır.")
+                } header: {
+                    Heading(text: "Gizlilik")
                 }
             }
+            .onPaper()
             .navigationTitle("Yardım")
         }
     }
