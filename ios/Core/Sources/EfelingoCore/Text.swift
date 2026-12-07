@@ -134,6 +134,51 @@ extension Array {
     }
 }
 
+/// A text of a whole screen: its wrapped lines joined, in the place of all of them, with the height of one line.
+public struct Block: Equatable {
+    public var text: String
+    public var box: Box
+    public var lineHeight: Float
+    public init(_ text: String, _ box: Box, _ lineHeight: Float) { self.text = text; self.box = box; self.lineHeight = lineHeight }
+}
+
+/// The rows of a whole screen, the wrapped lines of one text joined: a sentence is translated whole, a menu item alone.
+func blocks(_ lines: [Line]) -> [Block] {
+    struct Open {
+        var text: String
+        var box: Box
+        var last: Line
+        var heights: Float
+        var count: Int
+    }
+    var open: [Open] = []
+    for row in rows(lines) {
+        guard let i = open.firstIndex(where: { wraps($0.last, row) }) else {
+            open.append(Open(text: row.text, box: row.box, last: row, heights: row.box.h, count: 1))
+            continue
+        }
+        let text = open[i].text
+        // a word cut in two at the end of the line ("fro-" "zen") is joined whole
+        let cut = text.count > 1 && text.last == "-" && text.dropLast().last?.isLetter == true
+        open[i].text = cut ? String(text.dropLast()) + row.text : "\(text) \(row.text)"
+        open[i].box = open[i].box.union(row.box)
+        open[i].last = row
+        open[i].heights += row.box.h
+        open[i].count += 1
+    }
+    return open.map { Block($0.text, $0.box, $0.heights / Float($0.count)) }
+}
+
+/// `next` goes on with `above`: a long line, a next one just under it, of the same size and over the same place.
+private func wraps(_ above: Line, _ next: Line) -> Bool {
+    if SPACES.split(above.text.trimmed).count < 4 { return false }
+    let low = min(above.box.h, next.box.h)
+    if max(above.box.h, next.box.h) > 1.3 * low { return false }
+    let gap = next.box.y - above.box.bottom
+    if gap < -0.3 * low || gap > 0.6 * low { return false }
+    return min(above.box.right, next.box.right) - max(above.box.x, next.box.x) >= 0.5 * min(above.box.w, next.box.w)
+}
+
 /// Pieces that stand next to each other become rows, from top to bottom.
 func rows(_ lines: [Line]) -> [Line] {
     var rows: [[Line]] = []

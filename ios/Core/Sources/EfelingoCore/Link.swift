@@ -38,12 +38,25 @@ public enum TvLink {
 
     /// A line for the television, with the place and look chosen on the Görünüm page (by default under the English, in
     /// the TV's own look).
+    /// `sheet` is the whole frame blurred, for the Bulanık box.
     public static func subtitle(english: String, turkish: String, box: Box?, code: String, place: Place = Place("below"),
-                                look: Look = Look()) -> [String: Any] {
+                                look: Look = Look(), sheet: Blur? = nil) -> [String: Any] {
         var body: [String: Any] = ["english": english, "turkish": turkish, "place": place.kind, "move": Double(place.move),
                                    "code": code]
         if let b = box { body["box"] = [Double(b.x), Double(b.y), Double(b.w), Double(b.h)] }
+        if let sheet {
+            body["sheet"] = sheet.encode()
+            body["sw"] = sheet.width
+        }
         return look.into(body)
+    }
+
+    /// The Turkish of the whole PS5 screen for the television, for `seconds`; `live` (Her zaman) keeps the subtitle
+    /// under it. No patches take them away.
+    public static func patches(_ patches: [Patch], seconds: Double, live: Bool, code: String) -> [String: Any] {
+        var body: [String: Any] = ["patches": Patches.toJson(patches), "seconds": seconds, "code": code]
+        if live { body["live"] = true }
+        return body
     }
 
     /// Takes the Turkish off the television.
