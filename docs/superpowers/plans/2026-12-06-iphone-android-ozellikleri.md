@@ -21,10 +21,12 @@
    - The place and look of the TV subtitle: drawn TV, "İngilizceyi takip et" or "Sabit yer", size.
    - Colours: background, text and name colours, including "Bulanık".
    - Sent to the TV as on Android (Place, Placing, TalkColors, Link messages).
-3. **0.5 Oyun seç + Ekran hafızası**
-   - games.json with names and terms, and packs.
-   - ScreenMemory: a screen seen before gets its Turkish at once.
-4. **0.6 Ekranı çevir**
+3. **0.5 Oyun seç** (done: commits 379fcfa..24687d8)
+   - games.json (78 games) with names and terms; "Oyun seç" sheet on Başla, "Her oyun" first, with search.
+   - Apple's translation runs through PhoneEngine (the CouchSubs pipeline of Android): sentence by sentence, short sentences with context, names and terms kept behind placeholders, Turkish suffixes rebuilt.
+   - Gemini is told the game, its names and terms. A badly read speaker becomes the game's name. Öğren lines carry the game.
+4. **0.6 Ekranı çevir + Ekran hafızası**
+   - ScreenMemory: a screen seen before gets its Turkish at once (it keeps whole-screen patches, so it comes with the screen translation).
    - Translate the whole PS5 screen (press, or "Her zaman").
    - Show the PS5 picture with the Turkish written over the English (Blur, LiveScreen, ScreenView).
 
@@ -35,7 +37,11 @@
 - **Dark screen at start only with a TV.** "Başlayınca karart" darkens the iPhone at the PS5's first picture only when a television is chosen. Without a TV the Turkish stands on the iPhone, so a black screen would hide it. The "Ekranı karart" button works in both cases.
   - Cost if wrong: someone without a TV who wants the dark screen at start must press the button once.
 - **Lookups never start while a screen draws.** Missing meanings are asked once per line (`.task(id:)`), when a line is recorded, and when Öğren opens (`catchUp`). If asking on every draw failed, the page would draw and ask again in a loop.
-- **No game name on lines yet.** The game choice comes in 0.5, so lines are kept without a game until then.
+- **No game name on lines before 0.5.** Lines kept before 0.5 have no game; from 0.5 on each line carries the chosen game.
+- **Ekran hafızası moves to 0.6.** It keeps whole-screen patches, which only the screen translation of 0.6 makes.
+- **A new game counts from the next line.** Android stops the reading when the game changes; the iPhone reads the chosen game on every line, so the reading goes on.
+  - Cost if wrong: a line asked just before the change may come with the old game's names.
+- **Gemini's terms in a fixed order.** Android sends the first 60 terms in the file's order; Swift's dictionary has no order, so they go sorted. games.json has far fewer than 60 terms per game, so all of them go either way.
 - **Görünüm lives under Bağlantı > Televizyon.** On the iPhone the look only changes the TV's Turkish, so it sits with the TV and not in a sixth tab.
   - Cost if wrong: it is harder to find; Yardım tells where it is.
 - **Bulanık without the picture.** The blurred sheet needs the PS5's colour picture, which comes with 0.6. Until then the TV draws its plain Bulanık box. The drawn TV on the iPhone already shows the blur.
