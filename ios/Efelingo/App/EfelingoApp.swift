@@ -150,7 +150,7 @@ struct StartPage: View {
                             .font(Hand.font(18))
                             .foregroundStyle(Ink.faint)
                     } else {
-                        Text(model.turkish).font(Hand.font(26, bold: true)).foregroundStyle(Ink.blue)
+                        ButtonText.of(model.turkish, letters: Ink.blue, buttons: Ink.green).font(Hand.font(26, bold: true))
                     }
                     if !model.english.isEmpty {
                         Text(model.english).font(Hand.font(16)).foregroundStyle(Ink.pencil)
@@ -544,6 +544,7 @@ struct HelpPage: View {
                     Text("PS5'i aynı anda başka bir Uzaktan Oynatma uygulaması kullanıyorsa Efelingo bağlanamaz; önce onu kapat.")
                     Text("Ekranı çevir: Başlat'tan sonra çıkar. Menü, görev, harita gibi ekrandaki bütün İngilizce yazılar Türkçesiyle bu telefonda (TV seçiliyse televizyonda da) görünür. Bir yazıya dokununca İngilizcesi çıkar.")
                     Text("Her şeyi çevir > Her zaman: ekrandaki yazılar sen basmadan çevrilir, altyazı da sürer. Daha önce çevrilen ekran (ana menü gibi) hafızadan anında gelir. Telefon yetişemezse \"Basınca\"ya dön.")
+                    Text("Kol düğmeleri (R1, R2, R3, L1, L2, L3, ✕, ○, △, □) hiçbir oyunda çevrilmez; olduğu gibi kalır ve ayrı renkte görünür.")
                     Text("Altyazı okunmuyorsa Başla sayfasında okunan yeri değiştir.")
                     Text("Ekranı karart'a basınca iPhone ekranı kararır ama okuma sürer; dokununca açılır.")
                     Text("TV'deki Türkçenin yerini, boyunu ve rengini Görünüm sekmesinden seçersin. Çizilmiş TV'de yazıyı parmağınla kaydırırsın.")

@@ -220,10 +220,20 @@ public func joinTalks(_ lines: [Line]) -> [Line] {
             groups.append([row])
         }
     }
-    return groups.map { group in
-        Line(SPACES.replace(group.map { $0.text.trimmed }.joined(separator: " "), with: " "),
-             group.dropFirst().reduce(group[0].box) { $0.union($1.box) })
+    return groups.flatMap { group -> [Line] in
+        if isMenu(group) { return group }
+        return [Line(SPACES.replace(group.map { $0.text.trimmed }.joined(separator: " "), with: " "),
+                     group.dropFirst().reduce(group[0].box) { $0.union($1.box) })]
     }.filter { isTalk($0.text, $0.box) }
+}
+
+/// Rows of a menu one under the other ("Continue", "New Game", "Quit to Desktop"): short, each starting with a capital,
+/// none ending like speech. They are no talk together; the whole screen translates them one by one.
+private func isMenu(_ rows: [Line]) -> Bool {
+    rows.count >= 2 && rows.allSatisfy { row in
+        let text = row.text.trimmed
+        return SPACES.split(text).count <= 3 && text.first?.isUppercase == true && !END.containsMatch(in: text)
+    }
 }
 
 /// Tells whether a picture, given as small gray cells, differs from the last changed one.

@@ -38,8 +38,10 @@ public final class LiveScreen {
     /// The texts worth a patch: words, not Turkish, and not the subtitles, which get their own Turkish below. The
     /// wrapped lines of one text come as one, so it is translated whole and its Turkish fills the same place.
     public func texts(_ found: [Line], talks: [Line]) -> [Block] {
-        Array(blocks(found.filter { line in
-            line.text.filter(\.isLetter).count >= 3 && !looksTurkish(line.text) && !talks.contains { $0.box.overlap(line.box) > 0.3 }
+        // `talks` are all the lines read where the subtitles stand; a menu or a hint there is no talk and stays here
+        let said = joinTalks(talks)
+        return Array(blocks(found.filter { line in
+            line.text.filter(\.isLetter).count >= 3 && !looksTurkish(line.text) && !said.contains { $0.box.overlap(line.box) > 0.3 }
         }).prefix(Patches.MOST))
     }
 

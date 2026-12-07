@@ -36,6 +36,11 @@ public enum PatchLook {
         return under < 0.4 ? 0xFFFF_FFFF : DARK
     }
 
+    /// The controller's buttons in the Turkish ("R3", "✕"): amber on light letters, a deep amber on dark ones.
+    public static func buttons(_ patch: Patch, english: Bool = false) -> UInt32 {
+        luminance(letters(patch, english: english)) > 0.5 ? 0xFFFF_B230 : 0xFFA3_480A
+    }
+
     /// The letters' height as a share of the picture's height: the game's own, never huge.
     public static func letterShare(_ patch: Patch) -> Float {
         patch.lineHeight > 0 ? min(patch.lineHeight * 0.88, 0.06) : min(patch.box.h, 0.05)

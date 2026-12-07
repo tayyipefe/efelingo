@@ -127,11 +127,12 @@ enum PatchPainter {
         let text = english && !patch.english.isEmpty ? patch.english : patch.turkish
         let area = rect(frame, patch.box)
         let letters = Color(argb: PatchLook.letters(patch, english: english))
+        let buttons = Color(argb: PatchLook.buttons(patch, english: english))
         let widest = max(area.width * 1.15, frame.height * 0.12)
         // the game's letter size; smaller while the Turkish does not fit
         var size = max(CGFloat(PatchLook.letterShare(patch)) * frame.height, 6)
         func resolve() -> GraphicsContext.ResolvedText {
-            context.resolve(Text(text).font(.system(size: size, weight: .medium)).foregroundColor(letters))
+            context.resolve(ButtonText.of(text, letters: letters, buttons: buttons).font(.system(size: size, weight: .medium)))
         }
         var written = resolve()
         var measured = written.measure(in: CGSize(width: widest, height: .greatestFiniteMagnitude))
@@ -196,6 +197,15 @@ enum PatchPainter {
     }
 }
 
+/// A Turkish text with the controller's buttons in it ("R3", "✕") in their own colour.
+enum ButtonText {
+    static func of(_ text: String, letters: Color, buttons: Color) -> Text {
+        ButtonNames.pieces(text).reduce(Text(verbatim: "")) { whole, piece in
+            whole + Text(verbatim: piece.text).foregroundColor(piece.button ? buttons : letters)
+        }
+    }
+}
+
 /// The soft pictures of the blurs, made once each.
 enum BlurPictures {
     private static let SCALE = 4
@@ -229,7 +239,7 @@ struct LiveTexts: View {
             Heading(text: "Ekrandaki yazılar")
             ForEach(Array(model.livePatches.prefix(12).enumerated()), id: \.offset) { _, patch in
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(patch.turkish).font(Hand.font(19, bold: true)).foregroundStyle(Ink.blue)
+                    ButtonText.of(patch.turkish, letters: Ink.blue, buttons: Ink.green).font(Hand.font(19, bold: true))
                     if !patch.english.isEmpty {
                         Text(patch.english).font(Hand.font(14)).foregroundStyle(Ink.pencil)
                     }
