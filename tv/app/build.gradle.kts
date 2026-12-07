@@ -2,6 +2,12 @@ plugins {
     id("com.android.application")
 }
 
+// Google Play's upload key: made once by Play-Anahtari.ps1 outside this folder; Play-Derle.ps1 asks its password and
+// hands it over in EFELINGO_PLAY_PASS only for that build. Neither the key nor the password is ever written here.
+val uploadKey = file(providers.environmentVariable("EFELINGO_PLAY_KEYSTORE").orNull
+    ?: (System.getProperty("user.home") + "/.efelingo/play-yukleme.jks"))
+val uploadPassword: String? = providers.environmentVariable("EFELINGO_PLAY_PASS").orNull
+
 android {
     namespace = "com.efe.altyazitr"
     compileSdk = 36
@@ -11,6 +17,14 @@ android {
         targetSdk = 36
         versionCode = 7
         versionName = "1.6"
+    }
+    signingConfigs {
+        create("upload") {
+            storeFile = uploadKey
+            storePassword = uploadPassword
+            keyAlias = "efelingo"
+            keyPassword = uploadPassword
+        }
     }
     buildTypes {
         debug {
@@ -35,6 +49,19 @@ android {
                 }
             }
         }
+        // Google Play: the phone build (same manifest, so no key service either), as a bundle signed with the upload
+        // key; Google signs what reaches the phones. Without the key and its password the bundle stays unsigned.
+        create("play") {
+            isMinifyEnabled = false
+            signingConfig = if (uploadKey.isFile && uploadPassword != null) signingConfigs.getByName("upload") else null
+            ndk { abiFilters += listOf("arm64-v8a") }
+            externalNativeBuild {
+                cmake {
+                    arguments += listOf("-DEFELINGO_PLAY=ON")
+                    targets += listOf("efelingo-play")
+                }
+            }
+        }
     }
     ndkVersion = "27.0.12077973"
     externalNativeBuild {
@@ -45,6 +72,7 @@ android {
     }
     sourceSets {
         getByName("main") { assets.directories.add(rootProject.file("../pc/packs").path) }
+        getByName("play") { manifest.srcFile("src/phone/AndroidManifest.xml") }
     }
     packaging { jniLibs { useLegacyPackaging = true } }   // a smaller file for the memory stick
     compileOptions {
