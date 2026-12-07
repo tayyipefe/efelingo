@@ -53,6 +53,19 @@ final class AppModel: ObservableObject {
     }
     private var brightness: CGFloat = 0.5
 
+    // the whole screen (Ekranı çevir, Her zaman)
+    /// "Her zaman": the whole screen is translated by itself; otherwise only on Ekranı çevir.
+    @Published var wholeAlways: Bool { didSet { settings.wholeAlways = wholeAlways } }
+    /// The picture asked with Ekranı çevir and its Turkish; nil while it is awaited.
+    @Published private(set) var screen: GameScreen?
+    @Published private(set) var screenAsked = false
+    @Published var screenOpen = false
+    /// Her zaman: the texts on the screen now, and whether the phone keeps up.
+    @Published private(set) var livePatches: [Patch] = []
+    @Published private(set) var liveSlow = false
+    /// The translations and screens kept on this iPhone; nil while counted.
+    @Published private(set) var memory: MemoryFiles.Tally?
+
     /// One line for the person after an action (a pairing, a sign-in, a search), nil when there is nothing to say.
     @Published var message: String?
 
@@ -70,6 +83,7 @@ final class AppModel: ObservableObject {
         area = settings.area
         dimOnStart = settings.dimOnStart
         tvLook = settings.tvLook
+        wholeAlways = settings.wholeAlways
         game = settings.game
         Games.shared.choose(settings.game)
         refreshLink()
@@ -103,6 +117,19 @@ final class AppModel: ObservableObject {
                 guard let self, self.running, self.dimOnStart, !self.settings.tv.isEmpty else { return }
                 self.dim()
             }
+        }, screened: { [weak self] screen in
+            self?.onMain {
+                guard let self, self.running else { return }
+                // a picture closed before its Turkish came is not kept
+                if self.screenOpen { self.screen = screen }
+                self.screenAsked = false
+            }
+        }, liveShown: { [weak self] patches, slow in
+            self?.onMain {
+                guard let self, self.running else { return }
+                self.livePatches = patches
+                self.liveSlow = slow
+            }
         })
         guard eye.start() else { return }
         self.eye = eye
@@ -118,8 +145,57 @@ final class AppModel: ObservableObject {
         running = false
         english = ""
         turkish = ""
+        screenOpen = false
+        screen = nil
+        screenAsked = false
+        livePatches = []
+        liveSlow = false
         status = "Durdu."
         UIApplication.shared.isIdleTimerDisabled = false
+    }
+
+    // MARK: Ekranı çevir
+
+    /// The PS5's picture now, with every English text on it in Turkish, here (and on the television).
+    func translateScreen() {
+        guard running, let eye else { return }
+        if screenAsked { screenOpen = true; return }
+        guard eye.askWhole() else {
+            message = "PS5'in görüntüsü daha gelmedi. Biraz bekle, sonra yeniden bas."
+            return
+        }
+        wake()
+        screenAsked = true
+        screenOpen = true
+    }
+
+    func closeScreen() {
+        screenOpen = false
+        screen = nil
+        if !screenAsked { eye?.hideScreenOnTv() }
+    }
+
+    // MARK: Hafıza
+
+    private var memoryFolder: URL { FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0] }
+
+    func countMemory() {
+        let folder = memoryFolder
+        DispatchQueue.global(qos: .utility).async { [self] in
+            let tally = MemoryFiles.tally(folder)
+            onMain { [self] in memory = tally }
+        }
+    }
+
+    /// Every translation and screen kept on this iPhone is forgotten; the Öğren notebook stays.
+    func clearMemory() {
+        guard !running else {
+            message = "Hafızayı silmek için önce Başla'da Durdur'a bas."
+            return
+        }
+        MemoryFiles.clear(memoryFolder)
+        memory = MemoryFiles.Tally(translations: 0, screens: 0)
+        message = "Hafıza silindi."
     }
 
     // MARK: the screen

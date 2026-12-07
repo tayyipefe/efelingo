@@ -158,6 +158,8 @@ struct StartPage: View {
                 .padding(.top, 6)
                 .frame(maxWidth: .infinity, minHeight: 130, alignment: .topLeading)
 
+                if model.running && !model.livePatches.isEmpty { LiveTexts() }
+
                 StickyNote {
                     HStack(alignment: .top, spacing: 10) {
                         Circle()
@@ -210,6 +212,17 @@ struct StartPage: View {
                     .disabled(model.running)
                 }
 
+                VStack(alignment: .leading, spacing: 10) {
+                    Heading(text: "Her şeyi çevir")
+                    HStack(spacing: 8) {
+                        Chip(text: "Basınca", chosen: !model.wholeAlways) { model.wholeAlways = false }
+                        Chip(text: "Her zaman", chosen: model.wholeAlways) { model.wholeAlways = true }
+                    }
+                    Hint(text: model.wholeAlways
+                         ? "Menüler, görevler, ekrandaki bütün yazılar kendiliğinden çevrilir; altyazı da sürer. Telefon yetişemezse \"Basınca\"ya dön."
+                         : "Ekranın tamamı yalnız \"Ekranı çevir\"e basınca çevrilir. Düğmesi Başlat'tan sonra çıkar.")
+                }
+
                 VStack(alignment: .leading, spacing: 4) {
                     Toggle(isOn: $model.dimOnStart) {
                         Text("Başlayınca ekranı karart").font(Hand.font(17)).foregroundStyle(Ink.pencil)
@@ -234,6 +247,26 @@ struct StartPage: View {
                 .disabled(!model.running && !model.ready)
 
                 if model.running {
+                    Button {
+                        model.translateScreen()
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "text.viewfinder")
+                                .font(.system(size: 22, weight: .bold))
+                                .foregroundStyle(Ink.blue)
+                            Text("Ekranı çevir")
+                                .font(Hand.font(26, bold: true))
+                                .foregroundStyle(Ink.blue)
+                        }
+                    }
+                    .buttonStyle(MarkerButtonStyle(on: false))
+                    Hint(text: "PS5'in ekranındaki bütün İngilizce yazılar (menü, görev, harita) Türkçesiyle burada görünür" +
+                         (model.settings.tv.isEmpty ? "." : ", televizyonda da."))
+                    if model.liveSlow {
+                        Text("Her şeyi çevir bu telefonu yoruyor. Yavaşsa \"Basınca\" seç.")
+                            .font(Hand.font(16, bold: true))
+                            .foregroundStyle(Ink.red)
+                    }
                     Chip(text: "Ekranı karart", chosen: false) { model.dim() }
                     Hint(text: "Oynarken Efelingo açık ve önde kalsın; iPhone kilitlenince okuma durur.")
                 }
@@ -249,6 +282,9 @@ struct StartPage: View {
             .padding(.bottom, 16)
         }
         .background(Paper())
+        .fullScreenCover(isPresented: $model.screenOpen) {
+            ScreenSheet().environmentObject(model)
+        }
     }
 }
 
@@ -408,6 +444,15 @@ struct LinkPage: View {
 struct TranslatePage: View {
     @EnvironmentObject private var model: AppModel
     @State private var key = ""
+    @State private var confirmClear = false
+
+    private var memoryText: String {
+        guard let count = model.memory else { return "Hafıza sayılıyor..." }
+        if count.translations == 0 && count.screens == 0 {
+            return "Hafıza boş. Çevrilen her yazı bu cihazda saklanır, bir daha anında gelir."
+        }
+        return "Hafızada yaklaşık \(count.translations) çeviri ve \(count.screens) ekran var. Hepsi bu cihazda; aynısı bir daha anında gelir."
+    }
 
     var body: some View {
         NavigationStack {
@@ -454,11 +499,29 @@ struct TranslatePage: View {
                 } header: {
                     Heading(text: "Gemini")
                 } footer: {
-                    Hint(text: "Anahtar yalnız bu iPhone'da saklanır. Google'a yalnız altyazı yazısı gider, ekran görüntüsü gitmez.")
+                    Hint(text: "Anahtar yalnız bu iPhone'da saklanır. Google'a yalnız yazılar gider, ekran görüntüsü gitmez.")
+                }
+
+                Section {
+                    Text(memoryText).font(Hand.font(16)).foregroundStyle(Ink.pencil)
+                    if let count = model.memory, count.translations + count.screens > 0 {
+                        Button("Hafızayı sil", role: .destructive) { confirmClear = true }
+                            .disabled(model.running)
+                    }
+                } header: {
+                    Heading(text: "Hafıza")
+                } footer: {
+                    Hint(text: model.running ? "Silmek için önce Başla'da Durdur'a bas." : "Öğren defteri silinmez.")
                 }
             }
             .onPaper()
             .navigationTitle("Çeviri")
+            .onAppear { model.countMemory() }
+            .alert("Hafızadaki bütün çeviriler ve ekranlar silinsin mi? Öğren defteri kalır. Geri alınamaz.",
+                   isPresented: $confirmClear) {
+                Button("Sil", role: .destructive) { model.clearMemory() }
+                Button("Vazgeç", role: .cancel) {}
+            }
         }
     }
 }
@@ -488,6 +551,8 @@ struct HelpPage: View {
                     Text("Başla > Oyun'dan oynadığın oyunu seç: kişi ve yer adları İngilizce kalır, oyunun terimleri doğru çevrilir. Listede yoksa \"Her oyun\" ile de çalışır.")
                     Text("Efelingo açık ve önde kalsın. iPhone kilitlenirse ya da başka uygulamaya geçersen okuma durur.")
                     Text("PS5'i aynı anda başka bir Uzaktan Oynatma uygulaması kullanıyorsa Efelingo bağlanamaz; önce onu kapat.")
+                    Text("Ekranı çevir: Başlat'tan sonra çıkar. Menü, görev, harita gibi ekrandaki bütün İngilizce yazılar Türkçesiyle bu telefonda (TV seçiliyse televizyonda da) görünür. Bir yazıya dokununca İngilizcesi çıkar.")
+                    Text("Her şeyi çevir > Her zaman: ekrandaki yazılar sen basmadan çevrilir, altyazı da sürer. Daha önce çevrilen ekran (ana menü gibi) hafızadan anında gelir. Telefon yetişemezse \"Basınca\"ya dön.")
                     Text("Altyazı okunmuyorsa Başla sayfasında okunan yeri değiştir.")
                     Text("Ekranı karart'a basınca iPhone ekranı kararır ama okuma sürer; dokununca açılır.")
                     Text("TV'deki Türkçenin yerini, boyunu ve rengini Bağlantı > TV'deki yazının görünüşü'nden seçersin.")
@@ -508,6 +573,7 @@ struct HelpPage: View {
                 }
                 Section {
                     Text("PSN şifren Sony'nin sayfasında kalır. PS5 anahtarları, hesap numaran ve Gemini anahtarın yalnız bu iPhone'da saklanır.")
+                    Text("Ekranı çevir'de yalnız yazılar çevrilir; PS5'in görüntüsü telefondan çıkmaz ve saklanmaz.")
                 } header: {
                     Heading(text: "Gizlilik")
                 }
