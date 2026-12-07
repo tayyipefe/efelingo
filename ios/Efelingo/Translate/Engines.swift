@@ -31,19 +31,42 @@ private func send(_ request: URLRequest) throws -> (Data, Int) {
 final class GeminiEngine: Engine {
     let name = "Gemini"
     private let key: String
+    /// The game chosen now: its names are not translated, its terms are.
+    private let pack: () -> GamePack
 
-    init(key: String) { self.key = key }
+    init(key: String, pack: @escaping () -> GamePack) {
+        self.key = key
+        self.pack = pack
+    }
 
     func translate(_ texts: [String]) throws -> [String?] {
         var request = URLRequest(url: URL(string: GeminiRequest.URL_TEXT)!, timeoutInterval: 9)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(key, forHTTPHeaderField: "x-goog-api-key")
-        request.httpBody = GeminiRequest.body(texts)
+        request.httpBody = GeminiRequest.body(texts, pack: pack())
         let (data, status) = try send(request)
         if status != 200 { throw EngineProblem.refused(status) }
         return try GeminiRequest.parse(data, count: texts.count)
     }
+}
+
+/// Apple's translation used the way the Android phone uses ML Kit: one sentence at a time, for PhoneEngine.
+enum AppleMachine {
+    static func translate(_ text: String) throws -> String {
+        guard let answer = try AppleEngine(kept: false).translate([text]).first ?? nil else { throw EngineProblem.unreachable }
+        return answer
+    }
+}
+
+/// An engine that only stands in for the chosen one: its answers are not kept.
+final class Unkept: Engine {
+    let name = ROUGH
+    private let engine: Engine
+
+    init(_ engine: Engine) { self.engine = engine }
+
+    func translate(_ texts: [String]) throws -> [String?] { try engine.translate(texts) }
 }
 
 /// Apple's translation inside the iPhone (iOS 18 and later). Its session lives in a SwiftUI view (AppleTranslationHost);

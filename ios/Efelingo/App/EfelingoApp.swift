@@ -118,6 +118,7 @@ struct MessageSection: View {
 
 struct StartPage: View {
     @EnvironmentObject private var model: AppModel
+    @State private var pickingGame = false
 
     private struct Area {
         let tag: String
@@ -173,6 +174,31 @@ struct StartPage: View {
                         }
                     }
                 }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Heading(text: "Oyun")
+                    Button {
+                        pickingGame = true
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "gamecontroller").foregroundStyle(Ink.blue)
+                            Text(model.game.isEmpty ? "Her oyun" : model.game)
+                                .font(Hand.font(20, bold: true))
+                                .foregroundStyle(Ink.blue)
+                                .multilineTextAlignment(.leading)
+                            Spacer(minLength: 8)
+                            Text("Seç").font(Hand.font(16)).foregroundStyle(Ink.pencil)
+                            Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Ink.faint)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Oyun: \(model.game.isEmpty ? "Her oyun" : model.game). Değiştirmek için dokun.")
+                    Hint(text: model.game.isEmpty
+                         ? "Oyununu seçersen kişi ve yer adları çevrilmez, oyunun terimleri doğru çevrilir."
+                         : "Bu oyunun kişi ve yer adları çevrilmez, terimleri doğru çevrilir.")
+                }
+                .sheet(isPresented: $pickingGame) { GamePicker() }
 
                 VStack(alignment: .leading, spacing: 10) {
                     Heading(text: "Okunan yer")
@@ -459,6 +485,7 @@ struct HelpPage: View {
                     Heading(text: "Bağlanmıyorsa")
                 }
                 Section {
+                    Text("Başla > Oyun'dan oynadığın oyunu seç: kişi ve yer adları İngilizce kalır, oyunun terimleri doğru çevrilir. Listede yoksa \"Her oyun\" ile de çalışır.")
                     Text("Efelingo açık ve önde kalsın. iPhone kilitlenirse ya da başka uygulamaya geçersen okuma durur.")
                     Text("PS5'i aynı anda başka bir Uzaktan Oynatma uygulaması kullanıyorsa Efelingo bağlanamaz; önce onu kapat.")
                     Text("Altyazı okunmuyorsa Başla sayfasında okunan yeri değiştir.")

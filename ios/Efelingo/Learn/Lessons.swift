@@ -36,8 +36,8 @@ final class Lessons: ObservableObject {
     }
 
     /// A line the game said with its Turkish (from any thread); its words are looked up.
-    func record(english: String, turkish: String) {
-        guard book.record(english, turkish) else { return }
+    func record(english: String, turkish: String, game: String = "") {
+        guard book.record(english, turkish, game: game) else { return }
         want(LessonBook.lastWords(english))
         changed()
     }
@@ -99,7 +99,7 @@ final class Lessons: ObservableObject {
             DispatchQueue.main.sync { AppleEngine.open() }
             return AppleEngine(kept: true)
         }
-        return gemini ? GeminiEngine(key: settings.geminiKey) : nil
+        return gemini ? GeminiEngine(key: settings.geminiKey, pack: { Games.shared.current }) : nil
     }
 
     private func forget(_ keys: [String]) {

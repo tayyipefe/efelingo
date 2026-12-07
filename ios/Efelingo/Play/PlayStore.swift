@@ -83,6 +83,12 @@ final class Settings {
         set { defaults.set(newValue, forKey: "area") }
     }
 
+    /// The game chosen on "Oyun seç" (its name in games.json); "" is every game.
+    var game: String {
+        get { defaults.string(forKey: "game") ?? "" }
+        set { defaults.set(newValue, forKey: "game") }
+    }
+
     /// The screen turns black at the PS5's first picture (a touch wakes it), as "Başlayınca karart" on Android.
     var dimOnStart: Bool {
         get { defaults.object(forKey: "dimOnStart") as? Bool ?? true }

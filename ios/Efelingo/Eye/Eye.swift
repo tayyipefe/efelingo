@@ -47,10 +47,12 @@ final class Eye {
         tvTarget = TvLink.address(settings.tv)
         tvCode = settings.tvCode
         let order = engineOrder(settings.translator, laptopSet: false, geminiKeySet: !settings.geminiKey.isEmpty)
+        // Apple's translation goes sentence by sentence and keeps the chosen game's names and terms, as ML Kit on Android
+        let phone = PhoneEngine(machine: AppleMachine.translate, glossary: { Games.shared.currentGlossary })
         let engines: [Engine] = order.compactMap { kind in
             switch kind {
-            case "gemini": return GeminiEngine(key: settings.geminiKey)
-            case "phone": return AppleEngine.supported ? AppleEngine(kept: order.first == "phone") : nil
+            case "gemini": return GeminiEngine(key: settings.geminiKey, pack: { Games.shared.current })
+            case "phone": return AppleEngine.supported ? (order.count == 1 ? phone as Engine : Unkept(phone)) : nil
             default: return nil
             }
         }
@@ -181,7 +183,7 @@ final class Eye {
             if let shown, !text.isEmpty, text != studied {
                 // the line goes to the lesson book with its words, as on the Android phone
                 studied = text
-                Lessons.shared.record(english: shown.english, turkish: text)
+                Lessons.shared.record(english: shown.english, turkish: text, game: Games.shared.current.game)
             }
             sendToTv(shown, text)
             Thread.sleep(forTimeInterval: 0.08)
@@ -190,7 +192,8 @@ final class Eye {
 
     private func ask(_ talk: Talk) {
         let version = talk.version
-        let english = talk.english
+        // a speaker read badly ("CAI - Run") becomes the game's name ("Cal: Run"), as on Android
+        let english = Games.shared.current.fixSpeaker(talk.english)
         let begun = now()
         pool.async { [self] in
             let answer = translator.translate(english)

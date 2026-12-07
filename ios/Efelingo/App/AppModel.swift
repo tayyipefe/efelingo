@@ -44,6 +44,13 @@ final class AppModel: ObservableObject {
     // the screen
     @Published private(set) var dark = false
     @Published var dimOnStart: Bool { didSet { settings.dimOnStart = dimOnStart } }
+    /// The game chosen; the reading uses it from the next line on, also while it runs.
+    @Published var game: String {
+        didSet {
+            settings.game = game
+            Games.shared.choose(game)
+        }
+    }
     private var brightness: CGFloat = 0.5
 
     /// One line for the person after an action (a pairing, a sign-in, a search), nil when there is nothing to say.
@@ -63,6 +70,8 @@ final class AppModel: ObservableObject {
         area = settings.area
         dimOnStart = settings.dimOnStart
         tvLook = settings.tvLook
+        game = settings.game
+        Games.shared.choose(settings.game)
         refreshLink()
     }
 
