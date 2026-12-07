@@ -89,6 +89,12 @@ final class Settings {
         set { defaults.set(newValue, forKey: "game") }
     }
 
+    /// Her şeyi çevir: false is "Basınca" (the whole screen only on Ekranı çevir), true is "Her zaman" (by itself).
+    var wholeAlways: Bool {
+        get { defaults.bool(forKey: "wholeAlways") }
+        set { defaults.set(newValue, forKey: "wholeAlways") }
+    }
+
     /// The screen turns black at the PS5's first picture (a touch wakes it), as "Başlayınca karart" on Android.
     var dimOnStart: Bool {
         get { defaults.object(forKey: "dimOnStart") as? Bool ?? true }
