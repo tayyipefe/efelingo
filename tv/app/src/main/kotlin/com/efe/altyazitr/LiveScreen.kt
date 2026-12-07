@@ -26,9 +26,13 @@ class LiveScreen(private val every: Double = EVERY, private val keep: Double = K
      * The texts worth a patch: words, not Turkish, and not the subtitles, which get their own Turkish below. The
      * wrapped lines of one text come as one, so it is translated whole and its Turkish fills the same place.
      */
-    fun texts(found: List<Line>, talks: List<Line>): List<Block> = blocks(found.filter { line ->
-        line.text.count(Char::isLetter) >= 3 && !looksTurkish(line.text) && talks.none { it.box.overlap(line.box) > 0.3f }
-    }).take(Patches.MOST)
+    fun texts(found: List<Line>, talks: List<Line>): List<Block> {
+        // [talks] are all the lines read where the subtitles stand; a menu or a hint there is no talk and stays here
+        val said = joinTalks(talks)
+        return blocks(found.filter { line ->
+            line.text.count(Char::isLetter) >= 3 && !looksTurkish(line.text) && said.none { it.box.overlap(line.box) > 0.3f }
+        }).take(Patches.MOST)
+    }
 
     /** Whether [patches] go out now. */
     fun send(now: Double, patches: List<Patch>): Boolean {

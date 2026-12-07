@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.text.TextPaint
+import com.efe.altyazitr.steady.ButtonNames
 import kotlin.math.max
 
 /** Draws one Turkish talk in its box: over the game, and on the drawn television of the Görünüm page. */
@@ -96,7 +97,7 @@ object TalkPainter {
                 write(c, head, x, y, paint, edged)
             }
             paint.color = if (style.paper) Sketch.BLUE else TalkColors.text(style.text)
-            write(c, text.substring(head.length), x + Sketch.measure(paint, head), y, paint, edged)
+            write(c, text.substring(head.length), x + Sketch.measure(paint, head), y, paint, edged, TalkColors.button(style.text, style.paper))
             y += step
         }
         small.color = if (style.paper) Sketch.FAINT else Color.argb(215, 230, 232, 238)
@@ -108,8 +109,11 @@ object TalkPainter {
         return box
     }
 
-    /** With [edged] the letters are first drawn as a thick dark outline, then filled in their own colour. */
-    private fun write(c: Canvas, text: String, x: Float, y: Float, paint: TextPaint, edged: Boolean) {
+    /**
+     * With [edged] the letters are first drawn as a thick dark outline, then filled in their own colour; the
+     * controller's buttons in [button].
+     */
+    private fun write(c: Canvas, text: String, x: Float, y: Float, paint: TextPaint, edged: Boolean, button: Int? = null) {
         if (edged) {
             val outline = TextPaint(paint).apply {
                 style = Paint.Style.STROKE
@@ -120,6 +124,18 @@ object TalkPainter {
             }
             Sketch.write(c, text, x, y, outline)
         }
-        Sketch.write(c, text, x, y, paint)
+        if (button == null) Sketch.write(c, text, x, y, paint) else writeButtons(c, text, x, y, paint, button)
+    }
+
+    /** [text] in [paint]'s colour with the controller's buttons in it ("R3", "✕") in [button]. */
+    fun writeButtons(c: Canvas, text: String, x: Float, y: Float, paint: TextPaint, button: Int) {
+        val own = paint.color
+        var at = x
+        for (piece in ButtonNames.pieces(text)) {
+            paint.color = if (piece.button) button else own
+            Sketch.write(c, piece.text, at, y, paint)
+            at += Sketch.measure(paint, piece.text)
+        }
+        paint.color = own
     }
 }

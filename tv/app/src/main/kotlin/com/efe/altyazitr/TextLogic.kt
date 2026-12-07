@@ -178,9 +178,19 @@ fun joinTalks(lines: List<Line>): List<Line> {
             max(row.box.h, above.box.h) < SAME_SIZE * min(row.box.h, above.box.h)
         if (group != null && near && splitSpeaker(row.text).first == null) group += row else groups += mutableListOf(row)
     }
-    return groups.map { g ->
-        Line(g.joinToString(" ") { it.text.trim() }.replace(Regex("\\s+"), " "), g.map { it.box }.reduce(Box::union))
+    return groups.flatMap { g ->
+        if (isMenu(g)) g
+        else listOf(Line(g.joinToString(" ") { it.text.trim() }.replace(Regex("\\s+"), " "), g.map { it.box }.reduce(Box::union)))
     }.filter { isTalk(it.text, it.box) }
+}
+
+/**
+ * Rows of a menu one under the other ("Continue", "New Game", "Quit to Desktop"): short, each starting with a capital,
+ * none ending like speech. They are no talk together; the whole screen translates them one by one.
+ */
+private fun isMenu(rows: List<Line>): Boolean = rows.size >= 2 && rows.all { row ->
+    val text = row.text.trim()
+    text.split(Regex("\\s+")).size <= 3 && text.first().isUpperCase() && !END.containsMatchIn(text)
 }
 
 /** Tells whether a picture, given as small gray cells, differs from the last changed one. */

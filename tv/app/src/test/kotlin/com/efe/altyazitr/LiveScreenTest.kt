@@ -46,6 +46,17 @@ class LiveScreenTest {
         assertEquals(listOf("Continue"), LiveScreen().texts(found, listOf(talk)).map { it.text })
     }
 
+    @Test fun theMenuInTheSubtitlesPlaceIsTranslatedToo() {
+        // a main menu low on the screen is read with the subtitles, but nobody says it
+        val items = listOf(
+            Line("Continue", Box(0.42f, 0.66f, 0.16f, 0.04f)),
+            Line("New Game", Box(0.42f, 0.74f, 0.16f, 0.04f)),
+            Line("Options", Box(0.42f, 0.82f, 0.16f, 0.04f)),
+            Line("R3 Meditate", Box(0.05f, 0.9f, 0.12f, 0.03f)),
+        )
+        assertEquals(listOf("Continue", "New Game", "Options", "R3 Meditate"), LiveScreen().texts(items, items).map { it.text })
+    }
+
     @Test fun shortAndTurkishTextsAreLeftOut() {
         val found = listOf(
             Line("OK", Box(0.1f, 0.1f, 0.05f, 0.04f)),

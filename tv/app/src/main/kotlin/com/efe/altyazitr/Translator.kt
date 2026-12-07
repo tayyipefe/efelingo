@@ -1,5 +1,6 @@
 package com.efe.altyazitr
 
+import com.efe.altyazitr.steady.ButtonNames
 import org.json.JSONObject
 import java.io.File
 
@@ -81,27 +82,33 @@ class Translator(
     fun translate(texts: List<String>): List<Answer?> {
         val out = arrayOfNulls<Answer>(texts.size)
         val parts = texts.map { splitSpeaker(pack.fixSpeaker(it)) }
-        fun whole(n: Int, body: String) = parts[n].first?.let { "$it: $body" } ?: body
+        // the controller's buttons are never translated: those in front of the words do not even go ("R3 Meditate")
+        val words = parts.map { ButtonNames.split(it.second) }
+        fun whole(n: Int, body: String): String {
+            val said = ButtonNames.keep(words[n].body, body).let { if (words[n].lead.isEmpty()) it else "${words[n].lead} $it" }
+            return parts[n].first?.let { "$it: $said" } ?: said
+        }
         for (n in texts.indices) {
-            val body = parts[n].second
+            val body = words[n].body
+            if (body.isEmpty()) continue           // only buttons: nothing to translate
             out[n] = pack.find(body)?.let { Answer(whole(n, it), "Paket") }
                 ?: cache.get(body)?.let { Answer(whole(n, it), "Bellek") }
         }
         for (engine in engines) {
-            val open = texts.indices.filter { out[it] == null }
+            val open = texts.indices.filter { out[it] == null && words[it].body.isNotEmpty() }
             if (open.isEmpty()) break
             synchronized(restsUntil) { if (clock() < (restsUntil[engine.name] ?: 0.0)) null else true } ?: continue
             val answers = try {
-                engine.translate(open.map { parts[it].second })
+                engine.translate(open.map { words[it].body })
             } catch (problem: Exception) {
                 synchronized(restsUntil) { restsUntil[engine.name] = clock() + REST }
                 continue
             }
             for ((n, answer) in open.zip(answers)) {
-                val body = parts[n].second
+                val body = words[n].body
                 if (answer == null || !differs(answer, body)) continue
                 out[n] = Answer(whole(n, answer.trim()), engine.name)
-                if (engine.name != ROUGH) cache.put(body, answer.trim())
+                if (engine.name != ROUGH) cache.put(body, ButtonNames.keep(body, answer.trim()))
             }
         }
         return out.toList()

@@ -106,7 +106,9 @@ object PatchPainter {
         }
         if (english) c.drawRoundRect(box, 6f, 6f, Sketch.pen(Sketch.GOLD, 3f))
         var y = area.centerY() - tall / 2 - paint.fontMetrics.ascent
-        for (line in lines) { Sketch.write(c, line, area.left, y, paint); y += paint.fontSpacing }
+        // the controller's buttons stand out: amber on light letters, a deep amber on dark ones
+        val button = if (Color.luminance(paint.color) > 0.5f) BUTTON_LIGHT else BUTTON_DARK
+        for (line in lines) { TalkPainter.writeButtons(c, line, area.left, y, paint, button); y += paint.fontSpacing }
     }
 
     /**
@@ -131,6 +133,8 @@ object PatchPainter {
     }
 
     private const val OPAQUE = 0xFF shl 24
+    private const val BUTTON_LIGHT = 0xFFFFB230.toInt()
+    private const val BUTTON_DARK = 0xFFA3480A.toInt()
 
     /** Where [patch] was drawn on [frame], roughly: for a finger. */
     fun spot(frame: RectF, patch: Patch) = RectF(frame.left + patch.box.x * frame.width() - 8, frame.top + patch.box.y * frame.height() - 8,

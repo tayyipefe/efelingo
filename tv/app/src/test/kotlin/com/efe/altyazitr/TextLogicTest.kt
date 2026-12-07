@@ -64,6 +64,22 @@ class TextLogicTest {
         assertEquals(listOf("I have a bad feeling about this."), joinTalks(lines).map { it.text })
     }
 
+    @Test fun aMenuUnderTheMiddleIsNoTalk() {
+        val lines = listOf(
+            Line("Continue", Box(0.42f, 0.66f, 0.16f, 0.04f)),
+            Line("New Game", Box(0.42f, 0.71f, 0.16f, 0.04f)),
+            Line("Load Game", Box(0.42f, 0.76f, 0.16f, 0.04f)),
+            Line("Quit to Desktop", Box(0.42f, 0.81f, 0.16f, 0.04f)))
+        assertEquals(emptyList<String>(), joinTalks(lines).map { it.text })
+    }
+
+    @Test fun twoShortRowsThatAreSaidStayOneTalk() {
+        val lines = listOf(
+            Line("Where are you?", Box(0.42f, 0.85f, 0.16f, 0.04f)),
+            Line("Over here!", Box(0.44f, 0.90f, 0.12f, 0.04f)))
+        assertEquals(listOf("Where are you? Over here!"), joinTalks(lines).map { it.text })
+    }
+
     @Test fun aShortSecondRowBelongsToTheTalk() {
         val lines = listOf(
             Line("You know what they say: you can never have", Box(0.3f, 0.85f, 0.4f, 0.04f)),

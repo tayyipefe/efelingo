@@ -37,6 +37,16 @@ object TalkColors {
     )
 
     fun text(key: String?): Int = texts[key] ?: texts.getValue(TEXT)
+
+    /**
+     * The controller's buttons in the Turkish ("R3", "✕"): amber, sky blue next to yellow letters, and green ink on the
+     * notebook paper (its letters are blue, the speaker red).
+     */
+    fun button(text: String?, paper: Boolean): Int = when {
+        paper -> rgb(0x1e, 0x8c, 0x4e)
+        text == "yellow" -> rgb(0x6f, 0xc8, 0xff)
+        else -> rgb(0xff, 0xb2, 0x30)
+    }
     fun name(key: String?): Int = names[key] ?: names.getValue(NAME)
     /** Nothing for [NONE]: the Turkish stands on the game with an edge round its letters. */
     fun box(key: String?): Int? = if (key == NONE) null else boxes[key] ?: boxes.getValue(BOX)

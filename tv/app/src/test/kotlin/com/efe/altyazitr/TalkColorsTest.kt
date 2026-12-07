@@ -10,6 +10,11 @@ import org.junit.Test
 class TalkColorsTest {
     private fun argb(a: Int, r: Int, g: Int, b: Int) = (a shl 24) or (r shl 16) or (g shl 8) or b
 
+    @Test fun theButtonsHaveAColourOfTheirOwn() {
+        for ((key, _) in TalkColors.TEXTS) assertTrue(key, TalkColors.button(key, paper = false) != TalkColors.text(key))
+        assertTrue(TalkColors.button(TalkColors.TEXT, paper = true) != argb(255, 0x1c, 0x3c, 0x9e))   // not the notebook's blue ink
+    }
+
     @Test fun theUsualColoursStayAsTheyWere() {
         assertEquals(argb(255, 255, 255, 255), TalkColors.text(TalkColors.TEXT))
         assertEquals(argb(255, 0xff, 0xd1, 0x66), TalkColors.name(TalkColors.NAME))
