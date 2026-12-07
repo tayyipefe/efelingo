@@ -600,7 +600,10 @@ class MainActivity : Activity() {
             Page("Yardım", "Yardım", listOfNotNull(
                 Row.Action("Üstte gösterme izni", { if (android.provider.Settings.canDrawOverlays(this)) "verildi" else "ayarı aç" }) { askOverlay() },
                 if (isTelevision) null else Row.Action("Arka planda çalışma", { "pil ayarını aç" }) { openBattery() },
-                Row.Info { HelpText.steps(readsPs5 && !isScreen, isTelevision) })),
+                Row.Info { HelpText.steps(readsPs5 && !isScreen, isTelevision) },
+                Row.Action("Kaynak kod", { "GitHub'da aç" }) { openSource() },
+                Row.Action("Lisanslar", { "AGPL-3.0" }) { showLicenses() },
+                Row.Info { Licenses.SONY })),
         )
     }
 
@@ -848,6 +851,19 @@ class MainActivity : Activity() {
         toast("Pil tasarrufu: Kısıtlama yok")
         startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
     } catch (_: ActivityNotFoundException) { toast("Bu cihazda bu ayar sayfası yok") }
+
+    /** The whole source in a browser; a device without one (many televisions) gets the address to type elsewhere. */
+    private fun openSource() {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Licenses.SOURCE)))
+        } catch (_: ActivityNotFoundException) {
+            say("Kaynak kodun tamamı şu adreste: ${Licenses.SOURCE}")
+        }
+    }
+
+    private fun showLicenses() {
+        AlertDialog.Builder(this).setTitle("Lisanslar").setMessage(Licenses.page(this)).setPositiveButton("Tamam", null).show()
+    }
 
     /** The step of the first run that comes next on a phone that reads the PS5; [SetupSteps.DONE] when none is left. */
     private fun setupStep() = SetupSteps.next(play.accountId != null, play.console != null,

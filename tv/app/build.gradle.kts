@@ -53,6 +53,28 @@ android {
     }
 }
 
+/** AGPL-3.0: the app carries its licence and the notices of its parts (tv/LICENSE, tv/NOTICE) for the Lisanslar page. */
+abstract class LegalTexts : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val texts: ConfigurableFileCollection
+    @get:OutputDirectory abstract val folder: DirectoryProperty
+
+    @TaskAction fun copy() {
+        val legal = folder.get().asFile.resolve("legal")
+        legal.deleteRecursively()
+        legal.mkdirs()
+        texts.files.forEach { it.copyTo(legal.resolve(it.name)) }
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val task = tasks.register<LegalTexts>("legalTexts" + variant.name.replaceFirstChar { it.uppercase() }) {
+            texts.from(rootProject.file("LICENSE"), rootProject.file("NOTICE"))
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(task, LegalTexts::folder)
+    }
+}
+
 dependencies {
     implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.google.mlkit:translate:17.0.3")
