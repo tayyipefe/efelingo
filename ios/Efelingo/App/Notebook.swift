@@ -24,6 +24,8 @@ enum Ink {
     static let version = Color(hex: 0xb9c1cf)
     static let tabs = [Color(hex: 0xf2cf63), Color(hex: 0xff9db0), Color(hex: 0x94d39a), Color(hex: 0x8fc3ee),
                        Color(hex: 0xf3b27a)]
+    /// The Görünüm tab's own colour.
+    static let lavender = Color(hex: 0xc9b8f2)
 }
 
 extension Color {
@@ -197,13 +199,24 @@ struct Chip: View {
     }
 }
 
-/// The five pages, as the coloured tabs of the notebook.
+/// The six pages, as the coloured tabs of the notebook. Görünüm (where and how the Turkish stands on the TV) has its own
+/// tab next to Başla: it is too important to be hidden in another page.
 enum NotebookTab: Int, CaseIterable {
-    case start, learn, link, translate, help
+    case start, look, learn, link, translate, help
 
-    var title: String { ["Başla", "Öğren", "Bağlantı", "Çeviri", "Yardım"][rawValue] }
-    var icon: String { ["play.circle", "book", "link", "character.bubble", "questionmark.circle"][rawValue] }
-    var color: Color { Ink.tabs[rawValue % Ink.tabs.count] }
+    var title: String { ["Başla", "Görünüm", "Öğren", "Bağlantı", "Çeviri", "Yardım"][rawValue] }
+    var icon: String { ["play.circle", "textformat.size", "book", "link", "character.bubble", "questionmark.circle"][rawValue] }
+    /// Every tab keeps the colour it had; Görünüm gets its own.
+    var color: Color {
+        switch self {
+        case .start: return Ink.tabs[0]
+        case .look: return Ink.lavender
+        case .learn: return Ink.tabs[1]
+        case .link: return Ink.tabs[2]
+        case .translate: return Ink.tabs[3]
+        case .help: return Ink.tabs[4]
+        }
+    }
 }
 
 /// The tabs along the bottom, on the notebook's dark blue cover; the open one stands a little higher.
@@ -211,7 +224,7 @@ struct TabStrip: View {
     @Binding var selected: NotebookTab
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 5) {
+        HStack(alignment: .bottom, spacing: 4) {
             ForEach(NotebookTab.allCases, id: \.self) { tab in
                 let open = tab == selected
                 Button {
@@ -219,7 +232,7 @@ struct TabStrip: View {
                 } label: {
                     VStack(spacing: 2) {
                         Image(systemName: tab.icon).font(.system(size: 17, weight: .semibold))
-                        Text(tab.title).font(Hand.font(14, bold: open)).lineLimit(1).minimumScaleFactor(0.7)
+                        Text(tab.title).font(Hand.font(14, bold: open)).lineLimit(1).minimumScaleFactor(0.6)
                     }
                     .foregroundStyle(open ? Ink.blue : Ink.tabText)
                     .frame(maxWidth: .infinity)
@@ -235,7 +248,7 @@ struct TabStrip: View {
                 .accessibilityAddTraits(open ? [.isSelected] : [])
             }
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 6)
         .padding(.top, 12)
         .padding(.bottom, 4)
         .background(Ink.cover.ignoresSafeArea(edges: .bottom))

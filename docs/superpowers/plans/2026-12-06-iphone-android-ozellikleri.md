@@ -44,8 +44,7 @@
 - **A new game counts from the next line.** Android stops the reading when the game changes; the iPhone reads the chosen game on every line, so the reading goes on.
   - Cost if wrong: a line asked just before the change may come with the old game's names.
 - **Gemini's terms in a fixed order.** Android sends the first 60 terms in the file's order; Swift's dictionary has no order, so they go sorted. games.json has far fewer than 60 terms per game, so all of them go either way.
-- **Görünüm lives under Bağlantı > Televizyon.** On the iPhone the look only changes the TV's Turkish, so it sits with the TV and not in a sixth tab.
-  - Cost if wrong: it is harder to find; Yardım tells where it is.
+- **Görünüm is its own tab, next to Başla (0.7).** Until 0.6 it sat under Bağlantı > Televizyon, and Efe could not find it ("saklamışsın resmen", 2026-12-07). The notebook's tabs are drawn by the app, so six fit side by side without scrolling; no notification or corner icon is needed. Without a TV, a note at its top says the settings are for the TV's Turkish.
 - **Bulanık without the picture.** The blurred sheet needs the PS5's colour picture, which comes with 0.6. Until then the TV draws its plain Bulanık box. The drawn TV on the iPhone already shows the blur.
 - **The PS5 picture's colours are read as full-range BT.709.** The decoder gives full-range brightness and colour planes; video range is turned to full range first. Android turns narrow range into colours.
   - Cost if wrong: the wipe and blur colours are a little off; the Turkish still reads, because its letters' colour is chosen against what lies behind.

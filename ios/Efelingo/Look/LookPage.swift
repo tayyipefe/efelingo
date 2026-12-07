@@ -336,6 +336,12 @@ struct LookPage: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             Form {
                 MessageSection()
+                if model.tvAddress.isEmpty {
+                    Section {
+                        Hint(text: "Bu ayarlar televizyondaki Türkçe içindir. Önce Bağlantı > Televizyon'dan TV'yi seç; şimdiden ayarlayabilirsin, seçince geçerli olur.")
+                    }
+                    .listRowBackground(Ink.note)
+                }
                 Section {
                     HStack(spacing: 8) {
                         Chip(text: "İngilizceyi takip et", chosen: look.follows) { choose(follow: true) }

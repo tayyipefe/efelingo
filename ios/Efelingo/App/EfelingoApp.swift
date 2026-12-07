@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Efelingo on the iPhone: five pages (Başla, Öğren, Bağlantı, Çeviri, Yardım) in the notebook look of the Android app. The
+// Efelingo on the iPhone: six pages (Başla, Görünüm, Öğren, Bağlantı, Çeviri, Yardım) in the notebook look of the Android
+// app. The
 // iPhone links to the PS5 itself, reads the English under the game and shows the Turkish on its own screen and on the
 // television's Efelingo.
 import EfelingoCore
@@ -34,6 +35,7 @@ struct RootView: View {
             Group {
                 switch tab {
                 case .start: StartPage()
+                case .look: NavigationStack { LookPage() }
                 case .learn: LearnPage()
                 case .link: LinkPage()
                 case .translate: TranslatePage()
@@ -383,17 +385,6 @@ struct LinkPage: View {
                         .keyboardType(.decimalPad)
                     TextField("TV'deki 4 haneli kod (Bu ekranın kodu)", text: $model.tvCode)
                         .keyboardType(.numberPad)
-                    NavigationLink {
-                        LookPage()
-                    } label: {
-                        HStack {
-                            Text("TV'deki yazının görünüşü")
-                            Spacer()
-                            Text(Placing.label(model.tvLook.place.kind, model.tvLook.size))
-                                .font(Hand.font(13))
-                                .foregroundStyle(Ink.faint)
-                        }
-                    }
                     if !model.tvAddress.isEmpty {
                         Button("Televizyonu kaldır", role: .destructive) { model.dropTv() }
                     }
@@ -405,7 +396,7 @@ struct LinkPage: View {
                         Hint(text: "1. Android TV'de Efelingo uygulamasını aç. TV ile iPhone aynı Wi-Fi'da olsun.")
                         Hint(text: "2. Burada \"Televizyonu bul\"a bas, listeden TV'nin adını seç.")
                         Hint(text: "3. 4 haneli kod TV'nin ekranında yazar: TV'deki Efelingo'da Bağlantı sayfasında \"Bu ekranın kodu\" satırı. Onu buraya yaz.")
-                        Hint(text: "4. Başla'ya basınca Türkçe TV'de de çıkar. Yazının yerini ve rengini \"TV'deki yazının görünüşü\"nden seç.")
+                        Hint(text: "4. Başla'ya basınca Türkçe TV'de de çıkar. Yazının yerini, boyunu ve rengini alttaki Görünüm sekmesinden seç.")
                     }
                 }
 
@@ -555,7 +546,7 @@ struct HelpPage: View {
                     Text("Her şeyi çevir > Her zaman: ekrandaki yazılar sen basmadan çevrilir, altyazı da sürer. Daha önce çevrilen ekran (ana menü gibi) hafızadan anında gelir. Telefon yetişemezse \"Basınca\"ya dön.")
                     Text("Altyazı okunmuyorsa Başla sayfasında okunan yeri değiştir.")
                     Text("Ekranı karart'a basınca iPhone ekranı kararır ama okuma sürer; dokununca açılır.")
-                    Text("TV'deki Türkçenin yerini, boyunu ve rengini Bağlantı > TV'deki yazının görünüşü'nden seçersin.")
+                    Text("TV'deki Türkçenin yerini, boyunu ve rengini Görünüm sekmesinden seçersin. Çizilmiş TV'de yazıyı parmağınla kaydırırsın.")
                 } header: {
                     Heading(text: "Oynarken")
                 }
