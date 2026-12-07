@@ -80,8 +80,9 @@ final class Eye {
             default: return nil
             }
         }
-        folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        self.folder = folder
         translator = Translator(cache: TextCache(file: folder.appendingPathComponent(cacheName(settings.translator))), engines: engines)
     }
 

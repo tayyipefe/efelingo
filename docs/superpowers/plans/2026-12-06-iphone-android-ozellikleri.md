@@ -25,10 +25,12 @@
    - games.json (78 games) with names and terms; "Oyun seç" sheet on Başla, "Her oyun" first, with search.
    - Apple's translation runs through PhoneEngine (the CouchSubs pipeline of Android): sentence by sentence, short sentences with context, names and terms kept behind placeholders, Turkish suffixes rebuilt.
    - Gemini is told the game, its names and terms. A badly read speaker becomes the game's name. Öğren lines carry the game.
-4. **0.6 Ekranı çevir + Ekran hafızası**
-   - ScreenMemory: a screen seen before gets its Turkish at once (it keeps whole-screen patches, so it comes with the screen translation).
-   - Translate the whole PS5 screen (press, or "Her zaman").
-   - Show the PS5 picture with the Turkish written over the English (Blur, LiveScreen, ScreenView).
+4. **0.6 Ekranı çevir + Ekran hafızası** (done: commits 77989fd..b1e76e9)
+   - Core: Patch/Patches, Blur, Backdrop, Block/blocks, LiveScreen, ScreenMemory, MemoryFiles, FrameColour, PatchLook, with the Android tests (PatchesTest, BlocksTest, BackdropTest, BlurTest, LiveScreenTest, ScreenMemoryTest, MemoryFilesTest) ported.
+   - "Ekranı çevir" on Başla (after Başlat): the PS5 picture on the iPhone with the Turkish over the English (blur, the game's own colours, or a box). A touch shows the English. "Yeniden çevir" and "Kapat". With a TV, `/patches` goes there too for 20 s.
+   - "Her şeyi çevir: Basınca / Her zaman" on Başla. Her zaman reads the whole screen every 2 s when it changed. Its texts go to the TV (`live`, kept 9 s) and stand on Başla as "Ekrandaki yazılar". A screen seen before comes from ScreenMemory at once.
+   - Bulanık: with the Bulanık box, the whole frame goes blurred (80x45) with each subtitle, as on Android.
+   - Çeviri > Hafıza counts the kept translations and screens and clears them (not while reading). Yardım tells all of it.
 
 ## Rulings
 - **Word meanings.** Android uses the offline ML Kit; nothing leaves the phone. On the iPhone they come from Apple's translation (iOS 18, on the device). If that is missing, they come from Gemini, only when Gemini is the chosen translator. Those words are part of lines already sent to Gemini.
@@ -45,4 +47,10 @@
 - **Görünüm lives under Bağlantı > Televizyon.** On the iPhone the look only changes the TV's Turkish, so it sits with the TV and not in a sixth tab.
   - Cost if wrong: it is harder to find; Yardım tells where it is.
 - **Bulanık without the picture.** The blurred sheet needs the PS5's colour picture, which comes with 0.6. Until then the TV draws its plain Bulanık box. The drawn TV on the iPhone already shows the blur.
+- **The PS5 picture's colours are read as full-range BT.709.** The decoder gives full-range brightness and colour planes; video range is turned to full range first. Android turns narrow range into colours.
+  - Cost if wrong: the wipe and blur colours are a little off; the Turkish still reads, because its letters' colour is chosen against what lies behind.
+- **Ekranı çevir also on the phone with a TV.** As on Android, the picture with the Turkish always opens on the iPhone; with a TV the texts go there too.
+- **Her zaman on the phone is a list.** Android draws the live texts over the Remote Play app. The iPhone shows no game picture while reading, so the live texts stand on Başla as a list (Turkish over English). With a TV they go over the game there.
+  - Cost if wrong: without a TV, the live texts are not where they stand on the screen.
+- **Hafıza is cleared only while stopped.** The running translator keeps its memory open; clearing then would be undone by its next save.
 - **Opening film at every cold start.** Android also plays it on every launch. A touch skips it, and a film that does not start lets the app go on after 20 s.
