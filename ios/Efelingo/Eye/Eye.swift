@@ -202,7 +202,10 @@ final class Eye {
     private func sendToTv(_ talk: Talk?, _ turkish: String) {
         guard let target = tvTarget, turkish != sentText else { return }
         sentText = turkish
-        let body = TvLink.subtitle(english: talk?.english ?? "", turkish: turkish, box: talk?.box, code: tvCode)
+        // the look is read at every line, so a change on the Görünüm page shows at once
+        let look = settings.tvLook
+        let body = TvLink.subtitle(english: talk?.english ?? "", turkish: turkish, box: talk?.box, code: tvCode,
+                                   place: look.place, look: look.sent)
         sender.async { [self] in
             tellTv(TvLink.state(LocalLink.post(host: target.host, port: target.port, path: "/subtitle", json: body)))
         }

@@ -26,6 +26,8 @@ struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var phase
     @State private var tab = NotebookTab.start
+    /// The opening film, at every start of the app.
+    @State private var intro = true
 
     var body: some View {
         VStack(spacing: 0) {
@@ -46,7 +48,15 @@ struct RootView: View {
         .overlay {
             if model.dark { DarkScreen { model.wake() } }
         }
-        .statusBarHidden(model.dark)
+        .overlay {
+            if intro {
+                IntroFilm {
+                    withAnimation(.easeOut(duration: 0.35)) { intro = false }
+                }
+                .transition(.opacity)
+            }
+        }
+        .statusBarHidden(model.dark || intro)
         .persistentSystemOverlays(model.dark ? .hidden : .automatic)
         .onChange(of: phase) { now in
             if now != .active { model.wake() }
@@ -234,7 +244,7 @@ struct LinkPage: View {
                 } header: {
                     Heading(text: "1. PSN hesabı")
                 } footer: {
-                    Hint(text: "Sony'nin kendi sayfası açılır. Şifreni Efelingo görmez; yalnız hesap numaran bu iPhone'da saklanır.")
+                    Hint(text: "Sony'nin kendi sayfası açılır. PS5'te oyun oynadığın PSN hesabıyla gir; başka bir hesapla girersen PS5 bağlanmaz (örneğin CE-110032-7 hatası). Şifreni Efelingo görmez; yalnız hesap numaran bu iPhone'da saklanır.")
                 }
 
                 Section {
@@ -282,7 +292,13 @@ struct LinkPage: View {
                 } header: {
                     Heading(text: "2. PS5")
                 } footer: {
-                    Hint(text: "Kod için PS5'te: Ayarlar > Sistem > Uzaktan Oynatma > Cihazı Bağla.")
+                    VStack(alignment: .leading, spacing: 4) {
+                        Hint(text: "1. PS5 açık olsun, iPhone ile aynı Wi-Fi'da.")
+                        Hint(text: "2. PS5'te: Ayarlar > Sistem > Uzaktan Oynatma > \"Uzaktan Oynatmayı Etkinleştir\" açık olsun.")
+                        Hint(text: "3. \"PS5'i ara\"ya bas, listeden PS5'ini seç.")
+                        Hint(text: "4. PS5'te aynı yerde \"Cihazı Bağla\"ya bas. Ekranda 8 haneli bir kod çıkar (birkaç dakika geçerli).")
+                        Hint(text: "5. O kodu yukarıya yaz, Eşleş'e bas. Bu bir kere yapılır.")
+                    }
                 }
 
                 Section {
@@ -303,15 +319,32 @@ struct LinkPage: View {
                     }
                     TextField("TV'nin IP adresi", text: $model.tvAddress)
                         .keyboardType(.decimalPad)
-                    TextField("TV ekranındaki 4 haneli kod", text: $model.tvCode)
+                    TextField("TV'deki 4 haneli kod (Bu ekranın kodu)", text: $model.tvCode)
                         .keyboardType(.numberPad)
+                    NavigationLink {
+                        LookPage()
+                    } label: {
+                        HStack {
+                            Text("TV'deki yazının görünüşü")
+                            Spacer()
+                            Text(Placing.label(model.tvLook.place.kind, model.tvLook.size))
+                                .font(Hand.font(13))
+                                .foregroundStyle(Ink.faint)
+                        }
+                    }
                     if !model.tvAddress.isEmpty {
                         Button("Televizyonu kaldır", role: .destructive) { model.dropTv() }
                     }
                 } header: {
                     Heading(text: "3. Televizyon (isteğe bağlı)")
                 } footer: {
-                    Hint(text: "TV'de Efelingo açıksa Türkçe TV'de de görünür. TV yoksa Türkçe yalnız iPhone'da görünür.")
+                    VStack(alignment: .leading, spacing: 4) {
+                        Hint(text: "TV yoksa bu adımı geç: Türkçe iPhone'da görünür.")
+                        Hint(text: "1. Android TV'de Efelingo uygulamasını aç. TV ile iPhone aynı Wi-Fi'da olsun.")
+                        Hint(text: "2. Burada \"Televizyonu bul\"a bas, listeden TV'nin adını seç.")
+                        Hint(text: "3. 4 haneli kod TV'nin ekranında yazar: TV'deki Efelingo'da Bağlantı sayfasında \"Bu ekranın kodu\" satırı. Onu buraya yaz.")
+                        Hint(text: "4. Başla'ya basınca Türkçe TV'de de çıkar. Yazının yerini ve rengini \"TV'deki yazının görünüşü\"nden seç.")
+                    }
                 }
 
                 Section {
@@ -411,18 +444,26 @@ struct HelpPage: View {
         NavigationStack {
             List {
                 Section {
-                    Text("1. Bağlantı > PSN ile giriş yap.")
+                    Text("1. Bağlantı > PSN ile giriş yap. PS5'te oynadığın hesapla gir; başka hesap olursa PS5 bağlanmaz.")
                     Text("2. PS5'te Ayarlar > Sistem > Uzaktan Oynatma > Cihazı Bağla. Çıkan 8 haneli kodu Bağlantı sayfasına yaz, Eşleş'e bas.")
-                    Text("3. İstersen TV'de Efelingo'yu aç, Televizyonu bul'a bas ve TV'deki 4 haneli kodu yaz.")
+                    Text("3. İstersen TV'de Efelingo'yu aç, Televizyonu bul'a bas. 4 haneli kod TV'deki Efelingo'nun Bağlantı sayfasında \"Bu ekranın kodu\" satırında yazar.")
                     Text("4. Başla > Başlat.")
                 } header: {
                     Heading(text: "İlk kurulum")
+                }
+                Section {
+                    Text("CE-110032-7 ya da \"bağlanamadı\": PSN girişi PS5'teki hesapla aynı mı? Değilse Bağlantı > PSN ile yeniden giriş yap.")
+                    Text("PS5 bulunamıyor: PS5 açık ya da dinlenme modunda mı, iPhone aynı Wi-Fi'da mı? Olmazsa PS5'in IP adresini elle yaz (PS5'te Ayarlar > Ağ > Bağlantı Durumu).")
+                    Text("\"Televizyonun kodu yanlış\": TV'deki Efelingo'da Bağlantı sayfasındaki kodu yeniden yaz.")
+                } header: {
+                    Heading(text: "Bağlanmıyorsa")
                 }
                 Section {
                     Text("Efelingo açık ve önde kalsın. iPhone kilitlenirse ya da başka uygulamaya geçersen okuma durur.")
                     Text("PS5'i aynı anda başka bir Uzaktan Oynatma uygulaması kullanıyorsa Efelingo bağlanamaz; önce onu kapat.")
                     Text("Altyazı okunmuyorsa Başla sayfasında okunan yeri değiştir.")
                     Text("Ekranı karart'a basınca iPhone ekranı kararır ama okuma sürer; dokununca açılır.")
+                    Text("TV'deki Türkçenin yerini, boyunu ve rengini Bağlantı > TV'deki yazının görünüşü'nden seçersin.")
                 } header: {
                     Heading(text: "Oynarken")
                 }

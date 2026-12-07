@@ -89,6 +89,29 @@ final class Settings {
         set { defaults.set(newValue, forKey: "dimOnStart") }
     }
 
+    /// How the Turkish looks on the television (the Görünüm page), kept as on Android.
+    var tvLook: TvLook {
+        get {
+            TvLook(place: Place.saved(defaults.string(forKey: "stand") ?? "below", Float(defaults.object(forKey: "move") as? Double ?? 0)),
+                   size: Placing.sized(defaults.object(forKey: "size") as? Int ?? 100),
+                   style: defaults.string(forKey: "style") ?? "soft",
+                   english: defaults.object(forKey: "english") as? Bool ?? false,
+                   text: defaults.string(forKey: "textColor") ?? TalkColors.TEXT,
+                   name: defaults.string(forKey: "nameColor") ?? TalkColors.NAME,
+                   box: defaults.string(forKey: "boxColor") ?? TalkColors.BOX)
+        }
+        set {
+            defaults.set(newValue.place.kind, forKey: "stand")
+            defaults.set(Double(newValue.place.move), forKey: "move")
+            defaults.set(newValue.size, forKey: "size")
+            defaults.set(newValue.style, forKey: "style")
+            defaults.set(newValue.english, forKey: "english")
+            defaults.set(newValue.text, forKey: "textColor")
+            defaults.set(newValue.name, forKey: "nameColor")
+            defaults.set(newValue.box, forKey: "boxColor")
+        }
+    }
+
     /// Top and bottom of the part of the picture that is read.
     var band: (top: Float, bottom: Float) {
         switch area {
@@ -97,6 +120,23 @@ final class Settings {
         default: return (0.58, 1)
         }
     }
+}
+
+/// The place, size and colours of the Turkish on the television.
+struct TvLook: Equatable {
+    var place: Place
+    var size: Int
+    var style: String
+    var english: Bool
+    var text: String
+    var name: String
+    var box: String
+
+    var paper: Bool { style == TalkColors.PAPER }
+    var follows: Bool { place.kind == "below" || place.kind == "above" }
+
+    /// What goes to the television with every line.
+    var sent: Look { Look(size: size, style: style, english: english, text: text, name: name, box: box) }
 }
 
 /// A secret of the person (the Gemini key) in the Keychain: it stays on this iPhone and is not in a backup.

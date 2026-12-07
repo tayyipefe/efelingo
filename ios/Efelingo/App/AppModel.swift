@@ -38,6 +38,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var geminiKeySet: Bool
     @Published var area: String { didSet { settings.area = area } }
 
+    /// The place, size and colours of the Turkish on the television.
+    @Published var tvLook: TvLook { didSet { if tvLook != oldValue { settings.tvLook = tvLook } } }
+
     // the screen
     @Published private(set) var dark = false
     @Published var dimOnStart: Bool { didSet { settings.dimOnStart = dimOnStart } }
@@ -59,6 +62,7 @@ final class AppModel: ObservableObject {
         geminiKeySet = !settings.geminiKey.isEmpty
         area = settings.area
         dimOnStart = settings.dimOnStart
+        tvLook = settings.tvLook
         refreshLink()
     }
 
@@ -239,7 +243,33 @@ final class AppModel: ObservableObject {
         tvAddress = "\(tv.address):\(tv.port)"
         tvName = tv.name.isEmpty ? tv.address : tv.name
         settings.tvName = tvName
-        message = "Televizyon seçildi: \(tvName). TV ekranındaki 4 haneli kodu yaz."
+        message = "Televizyon seçildi: \(tvName). Şimdi TV'deki Efelingo'nun Bağlantı sayfasındaki 4 haneli kodu (\"Bu ekranın kodu\") yaz."
+    }
+
+    /// The sample line on the television for a few seconds, in the look just chosen.
+    func sampleOnTv() {
+        guard let target = TvLink.address(settings.tv) else {
+            message = "Önce Bağlantı sayfasında televizyonu seç."
+            return
+        }
+        let code = settings.tvCode
+        let look = tvLook
+        let body = TvLink.subtitle(english: Placing.SAMPLE_ENGLISH_TEXT, turkish: Placing.SAMPLE_TURKISH,
+                                   box: Placing.SAMPLE_ENGLISH, code: code, place: look.place, look: look.sent)
+        message = "Örnek altyazı televizyona gönderiliyor..."
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            let answer = LocalLink.post(host: target.host, port: target.port, path: "/subtitle", json: body)
+            var shown = false
+            if case let .answered(reply) = answer, reply["solo"] as? Bool != true { shown = true }
+            onMain { [self] in
+                message = shown ? "Örnek altyazı televizyonda. 5 saniye sonra kalkar." : TvLink.state(answer)
+            }
+            guard shown else { return }
+            Thread.sleep(forTimeInterval: 5)
+            // while Efelingo reads, the game's own lines take the TV back
+            if DispatchQueue.main.sync(execute: { running }) { return }
+            _ = LocalLink.post(host: target.host, port: target.port, path: "/subtitle", json: TvLink.hide(code: code))
+        }
     }
 
     func dropTv() {
