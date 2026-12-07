@@ -17,7 +17,7 @@
    - The words of the last line stand on Başla.
    - A new Öğren tab has: tally, "Kelime kelime oku" (each word's Turkish under it, read aloud), "Kelime sına" (four answers), most frequent words, "Anki'ye aktar" (share sheet), "Defteri sil".
    - "Ekranı karart": black overlay and brightness down while reading; a touch wakes it. "Başlayınca karart" is on by default.
-2. **0.4 Görünüm**
+2. **0.4 Görünüm** (done: commits 2dd7a70..e9887a5, with the opening film acilis.mp4 and clearer PSN, PS5 and TV-code steps)
    - The place and look of the TV subtitle: drawn TV, "İngilizceyi takip et" or "Sabit yer", size.
    - Colours: background, text and name colours, including "Bulanık".
    - Sent to the TV as on Android (Place, Placing, TalkColors, Link messages).
@@ -36,3 +36,7 @@
   - Cost if wrong: someone without a TV who wants the dark screen at start must press the button once.
 - **Lookups never start while a screen draws.** Missing meanings are asked once per line (`.task(id:)`), when a line is recorded, and when Öğren opens (`catchUp`). If asking on every draw failed, the page would draw and ask again in a loop.
 - **No game name on lines yet.** The game choice comes in 0.5, so lines are kept without a game until then.
+- **Görünüm lives under Bağlantı > Televizyon.** On the iPhone the look only changes the TV's Turkish, so it sits with the TV and not in a sixth tab.
+  - Cost if wrong: it is harder to find; Yardım tells where it is.
+- **Bulanık without the picture.** The blurred sheet needs the PS5's colour picture, which comes with 0.6. Until then the TV draws its plain Bulanık box. The drawn TV on the iPhone already shows the blur.
+- **Opening film at every cold start.** Android also plays it on every launch. A touch skips it, and a film that does not start lets the app go on after 20 s.
