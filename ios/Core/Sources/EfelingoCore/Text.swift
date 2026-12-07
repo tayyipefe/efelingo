@@ -143,7 +143,7 @@ public struct Block: Equatable {
 }
 
 /// The rows of a whole screen, the wrapped lines of one text joined: a sentence is translated whole, a menu item alone.
-func blocks(_ lines: [Line]) -> [Block] {
+public func blocks(_ lines: [Line]) -> [Block] {
     struct Open {
         var text: String
         var box: Box
