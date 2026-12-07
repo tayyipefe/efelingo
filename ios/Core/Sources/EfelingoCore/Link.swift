@@ -36,11 +36,14 @@ public enum TvLink {
         }
     }
 
-    /// A line for the television; the place is the usual one (under the English), the look is the TV's own.
-    public static func subtitle(english: String, turkish: String, box: Box?, code: String) -> [String: Any] {
-        var body: [String: Any] = ["english": english, "turkish": turkish, "place": "below", "move": 0.0, "code": code]
+    /// A line for the television, with the place and look chosen on the Görünüm page (by default under the English, in
+    /// the TV's own look).
+    public static func subtitle(english: String, turkish: String, box: Box?, code: String, place: Place = Place("below"),
+                                look: Look = Look()) -> [String: Any] {
+        var body: [String: Any] = ["english": english, "turkish": turkish, "place": place.kind, "move": Double(place.move),
+                                   "code": code]
         if let b = box { body["box"] = [Double(b.x), Double(b.y), Double(b.w), Double(b.h)] }
-        return body
+        return look.into(body)
     }
 
     /// Takes the Turkish off the television.
