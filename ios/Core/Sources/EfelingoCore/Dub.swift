@@ -3,6 +3,18 @@
 // the Android phone.
 import Foundation
 
+/// What is said of a line, and who says it (the name found in the English or in the Turkish).
+public struct DubLine: Equatable {
+    public let who: String?
+    public let words: String
+
+    public init(who: String?, words: String) {
+        self.who = who
+        self.words = words
+    }
+}
+
+/// What the dubbing says of a Turkish line, and in which voice. Only the subtitle is said: no names, no buttons.
 public enum DubText {
     public static let OFF = "off"
     public static let DEVICE = "device"
@@ -11,24 +23,68 @@ public enum DubText {
     public static let DEVICE_VOICES = 7
 
     private static let NOTES = Pattern(#"\[[^\]]*\]|\([^)]*\)|♪[^♪]*♪?"#)
-    private static let DASHES = Pattern(#"(^|\n)\s*[-–—]+\s*"#)
-    private static let LETTER = Pattern(#"\p{L}"#)
-    private static let BUTTONS = [("✕", "çarpı"), ("○", "daire"), ("△", "üçgen"), ("□", "kare")]
+    private static let DASH = Pattern(#"^[-–—]+\s*"#)
+    /// A controller's button: a line with one is a hint of the game, not something said.
+    private static let BUTTON = Pattern(#"[✕✖⨯○◯△□▢◻]|(?<![\p{L}\d])[LR][1-3](?![\p{L}\d\-])"#)
+    /// "Cal:", "BD-1:", "Dikkat:": up to three capitalised words before a colon.
+    private static let COLON_NAME = Pattern(#"^(\p{Lu}[\p{L}\d'’.\-]*(?: [\p{Lu}\d][\p{L}\d'’.\-]*){0,2}) ?:(?: (.*)|$)"#, dotAll: true)
+    /// "CAL - ...": a name in capitals before a dash.
+    private static let DASH_NAME = Pattern(#"^(\p{Lu}[\p{Lu}\d'’.\-]{1,20}(?: [\p{Lu}\d][\p{Lu}\d'’.\-]{0,20}){0,2}) ?[-–—]+ (.*)"#, dotAll: true)
+    /// "CAL İyi denemeydi.": a name in capitals right before the sentence (or on the line above it).
+    private static let CAPS_NAME = Pattern(#"^(\p{Lu}[\p{Lu}\d'’.\-]{1,20}(?: [\p{Lu}\d][\p{Lu}\d'’.\-]{0,20}){0,2}) (?=\p{Lu}\p{Ll})(.*)"#, dotAll: true)
+    private static let ENDS = Pattern(#"[.!?…]["'”’)»]*$"#)
+    private static let MARK = Pattern(#"[.!?…,;]"#)
     private static let PITCHES: [Float] = [1, 0.85, 1.15, 0.75, 1.25, 0.95, 1.08, 0.8, 1.2, 0.9]
 
-    /// The words to say: without the speaker's name the English carried, without sound notes in brackets or
-    /// parentheses, with the controller's buttons as words; nil when no word is left.
-    public static func words(_ turkish: String, speaker: String?) -> String? {
-        var text = turkish.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let name = speaker?.trimmingCharacters(in: .whitespaces), !name.isEmpty {
-            let prefix = Pattern(#"^\s*"# + NSRegularExpression.escapedPattern(for: name) + #"\s*(?::|[-–—]+)\s*"#, ignoreCase: true)
-            text = prefix.replace(text, with: "")
+    /// The words to say of a line; nil when nothing in it is a sentence.
+    public static func words(_ turkish: String, speaker: String?) -> String? { line(turkish, speaker: speaker)?.words }
+
+    /// Only the subtitle: without the speaker's name (or a name the Turkish itself carries), without sound notes in
+    /// brackets or parentheses, without lines that show the controller's buttons and without what is not a sentence
+    /// (a name alone, "Atla", "Devam et"); nil when nothing is left. As DubText.line on the Android phone.
+    public static func line(_ turkish: String, speaker: String?) -> DubLine? {
+        let given = speaker.map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 }
+        var pieces: [String] = []
+        for raw in NOTES.replace(turkish, with: " ").components(separatedBy: "\n") {
+            let line = SPACES.replace(raw, with: " ").trimmingCharacters(in: .whitespaces)
+            if line.isEmpty || BUTTON.containsMatch(in: line) { continue }
+            let dashed = DASH.containsMatch(in: line)
+            let body = DASH.replace(line, with: "")
+            // a line that goes on with the sentence above it joins it ("Oğlum, bu yolculuk" / "çok uzun olacak.")
+            if pieces.isEmpty || dashed || name(body, given).name != nil || ENDS.containsMatch(in: pieces[pieces.count - 1]) {
+                pieces.append(body)
+            } else {
+                pieces[pieces.count - 1] += " " + body
+            }
         }
-        text = NOTES.replace(text, with: " ")
-        text = DASHES.replace(text, with: "$1")
-        for (sign, word) in BUTTONS { text = text.replacingOccurrences(of: sign, with: word) }
-        text = SPACES.replace(text, with: " ").trimmingCharacters(in: .whitespaces)
-        return LETTER.containsMatch(in: text) ? text : nil
+        var who = given
+        var said: [String] = []
+        for piece in pieces {
+            let found = name(piece, given)
+            if who == nil { who = found.name }
+            let words = found.rest.trimmingCharacters(in: .whitespaces)
+            if sentence(words) { said.append(words) }
+        }
+        return said.isEmpty ? nil : DubLine(who: who, words: said.joined(separator: " "))
+    }
+
+    /// The name at the start of a piece and what comes after it.
+    private static func name(_ piece: String, _ given: String?) -> (name: String?, rest: String) {
+        if let given {
+            let own = Pattern("^" + NSRegularExpression.escapedPattern(for: given) + #" ?(?::|[-–—]+) ?"#, ignoreCase: true)
+            if own.containsMatch(in: piece) { return (given, own.replace(piece, with: "")) }
+        }
+        for pattern in [COLON_NAME, DASH_NAME, CAPS_NAME] {
+            if let groups = pattern.find(piece) { return (groups[1], groups[2]) }
+        }
+        return (nil, piece)
+    }
+
+    /// A sentence has letters and a mark of one, or at least three words; a name or a title in capitals is not one.
+    private static func sentence(_ text: String) -> Bool {
+        if !text.contains(where: { $0.isLetter }) { return false }
+        if !text.contains(where: { $0.isLowercase }) && !ENDS.containsMatch(in: text) { return false }
+        return MARK.containsMatch(in: text) || text.split(separator: " ").count >= 3
     }
 
     /// Lines without a name have voice 0; a name keeps one of the others, the same every time and on every version.

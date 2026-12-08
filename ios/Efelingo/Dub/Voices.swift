@@ -193,17 +193,18 @@ final class Dubber {
 
     /// Asks Google for the sound as soon as the Turkish is there; the iPhone's voice needs nothing ahead.
     func prepare(_ turkish: String, speaker: String?) {
-        guard let google, let words = DubText.words(turkish, speaker: speaker) else { return }
-        google.prepare(words, voice: googleVoice(speaker))
+        guard let google, let line = DubText.line(turkish, speaker: speaker) else { return }
+        google.prepare(line.words, voice: googleVoice(line.who))
     }
 
-    /// Says a line at once; the one being said stops.
+    /// Says a line at once; the one being said stops. Only the subtitle is said, in the voice of whoever says it.
     func say(_ turkish: String, speaker: String?) {
-        guard let words = DubText.words(turkish, speaker: speaker) else { return }
-        let own = DubText.voice(speaker, count: DubText.DEVICE_VOICES, many: many)
+        guard let line = DubText.line(turkish, speaker: speaker) else { return }
+        let words = line.words
+        let own = DubText.voice(line.who, count: DubText.DEVICE_VOICES, many: many)
         guard let google else { device.say(words, voice: own, speed: speed); return }
         device.stop()
-        google.play(words, voice: googleVoice(speaker), speed: speed, failed: { [device, speed, heard] verdict in
+        google.play(words, voice: googleVoice(line.who), speed: speed, failed: { [device, speed, heard] verdict in
             heard(verdict)
             device.say(words, voice: own, speed: speed)
         }, played: { [heard] in heard("works") })

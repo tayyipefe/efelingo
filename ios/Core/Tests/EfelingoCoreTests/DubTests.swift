@@ -10,8 +10,42 @@ final class DubTests: XCTestCase {
         XCTAssertEqual(DubText.words("Kratos - Oğlum, dikkatli ol.", speaker: "KRATOS"), "Oğlum, dikkatli ol.")
     }
 
-    func testANameIsLeftWhenTheEnglishHadNone() {
-        XCTAssertEqual(DubText.words("Dikkat: köprü yıkılıyor!", speaker: nil), "Dikkat: köprü yıkılıyor!")
+    func testANameIsNotSaidEvenWhenTheEnglishHadNone() {
+        XCTAssertEqual(DubText.words("CAL: İyi denemeydi.", speaker: nil), "İyi denemeydi.")
+        XCTAssertEqual(DubText.words("Cal: İyi denemeydi.", speaker: nil), "İyi denemeydi.")
+        XCTAssertEqual(DubText.words("CAL - İyi denemeydi.", speaker: nil), "İyi denemeydi.")
+        XCTAssertEqual(DubText.words("BD-1: Bip bip, hadi.", speaker: nil), "Bip bip, hadi.")
+        XCTAssertEqual(DubText.words("Dikkat: köprü yıkılıyor!", speaker: nil), "köprü yıkılıyor!")
+    }
+
+    func testANameOnItsOwnLineOrBeforeTheSentenceIsNotSaid() {
+        XCTAssertEqual(DubText.words("CAL\nİyi denemeydi.", speaker: nil), "İyi denemeydi.")
+        XCTAssertEqual(DubText.words("CAL İyi denemeydi.", speaker: nil), "İyi denemeydi.")
+        XCTAssertEqual(DubText.words("İyi denemeydi.\nCAL", speaker: nil), "İyi denemeydi.")
+    }
+
+    func testTheNameFoundInTheTurkishChoosesTheVoice() {
+        XCTAssertEqual(DubText.line("CAL: İyi denemeydi.", speaker: nil), DubLine(who: "CAL", words: "İyi denemeydi."))
+        XCTAssertEqual(DubText.line("KRATOS: Git.", speaker: "Kratos"), DubLine(who: "Kratos", words: "Git."))
+        XCTAssertEqual(DubText.line("Haydi gidelim!", speaker: nil), DubLine(who: nil, words: "Haydi gidelim!"))
+    }
+
+    func testTwoNamedTalkersAreReadWithoutTheirNames() {
+        XCTAssertEqual(DubText.words("CAL: Hadi.\nMERRIN: Geliyorum.", speaker: nil), "Hadi. Geliyorum.")
+    }
+
+    func testASentenceCutOverTwoLinesIsReadWhole() {
+        XCTAssertEqual(DubText.words("Oğlum, bu yolculuk\nçok uzun olacak.", speaker: nil), "Oğlum, bu yolculuk çok uzun olacak.")
+    }
+
+    func testWhatIsNotASentenceIsNotSaid() {
+        XCTAssertNil(DubText.words("Atla", speaker: nil))
+        XCTAssertNil(DubText.words("Devam et", speaker: nil))
+        XCTAssertNil(DubText.words("KRATOS", speaker: nil))
+        XCTAssertNil(DubText.words("3/10", speaker: nil))
+        XCTAssertEqual(DubText.words("HAYIR!", speaker: nil), "HAYIR!")
+        XCTAssertEqual(DubText.words("Evet.", speaker: nil), "Evet.")
+        XCTAssertEqual(DubText.words("Saat 10:30 oldu, gidelim.", speaker: nil), "Saat 10:30 oldu, gidelim.")
     }
 
     func testSoundNotesAreDropped() {
@@ -30,9 +64,12 @@ final class DubTests: XCTestCase {
         XCTAssertEqual(DubText.words("- Nereye?\n- Eve.", speaker: nil), "Nereye? Eve.")
     }
 
-    func testButtonsAreReadAsWords() {
-        XCTAssertEqual(DubText.words("Açmak için ✕ tuşuna bas, kaçmak için ○.", speaker: nil), "Açmak için çarpı tuşuna bas, kaçmak için daire.")
-        XCTAssertEqual(DubText.words("△ ve □", speaker: nil), "üçgen ve kare")
+    func testALineWithButtonsIsNotSaid() {
+        XCTAssertNil(DubText.words("Açmak için ✕ tuşuna bas, kaçmak için ○.", speaker: nil))
+        XCTAssertNil(DubText.words("△ ve □", speaker: nil))
+        XCTAssertNil(DubText.words("Nişan almak için L2'ye bas.", speaker: nil))
+        XCTAssertEqual(DubText.words("İyi denemeydi.\n□ Atla", speaker: nil), "İyi denemeydi.")
+        XCTAssertEqual(DubText.words("R2-D2 nerede?", speaker: nil), "R2-D2 nerede?")
     }
 
     func testALineWithoutANameHasTheFirstVoice() {
