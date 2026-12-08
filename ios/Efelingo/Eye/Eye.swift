@@ -39,7 +39,9 @@ final class Eye {
 
     private let lock = NSLock()
     private var isRunning = false
-    private var session: StreamSession?
+    private var session: PictureSource?
+    /// Deneme sahnesi: the made-up scene is read instead of the PS5's picture.
+    private var demo = false
     private var playState: SessionState = .connecting
     private var tvLine: String?
     private var sentText: String?
@@ -110,6 +112,21 @@ final class Eye {
         return true
     }
 
+    /// Deneme sahnesi: the made-up scene is read instead of the PS5's picture; the rest is as in a game, only its lines
+    /// do not go to the lesson book.
+    func startDemo(_ source: DemoSource) {
+        lock.lock()
+        isRunning = true
+        demo = true
+        session = source
+        playState = .streaming(width: Int(DemoScene.size.width), height: Int(DemoScene.size.height))
+        lock.unlock()
+        source.start()
+        Thread { [self] in watch(source) }.start()
+        Thread { [self] in showing() }.start()
+        if tvTarget != nil { sender.async { [self] in greetTv() } }
+    }
+
     func stop() {
         lock.lock()
         isRunning = false
@@ -154,7 +171,8 @@ final class Eye {
     /// The PS5's line, with the television's part after it.
     private func tellPlay() {
         lock.lock()
-        let line = PlayStatus.line(playState, fps: session?.framesPerSecond ?? 0, tv: tvLine)
+        let line = demo ? ["Deneme sahnesi okunuyor", tvLine ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+            : PlayStatus.line(playState, fps: session?.framesPerSecond ?? 0, tv: tvLine)
         let changed = line != status
         status = line
         lock.unlock()
@@ -170,7 +188,7 @@ final class Eye {
 
     private func now() -> Double { ProcessInfo.processInfo.systemUptime }
 
-    private func watch(_ session: StreamSession) {
+    private func watch(_ session: PictureSource) {
         let change = ChangeWatch()
         let live = LiveScreen()
         let whole = ChangeWatch()
@@ -250,7 +268,7 @@ final class Eye {
             let text = shown?.turkish ?? ""
             tracker.own = text
             show(Shown(english: shown?.english ?? "", turkish: text))
-            if let shown, !text.isEmpty, text != studied {
+            if let shown, !text.isEmpty, text != studied, !locked({ demo }) {
                 // the line goes to the lesson book with its words, as on the Android phone
                 studied = text
                 Lessons.shared.record(english: shown.english, turkish: text, game: Games.shared.current.game)

@@ -70,6 +70,9 @@ final class AppModel: ObservableObject {
     @Published var message: String?
 
     private var eye: Eye?
+    /// Deneme sahnesi: the made-up scene stands on this screen while it is read; false closes it.
+    @Published var demo = false
+    private var demoSource: DemoSource?
 
     init() {
         let settings = Settings()
@@ -103,7 +106,34 @@ final class AppModel: ObservableObject {
     func start() {
         guard !running else { return }
         if translator == "phone" { AppleEngine.open() }
-        let eye = Eye(store: store, settings: settings, tell: { [weak self] line in
+        let eye = makeEye()
+        guard eye.start() else { return }
+        self.eye = eye
+        running = true
+        status = "PS5'e bağlanılıyor..."
+        UIApplication.shared.isIdleTimerDisabled = true
+    }
+
+    /// Deneme sahnesi: no PS5 is needed; a made-up scene is read on this screen and its Turkish comes under it.
+    func startDemo() {
+        guard !running else { return }
+        if translator == "phone" { AppleEngine.open() }
+        let eye = makeEye()
+        let source = DemoSource()
+        eye.startDemo(source)
+        self.eye = eye
+        demoSource = source
+        running = true
+        demo = true
+        status = "Deneme sahnesi okunuyor"
+        UIApplication.shared.isIdleTimerDisabled = true
+    }
+
+    /// The scene of Deneme sahnesi as it is now.
+    var demoImage: CGImage? { demoSource?.image }
+
+    private func makeEye() -> Eye {
+        Eye(store: store, settings: settings, tell: { [weak self] line in
             self?.onMain { self?.status = line }
         }, show: { [weak self] shown in
             self?.onMain {
@@ -113,8 +143,8 @@ final class AppModel: ObservableObject {
             }
         }, pictured: { [weak self] in
             self?.onMain {
-                // only with a television: without one the Turkish stands on this screen
-                guard let self, self.running, self.dimOnStart, !self.settings.tv.isEmpty else { return }
+                // only with a television: without one the Turkish stands on this screen; the made-up scene stays lit
+                guard let self, self.running, !self.demo, self.dimOnStart, !self.settings.tv.isEmpty else { return }
                 self.dim()
             }
         }, screened: { [weak self] screen in
@@ -131,11 +161,6 @@ final class AppModel: ObservableObject {
                 self.liveSlow = slow
             }
         })
-        guard eye.start() else { return }
-        self.eye = eye
-        running = true
-        status = "PS5'e bağlanılıyor..."
-        UIApplication.shared.isIdleTimerDisabled = true
     }
 
     func stop() {
@@ -143,6 +168,8 @@ final class AppModel: ObservableObject {
         eye?.stop()
         eye = nil
         running = false
+        demo = false
+        demoSource = nil
         english = ""
         turkish = ""
         screenOpen = false

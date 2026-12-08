@@ -237,7 +237,7 @@ struct StartPage: View {
                         Text("Başlayınca ekranı karart").font(Hand.font(17)).foregroundStyle(Ink.pencil)
                     }
                     .tint(Ink.green)
-                    Hint(text: "TV seçiliyse PS5'in görüntüsü gelince iPhone ekranı kararır, okuma sürer. Dokununca açılır.")
+                    Hint(text: "TV seçiliyse (Okuyucu) PS5'in görüntüsü gelince iPhone ekranı kararır, okuma sürer. Dokununca açılır.")
                 }
 
                 Button {
@@ -254,6 +254,13 @@ struct StartPage: View {
                 }
                 .buttonStyle(MarkerButtonStyle(on: model.running))
                 .disabled(!model.running && !model.ready)
+
+                if !model.running {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Chip(text: "Deneme sahnesi", chosen: false) { model.startDemo() }
+                        Hint(text: "PS5'siz dene: uydurma bir oyun sahnesinin altyazısı okunur, Türkçesi altında çıkar.")
+                    }
+                }
 
                 if model.running {
                     Button {
@@ -284,6 +291,9 @@ struct StartPage: View {
                     .font(.system(size: 12))
                     .foregroundStyle(Ink.version)
                     .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .fullScreenCover(isPresented: $model.demo) {
+                DemoSheet().environmentObject(model)
             }
             .padding(.leading, 30)
             .padding(.trailing, 20)
@@ -399,7 +409,7 @@ struct LinkPage: View {
                     Heading(text: "3. Televizyon (isteğe bağlı)")
                 } footer: {
                     VStack(alignment: .leading, spacing: 4) {
-                        Hint(text: "TV yoksa bu adımı geç: Türkçe iPhone'da görünür.")
+                        Hint(text: "TV seçilince iPhone \"Okuyucu\" olur: PS5'i okur, Türkçesini televizyondaki Efelingo'ya gönderir. TV yoksa bu adımı geç: Türkçe iPhone'da görünür.")
                         Hint(text: "1. Android TV'de Efelingo uygulamasını aç. TV ile iPhone aynı Wi-Fi'da olsun.")
                         Hint(text: "2. Burada \"Televizyonu bul\"a bas, listeden TV'nin adını seç.")
                         Hint(text: "3. 4 haneli kod TV'nin ekranında yazar: TV'deki Efelingo'da Bağlantı sayfasında \"Bu ekranın kodu\" satırı. Onu buraya yaz.")
@@ -533,7 +543,7 @@ struct HelpPage: View {
                 Section {
                     Text("1. Bağlantı > PSN ile giriş yap. PS5'te oynadığın hesapla gir; başka hesap olursa PS5 bağlanmaz.")
                     Text("2. PS5'te Ayarlar > Sistem > Uzaktan Oynatma > Cihazı Bağla. Çıkan 8 haneli kodu Bağlantı sayfasına yaz, Eşleş'e bas.")
-                    Text("3. İstersen TV'de Efelingo'yu aç, Televizyonu bul'a bas. 4 haneli kod TV'deki Efelingo'nun Bağlantı sayfasında \"Bu ekranın kodu\" satırında yazar.")
+                    Text("3. İstersen iPhone'u \"Okuyucu\" yap, Türkçe televizyonda çıksın: TV'de Efelingo'yu aç, burada Bağlantı > Televizyonu bul'a bas. 4 haneli kod TV'deki Efelingo'nun Bağlantı sayfasında \"Bu ekranın kodu\" satırında yazar.")
                     Text("4. Başla > Başlat.")
                 } header: {
                     Heading(text: "İlk kurulum")
@@ -553,6 +563,7 @@ struct HelpPage: View {
                     Text("Her şeyi çevir > Her zaman: ekrandaki yazılar sen basmadan çevrilir, altyazı da sürer. Daha önce çevrilen ekran (ana menü gibi) hafızadan anında gelir. Telefon yetişemezse \"Basınca\"ya dön.")
                     Text("Kol düğmeleri (R1, R2, R3, L1, L2, L3, ✕, ○, △, □) hiçbir oyunda çevrilmez; olduğu gibi kalır ve ayrı renkte görünür.")
                     Text("Altyazı okunmuyorsa Başla sayfasında okunan yeri değiştir.")
+                    Text("PS5'siz denemek için Başla > Deneme sahnesi: uydurma bir sahnenin altyazısı okunur ve çevrilir.")
                     Text("Ekranı karart'a basınca iPhone ekranı kararır ama okuma sürer; dokununca açılır.")
                     Text("TV'deki Türkçenin yerini, boyunu ve rengini Görünüm sekmesinden seçersin. Çizilmiş TV'de yazıyı parmağınla kaydırırsın.")
                 } header: {
@@ -576,9 +587,96 @@ struct HelpPage: View {
                 } header: {
                     Heading(text: "Gizlilik")
                 }
+                Section {
+                    if let source = URL(string: Licenses.SOURCE) {
+                        Link(destination: source) {
+                            Text("Kaynak kod: GitHub'da aç").foregroundStyle(Ink.blue)
+                        }
+                    }
+                    NavigationLink {
+                        LicensePage()
+                    } label: {
+                        Text("Lisanslar (AGPL-3.0)").foregroundStyle(Ink.blue)
+                    }
+                    Text(Licenses.SONY).font(Hand.font(14)).foregroundStyle(Ink.faint)
+                } header: {
+                    Heading(text: "Lisans ve kaynak kod")
+                }
             }
             .onPaper()
             .navigationTitle("Yardım")
         }
+    }
+}
+
+/// The licence, the notices of every part and where the whole source is (AGPL-3.0 sections 4-6), as the Lisanslar
+/// window of the Android app; ios/LICENSE and ios/NOTICE come with the app.
+struct LicensePage: View {
+    private static let text: String = {
+        func read(_ name: String) -> String? {
+            guard let url = Bundle.main.url(forResource: name, withExtension: nil) else { return nil }
+            return try? String(contentsOf: url, encoding: .utf8)
+        }
+        return Licenses.page(notice: read("NOTICE"), license: read("LICENSE"))
+    }()
+
+    var body: some View {
+        ScrollView {
+            Text(Self.text)
+                .font(.system(size: 13))
+                .foregroundStyle(Ink.pencil)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 30)
+                .padding(.trailing, 16)
+                .padding(.vertical, 12)
+        }
+        .background(Paper())
+        .navigationTitle("Lisanslar")
+    }
+}
+
+/// Deneme sahnesi on this screen: the made-up scene as it is read, and its Turkish under it.
+struct DemoSheet: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            TimelineView(.periodic(from: .now, by: 0.1)) { _ in
+                ZStack {
+                    Color.black
+                    if let image = model.demoImage {
+                        Image(decorative: image, scale: 1)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                    }
+                }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Text(model.turkish.isEmpty ? "Türkçesi burada çıkar..." : model.turkish)
+                    .font(Hand.font(22, bold: true))
+                    .foregroundStyle(model.turkish.isEmpty ? Ink.faint : Ink.blue)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 10) {
+                    Text(model.status)
+                        .font(Hand.font(15))
+                        .foregroundStyle(Ink.pencil)
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Kapat") { model.stop() }
+                        .font(Hand.font(16, bold: true))
+                        .foregroundStyle(Ink.blue)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 9).fill(Ink.marker))
+                }
+                Hint(text: "Uydurma bir oyun sahnesi: altyazısı PS5'teki gibi okunur ve çevrilir" +
+                     (model.settings.tv.isEmpty ? "." : ", Türkçesi televizyona da gider."))
+            }
+            .padding(16)
+            .background(Ink.paper)
+        }
+        .background(Color.black.ignoresSafeArea())
     }
 }
