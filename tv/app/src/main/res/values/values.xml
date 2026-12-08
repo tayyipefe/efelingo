@@ -1,4 +1,6 @@
 <resources>
+    <!-- whether a phone may record its screen to read the game; false in the Google Play build (src/play/res) -->
+    <bool name="records_screen">true</bool>
     <string name="keys_about">Oyun açıkken seçtiğin tek tuşu dinler ve ekrandaki yazıları Türkçeye çevirir. Başka tuşlara karışmaz, ekranı okumaz.</string>
     <style name="Book" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>

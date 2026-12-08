@@ -72,7 +72,6 @@ android {
     }
     sourceSets {
         getByName("main") { assets.directories.add(rootProject.file("../pc/packs").path) }
-        getByName("play") { manifest.srcFile("src/phone/AndroidManifest.xml") }
     }
     packaging { jniLibs { useLegacyPackaging = true } }   // a smaller file for the memory stick
     compileOptions {

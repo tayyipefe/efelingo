@@ -565,7 +565,7 @@ class MainActivity : Activity() {
                 Row.Drawing(17f) { c, area -> drawSample(c, area) },
                 Row.Action("Örnek altyazı") { sample() })),
             Page("Okuma", "Okuma ve çeviri", listOfNotNull(
-                if (isTelevision || !NativeBridge.available) null
+                if (isTelevision || !NativeBridge.available || !canRecord) null
                 else Row.Choice("Görüntü", listOf("ps5" to "PS5'ten", "screen" to "Ekrandan oku"), { settings.source }) { settings.source = it; stopIfWorks() },
                 Row.Choice("Okunan yer", listOf("low" to "Alt yarı", "lower" to "Alt şerit", "wide" to "Geniş"), { settings.area }) { settings.area = it; stopIfWorks() },
                 Row.Choice("Okuma yolu", listOf("plain" to "Normal", "codec" to "Uyumluluk"), { settings.method }) { settings.method = it; stopIfWorks() }.onlyWhen { !readsPs5 },
@@ -745,6 +745,7 @@ class MainActivity : Activity() {
             soon()
             return
         }
+        if (!canRecord) { say("Bu sürüm oyunu yalnız PS5'ten okur, ama PS5 bağlantısı bu telefonda açılamadı."); return }
         val manager = getSystemService(MediaProjectionManager::class.java)
         val ask = if (Build.VERSION.SDK_INT >= 34) manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
         else manager.createScreenCaptureIntent()
@@ -843,7 +844,9 @@ class MainActivity : Activity() {
     private val isTelevision get() = packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
 
     /** The phone build reads the game's picture straight from the PS5 unless the screen was chosen. */
-    private val readsPs5 get() = !isTelevision && NativeBridge.available && settings.source == "ps5"
+    private val readsPs5 get() = !isTelevision && ScreenSource.source(settings.source, NativeBridge.available, canRecord) == "ps5"
+    /** False in the Google Play build: it reads the game only from the PS5. */
+    private val canRecord by lazy { ScreenSource.canRecord(this) }
 
     /** Some phones stop programs that work behind a game; the page of the program has the switch. */
     private fun openBattery() = try {
