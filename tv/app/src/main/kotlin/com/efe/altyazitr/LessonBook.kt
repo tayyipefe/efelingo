@@ -28,13 +28,41 @@ class LessonBook(private val file: File?, private val clock: () -> Long = System
 
     init { load() }
 
-    /** Keeps a line the game said with its Turkish; false when it was kept before or has no word to learn. */
+    /**
+     * Keeps a line the game said with its Turkish; false when nothing changed or it has no word to learn. A newer
+     * Turkish of a kept line takes the old one's place, and so does a line that grew from the last one.
+     */
     @Synchronized fun record(english: String, turkish: String, game: String = ""): Boolean {
         val en = splitSpeaker(english.trim()).second.trim()
         val tr = splitSpeaker(turkish.trim()).second.trim()
         val keys = keys(en)
         if (tr.isEmpty() || keys.isEmpty()) return false
-        if (!heard.add(squeeze(en))) return false
+        val key = squeeze(en)
+        if (key in heard) {
+            // the same line again: its newer Turkish (the answer to the whole line, or a better one) is kept
+            val at = lines.indexOfLast { squeeze(it.english) == key }
+            if (at < 0 || squeeze(lines[at].turkish) == squeeze(tr)) return false
+            lines[at] = lines[at].copy(turkish = tr)
+            save()
+            return true
+        }
+        val last = lines.lastOrNull()
+        val start = last?.let { squeeze(it.english) } ?: ""
+        val lately = last != null && clock() - last.at < GROWS_WITHIN
+        // a piece of the last line read once more is no line of its own
+        if (lately && key.length < start.length && start.startsWith(key)) return false
+        if (lately && start.length >= GROWN_FROM && key.length > start.length && key.startsWith(start)) {
+            // the line grew on the screen ("Stay close to the" → "Stay close to the ship."): it takes its start's place
+            val before = keys(last.english).toSet()
+            lines[lines.lastIndex] = Line(en, tr, game, last.at)
+            heard.remove(start)
+            heard += key
+            for (word in keys) if (word !in before) words.getOrPut(word) { Word() }.seen++
+            if (words.size > MOST_WORDS) forgetRareWords()
+            save()
+            return true
+        }
+        heard += key
         lines += Line(en, tr, game, clock())
         while (lines.size > MOST_LINES) heard.remove(squeeze(lines.removeAt(0).english))
         for (key in keys) words.getOrPut(key) { Word() }.seen++
@@ -207,6 +235,10 @@ class LessonBook(private val file: File?, private val clock: () -> Long = System
     companion object {
         const val MOST_LINES = 400
         const val MOST_WORDS = 3000
+        /** A line read again within this time, longer and with the last one's letters first, grew from it. */
+        const val GROWS_WITHIN = 60_000L
+        /** Letters the start of a grown line needs, so that "Yes." and "Yes, sir." stay two lines. */
+        const val GROWN_FROM = 8
         const val LEARNED = 3
         /** How long a word waits in each box before it is asked again: now, 10 minutes, 1, 3, 7 and 21 days. */
         val WAITS = listOf(0L, 10 * 60_000L, 86_400_000L, 3 * 86_400_000L, 7 * 86_400_000L, 21 * 86_400_000L)

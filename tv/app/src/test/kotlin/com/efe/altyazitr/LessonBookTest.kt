@@ -48,6 +48,33 @@ class LessonBookTest {
         assertEquals(1, book.frequent(5).first { it.first == "close" }.second)
     }
 
+    @Test fun aNewerTurkishOfTheSameLineTakesThePlaceOfTheOldOne() {
+        val book = book()
+        assertTrue(book.record("Stay close to the ship.", "Gemiye yakın."))
+        assertTrue(book.record("Stay close to the ship.", "Gemiye yakın dur."))
+        assertEquals(listOf("Gemiye yakın dur."), book.lines().map { it.turkish })
+        assertEquals(1, book.frequent(5).first { it.first == "ship" }.second)
+    }
+
+    @Test fun aLineThatGrewTakesThePlaceOfItsStart() {
+        val book = book()
+        assertTrue(book.record("Stay close to the", "Yakın dur"))
+        time += 2_000
+        assertTrue(book.record("Stay close to the ship.", "Gemiye yakın dur."))
+        assertEquals(listOf("Stay close to the ship." to "Gemiye yakın dur."), book.lines().map { it.english to it.turkish })
+        assertEquals(1, book.frequent(5).first { it.first == "close" }.second)
+        assertEquals(1, book.frequent(5).first { it.first == "ship" }.second)
+        assertFalse(book.record("Stay close to the", "Yakın dur"))     // the start read once more is not kept again
+    }
+
+    @Test fun anotherLineWithTheSameStartMuchLaterIsKeptOnItsOwn() {
+        val book = book()
+        book.record("Stay close to the", "Yakın dur")
+        time += 5 * 60_000
+        book.record("Stay close to the ship.", "Gemiye yakın dur.")
+        assertEquals(2, book.lines().size)
+    }
+
     @Test fun aLineWithoutWordsToLearnOrWithoutTurkishIsNotKept() {
         val book = book()
         assertFalse(book.record("", ""))

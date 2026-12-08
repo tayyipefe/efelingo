@@ -497,7 +497,9 @@ class EyeService : Service() {
             dubbed = talk to text
             dubber?.say(text, splitSpeaker(pack.fixSpeaker(talk.english)).first, talk)
         }
-        if (talk != null && text.isNotEmpty() && text != studied) {
+        // only a Turkish that answers the English as it stands now: a line that grew on the screen still shows the
+        // Turkish of its start for a moment, and that pair would teach a wrong meaning
+        if (talk != null && text.isNotEmpty() && text != studied && talk.answered == talk.version) {
             studied = text
             // the notebook shows the new line's words with their meanings
             runCatching { if (LessonBook.of(this).record(talk.english, text, settings.game)) ui.post { listener?.invoke(status) } }
