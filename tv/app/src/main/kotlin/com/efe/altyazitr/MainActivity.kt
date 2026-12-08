@@ -74,7 +74,7 @@ class MainActivity : Activity() {
         super.onCreate(saved)
         settings = Settings(this)
         if (settings.geminiCheck == GeminiCheck.CHECKING) settings.geminiCheck = ""   // a try cut off when the app was closed
-        book = NotebookView(this, pages(), { EyeService.status }, ::lastTalk, ::playing, ::toggle, ::canDim, ::dimNow,
+        book = NotebookView(this, pages(), { HelpText.note(EyeService.status, isScreen && playing()) }, ::lastTalk, ::playing, ::toggle, ::canDim, ::dimNow,
             ::lastWords, if (isTelevision) null else ({ openLesson(quizFirst = false) }),
             { !isTelevision && EyeService.works && EyeService.readsPs5 }, ::translateScreen, { screenAsked }, AppVersion.of(this))
         root = FrameLayout(this).apply { setBackgroundColor(FilmView.DESK) }
@@ -833,12 +833,11 @@ class MainActivity : Activity() {
         for (way in listOf(exact, Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION))) {
             try { startActivity(way); return } catch (_: ActivityNotFoundException) { }
         }
-        say("Bu televizyonda izin ayarı gizli. Laptopta \"TVye-Kur.bat\" dosyasını çalıştır; izni o verir.\n\n" +
-            "Elle vermek için: adb shell appops set com.efe.altyazitr SYSTEM_ALERT_WINDOW allow")
+        say(HelpText.OVERLAY_HIDDEN)
     }
 
     private fun open(action: String) {
-        try { startActivity(Intent(action)) } catch (_: ActivityNotFoundException) { say("Bu cihazda bu ayar sayfası yok. Laptopta \"TVye-Kur.bat\" izni verebilir.") }
+        try { startActivity(Intent(action)) } catch (_: ActivityNotFoundException) { say("Bu cihazda bu ayar sayfası yok.") }
     }
 
     private val isTelevision get() = packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)

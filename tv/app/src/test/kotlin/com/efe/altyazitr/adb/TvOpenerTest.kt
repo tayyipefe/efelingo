@@ -10,12 +10,13 @@ import org.junit.Test
 class TvOpenerTest {
     private val key = AdbKey(tempKeyDir())
 
-    @Test fun opensEfelingoAndPressesStart() {
+    @Test fun givesTheOverlayPermissionThenOpensEfelingoAndPressesStart() {
         val adbd = FakeAdbd(mutableListOf(decodePublicKey(key.publicKey)),
             services = { "Starting: Intent { cmp=com.efe.altyazitr/.MainActivity (has extras) }\n" }).start()
         assertEquals(TvOpenResult.OPENED, TvOpener.open("127.0.0.1:${adbd.port}", key, {}))
         adbd.join()
-        assertEquals(listOf("shell:am start -n com.efe.altyazitr/.MainActivity --es open start"), adbd.opened)
+        assertEquals(listOf("shell:appops set com.efe.altyazitr SYSTEM_ALERT_WINDOW allow; am start -n com.efe.altyazitr/.MainActivity --es open start"),
+            adbd.opened)
     }
 
     @Test fun anAppThatIsNotThereFails() {

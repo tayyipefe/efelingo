@@ -14,8 +14,11 @@ enum class TvOpenResult(val turkish: String) {
 
 /** Opens Efelingo on the television over its network debugging, and lets it press its own BAŞLAT. */
 object TvOpener {
-    /** "open" = "start" makes the television's Efelingo start at once, as its BAŞLAT does. */
-    const val COMMAND = "am start -n com.efe.altyazitr/.MainActivity --es open start"
+    /**
+     * Gives the television's Efelingo the right to write over the game (many televisions hide that setting), then
+     * opens it; "open" = "start" makes it start at once, as its BAŞLAT does.
+     */
+    const val COMMAND = "appops set com.efe.altyazitr SYSTEM_ALERT_WINDOW allow; am start -n com.efe.altyazitr/.MainActivity --es open start"
 
     /** [tvHost] is "host" (adb's port 5555) or "host:port". It never throws. */
     fun open(tvHost: String, key: AdbKey, onApprovalNeeded: () -> Unit, approvalTimeoutMs: Long = 90_000): TvOpenResult {
