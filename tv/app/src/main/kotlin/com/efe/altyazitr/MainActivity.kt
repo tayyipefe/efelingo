@@ -538,7 +538,8 @@ class MainActivity : Activity() {
                 }.onlyWhen { readsPs5 },
                 Row.Info { "Menüler, görevler, ekrandaki bütün yazılar kendiliğinden çevrilir; altyazı da sürer. Telefon yetişemezse \"Basınca\"ya dön." }
                     .onlyWhen { readsPs5 && settings.wholeAlways },
-                Row.Action("Deneme sahnesi", { "oyunsuz dene: önce BAŞLAT" }) { startActivity(Intent(this, DemoActivity::class.java)) },
+                // the scene is read by recording the screen, which the Google Play build never does
+                Row.Action("Deneme sahnesi", { "oyunsuz dene: önce BAŞLAT" }) { startActivity(Intent(this, DemoActivity::class.java)) }.onlyWhen { canRecord },
                 if (!isTelevision) null else Row.Action("Örnek altyazı") { sample() })),
             if (isTelevision) null else Page("Öğren", "Oyundan İngilizce", listOf(
                 Row.Info { "Oyunda geçen her cümle bu telefondaki bir deftere yazılır, hiçbiri telefondan çıkmaz. Kelimelerin Türkçesi de telefonda bulunur." },
