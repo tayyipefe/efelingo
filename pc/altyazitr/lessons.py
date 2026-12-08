@@ -1,0 +1,380 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""The game's lines and their words, kept only on this computer to learn English from, as LessonBook.kt on the
+Android phone and LessonBook.swift on the iPhone: each word has its Turkish meaning (from the translator) and a box
+that says how well it is known, as on flash cards. The file Anki reads is made here too."""
+import json
+import random as randoms
+import re
+import threading
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable
+
+from .english_words import COMMON
+from .packs import squeeze
+from .text_logic import split_speaker
+
+
+@dataclass(frozen=True)
+class Line:
+    english: str
+    turkish: str
+    game: str
+    at: int
+
+
+@dataclass(frozen=True)
+class Token:
+    text: str
+    key: str | None          # the word to learn; None for little words and names
+
+
+@dataclass(frozen=True)
+class Quiz:
+    word: str
+    line: Line
+    options: list[str]
+    answer: int
+
+
+@dataclass(frozen=True)
+class Card:
+    """A word for Anki: its Turkish, and the last line of the game it came in with that line's Turkish."""
+    word: str
+    meaning: str
+    english: str
+    turkish: str
+
+
+@dataclass(frozen=True)
+class Tally:
+    lines: int
+    words: int
+    learned: int
+
+
+class _Word:
+    __slots__ = ("seen", "box", "due", "asked", "meaning")
+
+    def __init__(self):
+        self.seen, self.box, self.due, self.asked = 0, 0, 0, 0
+        self.meaning: str | None = None   # None: not asked of the translator yet; "": it gave no meaning
+
+
+def _now() -> int:
+    return int(time.time() * 1000)
+
+
+_MARKS = ".!?,;:\"'"
+_WORD = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)*")
+_SENTENCE_END = re.compile(r"[.!?…][\"'”’)]*\s*$")
+
+# little words that carry no meaning of their own to learn
+_LITTLE = frozenset("""
+a an the and or but if so of to in on at by for from with as is am are was were be been being do does did have has had
+i you he she it we they me him her us them my your his its our their mine yours this that these those there here what who
+which when where why how not no yes oh ok okay ah uh um hmm hey yeah just very too all any some can could will would
+shall should may might must i'm you're he's she's it's we're they're i've you've we've they've i'll you'll he'll she'll
+we'll they'll i'd you'd he'd she'd we'd they'd don't doesn't didn't can't won't isn't aren't wasn't weren't hasn't haven't
+hadn't let's that's there's what's who's here's then than also s t ll re ve d
+""".split())
+
+
+def _turkish_lower(text: str) -> str:
+    """Lower case as in Turkish: I is ı and İ is i."""
+    return text.replace("I", "ı").replace("İ", "i").lower()
+
+
+class LessonBook:
+    MOST_LINES = 400
+    MOST_WORDS = 3000
+    LEARNED = 3
+    # how long a word waits in each box before it is asked again: now, 10 minutes, 1, 3, 7 and 21 days
+    WAITS = (0, 10 * 60_000, 86_400_000, 3 * 86_400_000, 7 * 86_400_000, 21 * 86_400_000)
+
+    def __init__(self, path: Path | None, clock: Callable[[], int] = _now):
+        self._path, self._clock = Path(path) if path else None, clock
+        self._lock = threading.RLock()
+        self._lines: list[Line] = []
+        self._words: dict[str, _Word] = {}       # in the order first heard
+        self._heard: set[str] = set()
+        self._load()
+
+    # the lines ------------------------------------------------------------------------
+    def record(self, english: str, turkish: str, game: str = "") -> bool:
+        """Keeps a line the game said with its Turkish; False when it was kept before or has no word to learn."""
+        with self._lock:
+            en = split_speaker(english.strip())[1].strip()
+            tr = split_speaker(turkish.strip())[1].strip()
+            keys = self.keys(en)
+            if not tr or not keys or squeeze(en) in self._heard:
+                return False
+            self._heard.add(squeeze(en))
+            self._lines.append(Line(en, tr, game, self._clock()))
+            while len(self._lines) > self.MOST_LINES:
+                self._heard.discard(squeeze(self._lines.pop(0).english))
+            for key in keys:
+                self._word(key).seen += 1
+            if len(self._words) > self.MOST_WORDS:
+                self._forget_rare_words()
+            self._save()
+            return True
+
+    def lines(self) -> list[Line]:
+        with self._lock:
+            return list(self._lines)
+
+    # the meanings -----------------------------------------------------------------------
+    def meaning(self, key: str) -> str | None:
+        with self._lock:
+            return self._meaning_of(key)
+
+    def _meaning_of(self, key: str) -> str | None:
+        word = self._words.get(key)
+        return word.meaning if word is not None and word.meaning else None
+
+    def define(self, key: str, answer: str) -> None:
+        """The translator's answer for one word; an answer that is the word itself (a name, a made-up word) means
+        none."""
+        with self._lock:
+            word = self._words.get(key)
+            if word is None:
+                return
+            meaning = _turkish_lower(answer.strip().strip(_MARKS))
+            word.meaning = "" if meaning.lower() == key or not meaning.strip() else meaning
+            self._save()
+
+    def undefined(self, count: int) -> list[str]:
+        """Words still without a meaning, the most seen first."""
+        with self._lock:
+            waiting = [k for k, w in self._words.items() if w.meaning is None]
+            return sorted(waiting, key=lambda k: -self._words[k].seen)[:count]
+
+    def missing(self, keys: list[str]) -> list[str]:
+        """Of these words, the ones in the book the translator was not asked about yet."""
+        with self._lock:
+            return [k for k in keys if k in self._words and self._words[k].meaning is None]
+
+    # the answers ---------------------------------------------------------------------------
+    def answer(self, key: str, right: bool) -> bool:
+        """A right answer puts the word in the next box, which waits longer; a wrong one puts it back to the first.
+        True when this answer made the word a learned one."""
+        with self._lock:
+            word = self._words.get(key)
+            if word is None:
+                return False
+            word.asked += 1
+            before = word.box
+            word.box = min(word.box + 1, len(self.WAITS) - 1) if right else 0
+            word.due = self._clock() + self.WAITS[word.box]
+            self._save()
+            return before < self.LEARNED <= word.box
+
+    def box(self, key: str) -> int:
+        with self._lock:
+            word = self._words.get(key)
+            return word.box if word else 0
+
+    def due(self, key: str) -> int:
+        with self._lock:
+            word = self._words.get(key)
+            return word.due if word else 0
+
+    def quiz(self, random: randoms.Random, avoid: set[str] | frozenset[str] = frozenset()) -> Quiz | None:
+        """A word to ask with its line and four meanings to choose from: first a word answered wrong or due again,
+        then the most seen new word, else the one due soonest; the words in `avoid` (just asked) only when there is
+        no other. None while fewer than four words have a meaning."""
+        with self._lock:
+            known = [k for k in self._words if self._meaning_of(k)]
+            if len(known) < 4:
+                return None
+            line_of: dict[str, Line] = {}
+            for line in self._lines:
+                for key in self.keys(line.english):
+                    line_of[key] = line
+            now, w = self._clock(), self._words
+            every = [k for k in known if k in line_of]
+            asking = [k for k in every if k not in avoid] or every
+            again = [k for k in asking if w[k].asked > 0 and w[k].due <= now]
+            fresh = [k for k in asking if w[k].asked == 0]
+            if again:
+                pick = min(again, key=lambda k: (w[k].box, w[k].due))
+            elif fresh:
+                pick = min(fresh, key=lambda k: -w[k].seen)
+            elif asking:
+                pick = min(asking, key=lambda k: w[k].due)
+            else:
+                return None
+            right = self._meaning_of(pick)
+            others = list(dict.fromkeys(m for m in (self._meaning_of(k) for k in known) if m != right))
+            random.shuffle(others)
+            if len(others) < 3:
+                return None
+            options = others[:3] + [right]
+            random.shuffle(options)
+            return Quiz(pick, line_of[pick], options, options.index(right))
+
+    def pairs(self, random: randoms.Random, count: int = 5) -> list[tuple[str, str]] | None:
+        """Five words to match with their meanings, all meanings different: the words answered wrong or due again
+        first, then the most seen new ones, then those due soonest. None while fewer than four words have a
+        meaning."""
+        with self._lock:
+            now, w = self._clock(), self._words
+
+            def rank(k: str):
+                turn = 0 if w[k].asked > 0 and w[k].due <= now else 1 if w[k].asked == 0 else 2
+                return turn, w[k].box, -w[k].seen, w[k].due
+
+            picked: dict[str, str] = {}          # meaning to word, so no meaning comes twice
+            for key in sorted((k for k in w if self._meaning_of(k)), key=rank):
+                if len(picked) == count:
+                    break
+                picked.setdefault(self._meaning_of(key), key)
+            if len(picked) < 4:
+                return None
+            found = [(key, meaning) for meaning, key in picked.items()]
+            random.shuffle(found)
+            return found
+
+    # what the notebook shows --------------------------------------------------------------
+    def new_words(self, since: int) -> int:
+        """How many words were heard for the first time at `since` or later."""
+        with self._lock:
+            first: dict[str, int] = {}
+            for line in self._lines:
+                for key in self.keys(line.english):
+                    first.setdefault(key, line.at)
+            return sum(1 for at in first.values() if at >= since)
+
+    def frequent(self, count: int) -> list[tuple[str, int]]:
+        """The words heard most, with how many lines had them."""
+        with self._lock:
+            most = sorted(self._words, key=lambda k: -self._words[k].seen)[:count]
+            return [(k, self._words[k].seen) for k in most]
+
+    def frequent_fresh(self, count: int) -> list[tuple[str, int]]:
+        """The words heard most that are not among the most common English words."""
+        return [(k, n) for k, n in self.frequent(60) if k not in COMMON][:count]
+
+    def known(self) -> int:
+        """How many words have a meaning: the cards Anki would get."""
+        with self._lock:
+            return sum(1 for k in self._words if self._meaning_of(k))
+
+    def cards(self) -> list[Card]:
+        """Every word the translator gave a meaning for, in the order first heard."""
+        with self._lock:
+            last: dict[str, Line] = {}
+            for line in self._lines:
+                for key in self.keys(line.english):
+                    last[key] = line
+            return [Card(k, self._meaning_of(k), last[k].english if k in last else "",
+                         last[k].turkish if k in last else "")
+                    for k in self._words if self._meaning_of(k)]
+
+    def tally(self) -> Tally:
+        """Lines, words, and words in the fourth box or later: answered right three times in a row."""
+        with self._lock:
+            return Tally(len(self._lines), len(self._words),
+                         sum(1 for w in self._words.values() if w.box >= self.LEARNED))
+
+    def clear(self) -> None:
+        with self._lock:
+            self._lines.clear()
+            self._words.clear()
+            self._heard.clear()
+            if self._path is not None:
+                self._path.unlink(missing_ok=True)
+
+    def _word(self, key: str) -> _Word:
+        if key not in self._words:
+            self._words[key] = _Word()
+        return self._words[key]
+
+    def _forget_rare_words(self) -> None:
+        """Many words seen once are dropped first, never one being learned."""
+        rare = sorted((k for k, w in self._words.items() if w.asked == 0), key=lambda k: self._words[k].seen)
+        for key in rare[:len(self._words) - self.MOST_WORDS]:
+            del self._words[key]
+
+    # the file (kept only on this computer) -------------------------------------------------
+    def _load(self) -> None:
+        if self._path is None or not self._path.exists():
+            return
+        try:
+            saved = json.loads(self._path.read_text(encoding="utf-8"))
+            lines = [Line(str(one["e"]), str(one["t"]), str(one.get("g", "")), int(one["at"]))
+                     for one in saved["lines"]]
+            words = {str(one["k"]): (int(one["n"]), int(one["b"]), int(one["d"]), int(one["a"]), one.get("m"))
+                     for one in saved["words"]}
+        except (OSError, ValueError, KeyError, TypeError):
+            return          # a broken file is started again rather than stopping the program
+        self._lines = lines
+        self._heard = {squeeze(line.english) for line in lines}
+        for key, (seen, box, due, asked, meaning) in words.items():
+            word = self._word(key)
+            word.seen, word.box, word.due, word.asked = seen, box, due, asked
+            word.meaning = meaning if isinstance(meaning, str) else None
+
+    def _save(self) -> None:
+        if self._path is None:
+            return
+        saved = {"lines": [{"e": l.english, "t": l.turkish, "g": l.game, "at": l.at} for l in self._lines],
+                 "words": [{"k": k, "n": w.seen, "b": w.box, "d": w.due, "a": w.asked, "m": w.meaning}
+                           for k, w in self._words.items()]}
+        try:
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            temp = self._path.with_suffix(".tmp")
+            temp.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
+            temp.replace(self._path)
+        except OSError:
+            pass
+
+    # words ---------------------------------------------------------------------------------
+    @staticmethod
+    def tokens(english: str) -> list[Token]:
+        """Every word of a line in order; `Token.key` is the word to learn, None for little words and names."""
+        text = english.replace("’", "'").replace("‘", "'")
+        shouted = not any(c.islower() for c in text)
+        found = []
+        for match in _WORD.finditer(text):
+            word, key = match.group(), match.group().lower()
+            before = text[:match.start()]
+            start = not before.strip() or _SENTENCE_END.search(before) is not None
+            name = not shouted and word[0].isupper() and not start and key != "i"
+            found.append(Token(word, None if name or key in _LITTLE or len(key) < 3 else key))
+        return found
+
+    @classmethod
+    def keys(cls, english: str) -> list[str]:
+        """The words to learn in a line, each once."""
+        return list(dict.fromkeys(t.key for t in cls.tokens(english) if t.key))
+
+    @classmethod
+    def fresh(cls, english: str) -> list[str]:
+        """The words to learn that are not among the most common English words."""
+        return [k for k in cls.keys(english) if k not in COMMON]
+
+    @classmethod
+    def last_words(cls, english: str) -> list[str]:
+        """Up to four words of a line to show with their meanings, the less common first."""
+        return list(dict.fromkeys(cls.fresh(english) + cls.keys(english)))[:4]
+
+
+def anki_file(cards: list[Card]) -> str:
+    """The words learned from the games as a text file Anki reads by itself (Anki 2.1.54 and later read the
+    # lines): the word on the front; its Turkish and the line of the game it came in on the back."""
+    def clean(text: str) -> str:
+        text = re.sub(r"\s+", " ", text).strip()
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+    out = ["#separator:tab", "#html:true", "#deck:Efelingo", "#tags:efelingo"]
+    for card in cards:
+        row = clean(card.word) + "\t" + clean(card.meaning)
+        if card.english.strip():
+            row += "<br><i>" + clean(card.english) + "</i>"
+        if card.turkish.strip():
+            row += "<br>" + clean(card.turkish)
+        out.append(row)
+    return "\n".join(out) + "\n"
