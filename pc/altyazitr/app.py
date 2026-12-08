@@ -10,7 +10,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
-from . import ink, slips
+from . import dub, ink, slips
 from .area_picker import AreaPicker
 from .badge import dress, make_icon
 from .cache import TranslationCache
@@ -35,6 +35,7 @@ from .settings import APP_DIR, APP_NAME, GENERAL, Settings
 from .settings_window import SettingsWindow
 from .single_instance import SingleInstance
 from .talks import History, Notebook
+from .text_logic import split_speaker
 from .translation import ArgosTranslator, GeminiTranslator, TranslationService, build_prompt
 from .tv_control import TvControl
 from .tv_link import pack_for_tv
@@ -116,6 +117,10 @@ class AltyaziApp(QObject):
         self._reminder.start()
         self.tray.messageClicked.connect(self._message_clicked)
         self.window.learn.remind_changed.connect(self._remind_changed)
+        self._dubber: dub.Dubber | None = None
+        self._renew_dub()
+        self.window.dub.changed.connect(lambda _engine: self._renew_dub())
+        self.window.engine_changed.connect(self._renew_dub)     # the key may be new
 
     def start(self) -> None:
         if not self.settings.gemini_key:
@@ -424,6 +429,7 @@ class AltyaziApp(QObject):
         worker.whole_told.connect(self.card.say)
         worker.talked.connect(self.history.add)
         worker.talked.connect(self.learn_talk)
+        worker.talked.connect(self.dub_talk)
         worker.said.connect(self.tv.show)
         worker.screen.connect(self.tv.show_screen)
         worker.moved.connect(self.tv.follow)
@@ -480,7 +486,22 @@ class AltyaziApp(QObject):
         self.tray.showMessage(APP_NAME, f"{message}. Şimdilik çevrimdışı çeviri kullanılıyor.",
                               QSystemTrayIcon.Warning)
 
+    # Dublaj ---------------------------------------------------------------------------
+    def _renew_dub(self) -> None:
+        """The Dublaj page changed: the voice changes while the reading goes on."""
+        if self._dubber is not None:
+            self._dubber.close()
+        data = self.settings.data
+        self._dubber = None if data["dub"] == dub.OFF else dub.Dubber(data, heard=self.window.dub.show_verdict)
+
+    def dub_talk(self, key: str, english: str, turkish: str) -> None:
+        """A new line cuts the one being said; each character keeps its voice."""
+        if self._dubber is not None and turkish and not (self._worker and self._worker.paused):
+            self._dubber.say(turkish, split_speaker(english.strip())[0])
+
     def _toggle_pause(self, paused: bool) -> None:
+        if paused and self._dubber is not None:
+            self._dubber.stop()
         if self._worker:
             self._worker.paused = paused
         self._set_status("Duraklatıldı" if paused else "Çalışıyor")
@@ -531,6 +552,9 @@ class AltyaziApp(QObject):
     def close(self) -> None:
         self._hotkeys.close()
         self.tv.close()
+        if self._dubber is not None:
+            self._dubber.close()
+        self.window.dub.close_voice()
         self.window.save_now()
         if self._builder is not None:
             self._builder.stop()

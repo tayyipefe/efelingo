@@ -66,6 +66,9 @@ DEFAULTS = {
     "window_title": "PS Remote Play",
     "intro": True,              # the opening film
     "remind": False,            # the evening reminder of the Öğren page
+    "dub": "off",               # off | device | gemini: the Turkish read aloud (Dublaj)
+    "dub_fast": False,          # Hızlı: the voice speaks a quarter faster
+    "dub_voices": "many",       # many: each character its own voice | one
     "tv": {"address": "", "port": 8765, "name": "", "code": "", "send": False, "help": False,
            "token": ""},        # Efelingo on a television
     "active_profile": GENERAL["game"],

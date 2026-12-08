@@ -238,7 +238,7 @@ def test_the_window_has_the_learn_divider_after_the_notebook(app, tmp_path):
     window = SettingsWindow(Settings.load(tmp_path / "settings.json"), Notebook(tmp_path / "d.json"), History(),
                             Saves(tmp_path / "k.json"), learning=learning_with_words(tmp_path),
                             speaker=FakeSpeaker())
-    assert [t.text() for t in window.tabs][3:6] == ["Defter", "Öğren", "Çeviri"]
+    assert [t.text() for t in window.tabs][4:7] == ["Defter", "Öğren", "Çeviri"]
     window.open_quiz()
     assert window.page() == LEARN and window.learn.stack.currentWidget() is window.learn.quiz
     window.close()

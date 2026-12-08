@@ -19,7 +19,8 @@ WIRE = 30            # half the width of the strip with the wire
 LOOP = 27            # pixels from one loop of the wire to the next
 TURN_MS = 300
 IN = 11              # a divider that is not open is this much shorter
-TABS = ("#ffdf6b", "#ff9db5", "#9fe0a0", "#8fcdf7", "#c5e384", "#ffbe85", "#cdb4f2", "#9adbd3", "#dfe3ea")
+TABS = ("#ffdf6b", "#ff9db5", "#9fe0a0", "#f5b0a1", "#8fcdf7", "#c5e384", "#ffbe85", "#cdb4f2", "#9adbd3",
+        "#dfe3ea")
 
 
 @dataclass(frozen=True)

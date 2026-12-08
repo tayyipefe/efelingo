@@ -10,6 +10,7 @@ from .learning import Learning
 from .left_page import LeftPage
 from .page_check import CheckPage
 from .page_games import GamesPage
+from .page_dub import DubPage
 from .page_learn import LearnPage
 from .page_notebook import NotebookPage
 from .page_place import PlacePage
@@ -26,7 +27,7 @@ from .window_parts import Title
 
 SIZE, SMALLEST = (1240, 780), (1170, 680)
 GRIP = 9      # pixels of the cover that resize the notebook
-LEARN = 4     # the Öğren page
+LEARN = 5     # the Öğren page
 
 
 class SettingsWindow(QWidget):
@@ -59,6 +60,7 @@ class SettingsWindow(QWidget):
         self.left.setParent(self)
         self.games, self.subtitle = GamesPage(settings), SubtitlePage(settings)
         self.place = PlacePage(settings)
+        self.dub = DubPage(settings)
         self.notebook = NotebookPage(settings, book, history)
         self.learning = learning or Learning(None, lambda text: "")
         self.learn = LearnPage(settings, self.learning, speaker or Speaker())
@@ -82,6 +84,7 @@ class SettingsWindow(QWidget):
         pages = (("Oyunlar", "Oyunlarım", "gamepad", self.games),
                  ("Altyazı", "Altyazı", "lines", self.subtitle),
                  ("Yer", "Altyazının yeri", "pin", self.place),
+                 ("Dublaj", "Türkçe seslendirme", "speaker", self.dub),
                  ("Defter", "Kelime defterim", "pencil", self.notebook),
                  ("Öğren", "Oyundan İngilizce", "star", self.learn),
                  ("Çeviri", "Çeviri", "talk", self.translation),
@@ -116,6 +119,8 @@ class SettingsWindow(QWidget):
         self.place.move_requested.connect(self.move_requested)
         self.place.sample_requested.connect(self.sample_requested)
         self.translation.key_requested.connect(self.ask_key)
+        self.dub.key_requested.connect(self.ask_key)
+        self.dub.changed.connect(lambda _engine: self._save_timer.start())
         self.saves.replaced.connect(self._settings_replaced)
         self.saves.changed.connect(self._save_timer.start)
         self.tv.changed.connect(self._save_timer.start)
@@ -211,7 +216,7 @@ class SettingsWindow(QWidget):
         self.games.reload()
         self.notebook.reload()
         self.saves.reload()
-        for page in (self.subtitle, self.place, self.translation, self.tv):
+        for page in (self.subtitle, self.place, self.dub, self.translation, self.tv):
             page.reload()
         self.left.preview.update()
 
@@ -231,7 +236,7 @@ class SettingsWindow(QWidget):
             self._engine_timer.start()
 
     def _game_opened(self) -> None:
-        for page in (self.subtitle, self.place, self.translation, self.tv):
+        for page in (self.subtitle, self.place, self.dub, self.translation, self.tv):
             page.reload()
         self.left.preview.update()
         self._save_timer.start()
