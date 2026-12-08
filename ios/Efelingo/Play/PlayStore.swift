@@ -101,6 +101,21 @@ final class Settings {
         set { defaults.set(newValue, forKey: "remind") }
     }
 
+    /// Dublaj: "off", "device" (the iPhone's Turkish voice) or "gemini" (Google's voice), as on Android.
+    var dub: String {
+        get { defaults.string(forKey: "dub") ?? DubText.OFF }
+        set { defaults.set(newValue, forKey: "dub") }
+    }
+    var dubFast: Bool {
+        get { defaults.bool(forKey: "dubFast") }
+        set { defaults.set(newValue, forKey: "dubFast") }
+    }
+    /// "many": each character its own voice | "one"
+    var dubVoices: String {
+        get { defaults.string(forKey: "dubVoices") ?? "many" }
+        set { defaults.set(newValue, forKey: "dubVoices") }
+    }
+
     /// The screen turns black at the PS5's first picture (a touch wakes it), as "Başlayınca karart" on Android.
     var dimOnStart: Bool {
         get { defaults.object(forKey: "dimOnStart") as? Bool ?? true }

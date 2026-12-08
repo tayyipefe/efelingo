@@ -41,6 +41,14 @@ final class AppModel: ObservableObject {
     /// The place, size and colours of the Turkish on the television.
     @Published var tvLook: TvLook { didSet { if tvLook != oldValue { settings.tvLook = tvLook } } }
 
+    // Dublaj: the Turkish read aloud (off | device | gemini), its speed and one voice or one per character
+    @Published var dub: String { didSet { if dub != oldValue { settings.dub = dub; dubChanged() } } }
+    @Published var dubFast: Bool { didSet { if dubFast != oldValue { settings.dubFast = dubFast; dubChanged() } } }
+    @Published var dubVoices: String { didSet { if dubVoices != oldValue { settings.dubVoices = dubVoices; dubChanged() } } }
+    /// What Google's voice last answered (works | wrong | quota | credit | offline | other), nil before it was asked.
+    @Published private(set) var googleVoiceSays: String?
+    private var tester: Dubber?
+
     // the screen
     @Published private(set) var dark = false
     @Published var dimOnStart: Bool { didSet { settings.dimOnStart = dimOnStart } }
@@ -87,6 +95,9 @@ final class AppModel: ObservableObject {
         dimOnStart = settings.dimOnStart
         tvLook = settings.tvLook
         wholeAlways = settings.wholeAlways
+        dub = settings.dub
+        dubFast = settings.dubFast
+        dubVoices = settings.dubVoices
         game = settings.game
         Games.shared.choose(settings.game)
         refreshLink()
@@ -160,6 +171,8 @@ final class AppModel: ObservableObject {
                 self.livePatches = patches
                 self.liveSlow = slow
             }
+        }, heard: { [weak self] verdict in
+            self?.onMain { if self?.googleVoiceSays != verdict { self?.googleVoiceSays = verdict } }
         })
     }
 
@@ -397,5 +410,36 @@ final class AppModel: ObservableObject {
         settings.geminiKey = key
         geminiKeySet = !settings.geminiKey.isEmpty
         message = geminiKeySet ? "Gemini anahtarı kaydedildi (yalnız bu iPhone'da)." : "Gemini anahtarı silindi."
+        // Google's voice needs the key: without it the iPhone's own voice reads
+        if !geminiKeySet && dub == DubText.GOOGLE { dub = DubText.DEVICE } else { dubChanged() }
+    }
+
+    // MARK: Dublaj
+
+    /// The reading takes the new voice at once; the sample is made again.
+    private func dubChanged() {
+        googleVoiceSays = nil
+        tester?.stop()
+        tester = nil
+        eye?.renewDub()
+    }
+
+    /// Sesi dene: the sample sentence in the voice chosen.
+    func trySample() {
+        guard dub != DubText.OFF else { return }
+        if tester == nil {
+            tester = Dubber(settings: settings, heard: { [weak self] verdict in
+                self?.onMain { self?.googleVoiceSays = verdict }
+            })
+        }
+        tester?.say(AppModel.SAMPLE_VOICE, speaker: nil)
+    }
+
+    static let SAMPLE_VOICE = "Merhaba! Ben Efelingo. Oyundaki konuşmaları Türkçe okuyacağım."
+
+    /// Google's answer in words, for the Dublaj page.
+    var googleVoiceLine: String? {
+        guard dub == DubText.GOOGLE, let says = googleVoiceSays else { return nil }
+        return "Google sesi: \(GeminiSpeech.label(says))" + (says == "works" ? "" : ". Bu arada iPhone'un sesi okuyor.")
     }
 }

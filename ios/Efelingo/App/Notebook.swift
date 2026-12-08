@@ -26,6 +26,7 @@ enum Ink {
                        Color(hex: 0xf3b27a)]
     /// The Görünüm tab's own colour.
     static let lavender = Color(hex: 0xc9b8f2)
+    static let lime = Color(hex: 0xc5e384)
 }
 
 extension Color {
@@ -199,18 +200,21 @@ struct Chip: View {
     }
 }
 
-/// The six pages, as the coloured tabs of the notebook. Görünüm (where and how the Turkish stands on the TV) has its own
-/// tab next to Başla: it is too important to be hidden in another page.
+/// The seven pages, as the coloured tabs of the notebook. Görünüm (where and how the Turkish stands on the TV) and
+/// Dublaj (the Turkish read aloud) have their own tabs next to Başla: they are too important to be hidden in another page.
 enum NotebookTab: Int, CaseIterable {
-    case start, look, learn, link, translate, help
+    case start, look, dub, learn, link, translate, help
 
-    var title: String { ["Başla", "Görünüm", "Öğren", "Bağlantı", "Çeviri", "Yardım"][rawValue] }
-    var icon: String { ["play.circle", "textformat.size", "book", "link", "character.bubble", "questionmark.circle"][rawValue] }
-    /// Every tab keeps the colour it had; Görünüm gets its own.
+    var title: String { ["Başla", "Görünüm", "Dublaj", "Öğren", "Bağlantı", "Çeviri", "Yardım"][rawValue] }
+    var icon: String {
+        ["play.circle", "textformat.size", "speaker.wave.2", "book", "link", "character.bubble", "questionmark.circle"][rawValue]
+    }
+    /// Every tab keeps the colour it had; Görünüm and Dublaj get their own.
     var color: Color {
         switch self {
         case .start: return Ink.tabs[0]
         case .look: return Ink.lavender
+        case .dub: return Ink.lime
         case .learn: return Ink.tabs[1]
         case .link: return Ink.tabs[2]
         case .translate: return Ink.tabs[3]

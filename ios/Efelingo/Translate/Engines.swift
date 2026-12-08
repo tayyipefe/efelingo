@@ -11,7 +11,7 @@ import Translation
 enum EngineProblem: Error { case refused(Int), unreachable, notReady }
 
 /// Waits for an answer of the network on a background thread.
-private func send(_ request: URLRequest) throws -> (Data, Int) {
+func send(_ request: URLRequest) throws -> (Data, Int) {
     let done = DispatchSemaphore(value: 0)
     var result: (Data, Int)?
     let task = URLSession.shared.dataTask(with: request) { data, response, _ in

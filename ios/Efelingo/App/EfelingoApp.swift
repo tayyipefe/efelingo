@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Efelingo on the iPhone: six pages (Başla, Görünüm, Öğren, Bağlantı, Çeviri, Yardım) in the notebook look of the Android
-// app. The
-// iPhone links to the PS5 itself, reads the English under the game and shows the Turkish on its own screen and on the
-// television's Efelingo.
+// Efelingo on the iPhone: seven pages (Başla, Görünüm, Dublaj, Öğren, Bağlantı, Çeviri, Yardım) in the notebook look of
+// the Android app. The iPhone links to the PS5 itself, reads the English under the game and shows the Turkish on its own
+// screen and on the television's Efelingo; Dublaj reads that Turkish aloud.
 import EfelingoCore
 import SwiftUI
 import UserNotifications
@@ -40,6 +39,7 @@ struct RootView: View {
                 switch tab {
                 case .start: StartPage()
                 case .look: NavigationStack { LookPage() }
+                case .dub: DubPage()
                 case .learn: LearnPage()
                 case .link: LinkPage()
                 case .translate: TranslatePage()

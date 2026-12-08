@@ -57,12 +57,15 @@ final class Eye {
     private var patchesOnTv = false
     /// The screens of the game being played (reading thread only).
     private var screensOf: (game: String, memory: ScreenMemory)?
+    /// Dublaj: the voice of the spoken lines (nil when off), and what Google's voice answered.
+    private var dubber: Dubber?
+    private let heard: (String) -> Void
 
     private static let PACE_SECONDS = 10.0
 
     init(store: PlayStore, settings: Settings, tell: @escaping (String) -> Void, show: @escaping (Shown) -> Void,
          pictured: @escaping () -> Void = {}, screened: @escaping (GameScreen) -> Void = { _ in },
-         liveShown: @escaping ([Patch], Bool) -> Void = { _, _ in }) {
+         liveShown: @escaping ([Patch], Bool) -> Void = { _, _ in }, heard: @escaping (String) -> Void = { _ in }) {
         self.store = store
         self.settings = settings
         self.tell = tell
@@ -70,6 +73,8 @@ final class Eye {
         self.pictured = pictured
         self.screened = screened
         self.liveShown = liveShown
+        self.heard = heard
+        dubber = settings.dub == DubText.OFF ? nil : Dubber(settings: settings, heard: heard)
         tvTarget = TvLink.address(settings.tv)
         tvCode = settings.tvCode
         let order = engineOrder(settings.translator, laptopSet: false, geminiKeySet: !settings.geminiKey.isEmpty)
@@ -127,12 +132,24 @@ final class Eye {
         if tvTarget != nil { sender.async { [self] in greetTv() } }
     }
 
+    /// The Dublaj page changed: the voice changes while reading goes on.
+    func renewDub() {
+        let next = settings.dub == DubText.OFF ? nil : Dubber(settings: settings, heard: heard)
+        lock.lock()
+        let old = dubber
+        dubber = next
+        lock.unlock()
+        old?.stop()
+    }
+
     func stop() {
         lock.lock()
         isRunning = false
         let session = self.session
         self.session = nil
+        let voice = dubber
         lock.unlock()
+        voice?.stop()
         DispatchQueue.global().async {
             session?.stop()
         }
@@ -259,6 +276,7 @@ final class Eye {
     /// The Turkish does not wait for the next reading, which may be a second away.
     private func showing() {
         var studied = ""
+        var dubbed: (talk: Talk, text: String)?
         while running {
             let at = now()
             let shown = conversation.show(at)
@@ -268,6 +286,12 @@ final class Eye {
             let text = shown?.turkish ?? ""
             tracker.own = text
             show(Shown(english: shown?.english ?? "", turkish: text))
+            if let shown, !text.isEmpty, !(dubbed.map { $0.talk === shown && $0.text == text } ?? false) {
+                // Dublaj: a new line cuts the one being said
+                dubbed = (shown, text)
+                let speaker = splitSpeaker(Games.shared.current.fixSpeaker(shown.english)).speaker
+                locked({ dubber })?.say(text, speaker: speaker)
+            }
             if let shown, !text.isEmpty, text != studied, !locked({ demo }) {
                 // the line goes to the lesson book with its words, as on the Android phone
                 studied = text
@@ -286,6 +310,8 @@ final class Eye {
         pool.async { [self] in
             let answer = translator.translate(english)
             conversation.answer(talk, answer?.text ?? "", version)
+            // Google's voice is asked at once, so the sound is there when the line is shown
+            if let turkish = answer?.text { locked({ dubber })?.prepare(turkish, speaker: splitSpeaker(english).speaker) }
             logger.info("KONUŞMA \(answer?.engine ?? "cevap yok", privacy: .public) | \(String(format: "%.2f", self.now() - begun), privacy: .public) sn | \(english, privacy: .public) => \(answer?.text ?? "-", privacy: .public)")
         }
     }
