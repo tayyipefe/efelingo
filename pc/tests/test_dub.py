@@ -231,8 +231,9 @@ class FakeDevice(dub.DeviceVoice):
         super().__init__(speech=object())
         self.said, self.stopped = [], 0
 
-    def say(self, text, number, speed):
+    def say(self, text, number, speed, done=None):
         self.said.append((text, number, speed))
+        self.done = done
 
     def stop(self):
         self.stopped += 1
@@ -242,8 +243,9 @@ class FakePlayer:
     def __init__(self):
         self.played, self.stopped = [], 0
 
-    def play(self, sound, speed):
+    def play(self, sound, speed, finished=None):
         self.played.append((sound, speed))
+        self.finished = finished
 
     def stop(self):
         self.stopped += 1
@@ -257,7 +259,7 @@ def _wait(until, seconds=3.0):
     return until()
 
 
-DATA = {"dub": dub.DEVICE, "dub_fast": False, "dub_voices": "many", "gemini_key": ""}
+DATA = {"dub": dub.DEVICE, "dub_speed": "normal", "dub_voices": "many", "gemini_key": ""}
 
 
 def test_the_computers_voice_says_the_line_in_the_characters_voice():
@@ -268,8 +270,91 @@ def test_the_computers_voice_says_the_line_in_the_characters_voice():
 
 def test_fast_is_a_quarter_faster_and_one_voice_is_the_first():
     device = FakeDevice()
-    dub.Dubber({**DATA, "dub_fast": True, "dub_voices": "one"}, device=device).say("Kratos: Git.", "Kratos")
+    dub.Dubber({**DATA, "dub_speed": "fast", "dub_voices": "one"}, device=device).say("Kratos: Git.", "Kratos")
     assert device.said == [("Git.", 0, dub.FAST)]
+
+
+def test_the_speeds_of_the_dublaj_page():
+    assert (dub.speed("normal"), dub.speed("fast"), dub.speed("faster"), dub.speed("?")) == (1.0, 1.25, 1.5, 1.0)
+
+
+def test_an_old_hizli_choice_stays_fast(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text('{"dub_fast": true}', encoding="utf-8")
+    data = Settings.load(path).data
+    assert data["dub_speed"] == "fast" and "dub_fast" not in data
+    assert Settings.load(tmp_path / "none.json").data["dub_speed"] == "normal"
+
+
+def test_a_line_being_said_is_said_to_its_end():
+    device = FakeDevice()
+    voice = dub.Dubber({**DATA, "dub_voices": "one"}, device=device)
+    voice.say("Bir.", None)
+    voice.say("İki.", None)
+    assert device.said == [("Bir.", 0, 1.0)]          # "Bir." is not cut
+    device.done()
+    assert device.said[-1][:2] == ("İki.", 0) and device.said[-1][2] == pytest.approx(1.15)
+
+
+A, B, C, D = ("CAL", "Bir."), ("CAL", "İki."), (None, "Üç."), (None, "Dört.")
+
+
+def test_only_the_newest_two_lines_wait_and_are_said_a_little_faster():
+    queue = dub.DubQueue(1.0, clock=lambda: 0.0)
+    first = queue.add(A)
+    assert first.line == A and first.speed == 1.0
+    assert queue.add(B) is None and queue.add(C) is None and queue.add(D) is None
+    second = queue.done(first.id)
+    assert second.line == C and second.speed == pytest.approx(1.3)
+    third = queue.done(second.id)
+    assert third.line == D and third.speed == pytest.approx(1.15)
+    assert queue.done(third.id) is None
+
+
+def test_catching_up_is_never_faster_than_twice():
+    queue = dub.DubQueue(1.5, clock=lambda: 0.0)
+    first = queue.add(A)
+    queue.add(B), queue.add(C)
+    assert queue.done(first.id).speed == pytest.approx(1.95)
+    fast = dub.DubQueue(1.8, clock=lambda: 0.0)
+    one = fast.add(A)
+    fast.add(B), fast.add(C)
+    assert fast.done(one.id).speed == pytest.approx(2.0)
+
+
+def test_a_late_end_of_an_old_line_changes_nothing():
+    queue = dub.DubQueue(1.0, clock=lambda: 0.0)
+    first = queue.add(A)
+    assert queue.done(first.id) is None
+    second = queue.add(B)
+    assert queue.done(first.id) is None and queue.add(C) is None
+    assert queue.done(second.id).line == C
+
+
+def test_a_line_whose_end_never_came_is_taken_as_ended():
+    now = [0.0]
+    queue = dub.DubQueue(1.0, clock=lambda: now[0])
+    queue.add(A)
+    now[0] = 60.0
+    assert queue.add(B).line == B
+
+
+def test_a_newer_text_of_a_waiting_line_takes_its_place():
+    queue = dub.DubQueue(1.0, clock=lambda: 0.0)
+    first = queue.add(A, "talk 1")
+    assert queue.add(B, "talk 2") is None and queue.add(C, "talk 3") is None and queue.add(D, "talk 2") is None
+    second = queue.done(first.id)
+    assert second.line == D and queue.done(second.id).line == C
+
+
+def test_the_same_line_is_not_said_twice_and_stopping_forgets_what_waits():
+    queue = dub.DubQueue(1.0, clock=lambda: 0.0)
+    first = queue.add(A)
+    assert queue.add(A) is None and queue.done(first.id) is None
+    first = queue.add(A)
+    queue.add(B)
+    queue.clear()
+    assert queue.done(first.id) is None and queue.add(C).line == C
 
 
 def test_a_line_of_only_sounds_is_not_said():
@@ -391,10 +476,10 @@ def test_choosing_a_voice_is_saved_and_shows_its_choices(page):
     heard = []
     page.changed.connect(heard.append)
     page.kind.button(dub.DEVICE).click()
-    page.speed.button("fast").click()
+    page.speed.button("faster").click()
     page.voices.button("one").click()
     data = page.settings.data
-    assert (data["dub"], data["dub_fast"], data["dub_voices"]) == (dub.DEVICE, True, "one")
+    assert (data["dub"], data["dub_speed"], data["dub_voices"]) == (dub.DEVICE, "faster", "one")
     assert heard and page.speed.isVisibleTo(page) and page.sample.isEnabled()
 
 
@@ -405,7 +490,7 @@ def test_the_sample_is_said_in_the_voice_chosen(page):
     page.speed.button("fast").click()
     assert page.made[-1].closed
     page.sample.click()
-    assert page.made[-1].data["dub_fast"] is True
+    assert page.made[-1].data["dub_speed"] == "fast"
 
 
 def test_googles_voice_needs_the_key(page):

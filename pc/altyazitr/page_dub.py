@@ -34,12 +34,12 @@ class DubPage(Page):
         self.key_state, self.key_button = QLabel(), Button("Gemini anahtarını gir...")
         self.key_button.clicked.connect(self.key_requested)
         self.google_says = note("")
-        self.speed = Choice([("Normal", "normal"), ("Hızlı", "fast")])
-        self.speed.changed.connect(lambda v: self._choose("dub_fast", v == "fast"))
+        self.speed = Choice([("Normal", "normal"), ("Hızlı", "fast"), ("Çok hızlı", "faster")])
+        self.speed.changed.connect(lambda v: self._choose("dub_speed", v))
         self.voices = Choice([("Ayrı sesler", "many"), ("Tek ses", "one")])
         self.voices.changed.connect(lambda v: self._choose("dub_voices", v))
         self.voices_note = note("Altyazıda konuşanın adı yazıyorsa her karakter kendi sesiyle konuşur. "
-                                "Yeni bir satır gelince eskisi kesilir.")
+                                "Cümle hep sonuna kadar okunur; arada gelenler sıraya girer ve biraz hızlı okunur.")
         self.sample = Button("Sesi dene", main=True)
         self.sample.clicked.connect(self.try_voice)
         self.sample_note = note("Oyunun sesini biraz kıs ya da kulaklık tak. Ses bu bilgisayardan çıkar; "
@@ -64,7 +64,7 @@ class DubPage(Page):
     def show_profile(self, profile: dict) -> None:
         data = self.settings.data
         self.kind.set_value(data["dub"])
-        self.speed.set_value("fast" if data["dub_fast"] else "normal")
+        self.speed.set_value(data["dub_speed"])
         self.voices.set_value(data["dub_voices"])
 
     def refresh(self) -> None:

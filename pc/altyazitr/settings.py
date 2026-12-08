@@ -67,7 +67,7 @@ DEFAULTS = {
     "intro": True,              # the opening film
     "remind": False,            # the evening reminder of the Öğren page
     "dub": "off",               # off | device | gemini: the Turkish read aloud (Dublaj)
-    "dub_fast": False,          # Hızlı: the voice speaks a quarter faster
+    "dub_speed": "normal",      # normal | fast (Hızlı, 1.25) | faster (Çok hızlı, 1.5)
     "dub_voices": "many",       # many: each character its own voice | one
     "tv": {"address": "", "port": 8765, "name": "", "code": "", "send": False, "help": False,
            "token": ""},        # Efelingo on a television
@@ -115,11 +115,17 @@ class Settings:
     def load(cls, path: Path | None = None) -> "Settings":
         path = path or APP_DIR / "settings.json"
         data = copy.deepcopy(DEFAULTS)
+        saved = {}
         if path.exists():
             try:
-                data.update(json.loads(path.read_text(encoding="utf-8")))
+                saved = json.loads(path.read_text(encoding="utf-8"))
+                data.update(saved)
             except (ValueError, TypeError):
+                saved = {}
                 path.replace(path.with_name("settings.bozuk.json"))
+        # "Hızlı" of the first Dublaj was a yes or no
+        if data.pop("dub_fast", False) is True and "dub_speed" not in saved:
+            data["dub_speed"] = "fast"
         kept = data["tv"] if isinstance(data["tv"], dict) else {}
         data["tv"] = {**DEFAULTS["tv"], **kept}      # an older file lacks the newer choices
         return cls(path, data)

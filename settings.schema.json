@@ -40,8 +40,8 @@
     "dub": {
       "enum": ["off", "device", "gemini"]
     },
-    "dub_fast": {
-      "type": "boolean"
+    "dub_speed": {
+      "enum": ["normal", "fast", "faster"]
     },
     "dub_voices": {
       "enum": ["many", "one"]

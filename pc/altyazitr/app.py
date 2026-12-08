@@ -495,9 +495,9 @@ class AltyaziApp(QObject):
         self._dubber = None if data["dub"] == dub.OFF else dub.Dubber(data, heard=self.window.dub.show_verdict)
 
     def dub_talk(self, key: str, english: str, turkish: str) -> None:
-        """A new line cuts the one being said; each character keeps its voice."""
+        """The line being said ends first, new ones queue; each character keeps its voice."""
         if self._dubber is not None and turkish and not (self._worker and self._worker.paused):
-            self._dubber.say(turkish, split_speaker(english.strip())[0])
+            self._dubber.say(turkish, split_speaker(english.strip())[0], key)
 
     def _toggle_pause(self, paused: bool) -> None:
         if paused and self._dubber is not None:

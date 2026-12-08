@@ -3,17 +3,20 @@
 
 The computer's own Turkish voice (Windows, free and without internet) or Google's speech model with
 the player's own key; only the Turkish text goes to Google. A character keeps the same voice on every
-version of Efelingo, and a new line cuts the one being said.
+version of Efelingo. A line being said is always said to its end; the lines shown meanwhile wait and
+are said a little faster.
 """
 import base64
 import json
 import re
 import struct
 import threading
+import time
 import urllib.error
 import urllib.request
 from collections import OrderedDict
 from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass
 
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QLocale, QObject, Signal
 
@@ -22,8 +25,85 @@ from .log import get_logger
 OFF, DEVICE, GOOGLE = "off", "device", "gemini"
 DEVICE_VOICES = 7       # how many voices the computer's speech makes out of its Turkish voices and pitches
 FAST = 1.25             # the speed of "Hızlı"
+FASTER = 1.5            # the speed of "Çok hızlı"
 SAMPLE = "Merhaba! Ben Efelingo. Oyundaki konuşmaları Türkçe okuyacağım."
 log = get_logger()
+
+
+def speed(choice: str) -> float:
+    """The Hız choice of the Dublaj page: normal | fast | faster."""
+    return {"fast": FAST, "faster": FASTER}.get(choice, 1.0)
+
+
+@dataclass(frozen=True)
+class Turn:
+    """A line to say now, how fast, and its number for DubQueue.done."""
+    id: int
+    line: tuple
+    speed: float
+
+
+class DubQueue:
+    """The order of the said lines. A line being said is always said to its end; the lines shown
+    meanwhile wait, at most WAITING of them (the oldest waiting one goes), and are said a little faster
+    so that the voice catches up with the game. A line is (who, words), as line() gives it."""
+    WAITING = 2
+    CATCH_UP = 0.15     # each line behind the game makes the next one this much faster
+    FASTEST = 2.0
+
+    def __init__(self, speed: float, clock=time.monotonic):
+        self._speed, self._clock = speed, clock
+        self._lock = threading.Lock()
+        self._saying: Turn | None = None
+        self._since, self._count = 0.0, 0
+        self._waiting: list[tuple] = []     # (line, key): key is the subtitle it belongs to, or None
+
+    def add(self, said: tuple, key=None) -> Turn | None:
+        """A new line of the subtitle key: the turn to start now, or None when it waits (or is said or
+        waiting already). A newer Turkish of a waiting subtitle takes the older one's place."""
+        with self._lock:
+            now = self._clock()
+            if self._saying is not None and now - self._since > self.longest(self._saying):
+                self._saying = None         # its end never came
+            if self._saying is None:
+                return self._start(said, self._speed, now)
+            if self._saying.line[1] == said[1] or any(w[0][1] == said[1] for w in self._waiting):
+                return None
+            for n, (_, their) in enumerate(self._waiting):
+                if key is not None and their == key:
+                    self._waiting[n] = (said, key)
+                    return None
+            self._waiting.append((said, key))
+            del self._waiting[:-self.WAITING]
+            return None
+
+    def done(self, number: int) -> Turn | None:
+        """The line of turn number ended: the next waiting one, a little faster; None when none waits
+        (or the number is old)."""
+        with self._lock:
+            if self._saying is None or self._saying.id != number:
+                return None
+            self._saying = None
+            if not self._waiting:
+                return None
+            said = self._waiting.pop(0)[0]
+            faster = min(self._speed * (1 + self.CATCH_UP * (len(self._waiting) + 1)), self.FASTEST)
+            return self._start(said, faster, self._clock())
+
+    def clear(self) -> None:
+        with self._lock:
+            self._saying = None
+            self._waiting.clear()
+
+    def _start(self, said: tuple, how_fast: float, now: float) -> Turn:
+        self._since, self._count = now, self._count + 1
+        self._saying = Turn(self._count, said, how_fast)
+        return self._saying
+
+    @staticmethod
+    def longest(turn: Turn) -> float:
+        """Seconds after which a line still being said is taken as ended: its sound may be fetched first."""
+        return 15.0 + len(turn.line[1]) / 8.0 / turn.speed
 
 _NOTES = re.compile(r"\[[^\]]*]|\([^)]*\)|♪[^♪]*♪?")
 _DASH = re.compile(r"^[-–—]+\s*")
@@ -282,8 +362,11 @@ class DeviceVoice:
 
     def __init__(self, speech=None, voices: list | None = None):
         self._speech, self._voices = speech, voices or []
+        self._done, self._speaking = None, False    # what hears that the line said last ended
         if speech is None:
             self._find()
+            if self._speech is not None:
+                self._speech.stateChanged.connect(self._state)
 
     def _find(self) -> None:
         try:
@@ -303,17 +386,31 @@ class DeviceVoice:
     def ready(self) -> bool:
         return self._speech is not None
 
-    def say(self, text: str, number: int, speed: float) -> None:
+    def say(self, text: str, number: int, speed: float, done=None) -> None:
+        """Says a line; done hears once that it ended (or could not be said)."""
         if self._speech is None:
+            if done:
+                done()
             return
+        self._done, self._speaking = None, False
         self._speech.stop()
         if self._voices:
             self._speech.setVoice(self._voices[number % len(self._voices)])
         self._speech.setPitch(max(-1.0, min(1.0, (pitch(number) - 1) * 2)))
         self._speech.setRate(max(-1.0, min(1.0, speed - 1)))
+        self._done = done
         self._speech.say(text)
 
+    def _state(self, state) -> None:
+        from PySide6.QtTextToSpeech import QTextToSpeech
+        if state == QTextToSpeech.State.Speaking:
+            self._speaking = True
+        elif state in (QTextToSpeech.State.Ready, QTextToSpeech.State.Error) and self._speaking and self._done:
+            done, self._done, self._speaking = self._done, None, False
+            done()
+
     def stop(self) -> None:
+        self._done, self._speaking = None, False
         if self._speech is not None:
             self._speech.stop()
 
@@ -340,14 +437,14 @@ class GeminiVoice(QObject):
     def prepare(self, text: str, voice_name: str) -> None:
         self._pending(text, voice_name)
 
-    def play(self, text: str, voice_name: str, speed: float, failed, played) -> None:
-        """Plays a line and stops the one before; failed hears the verdict when no sound came."""
+    def play(self, text: str, voice_name: str, speed: float, failed, played, finished=None) -> None:
+        """Plays a line (the Dubber starts one only when the one before ended); failed hears the verdict
+        when no sound came, played that it came, finished that it was played to its end."""
         with self._lock:
             self._turn += 1
             mine = self._turn
-        self._stop_player()
         future = self._pending(text, voice_name)
-        self._waiting = {mine: (speed, failed, played)}
+        self._waiting = {mine: (speed, failed, played, finished)}
         future.add_done_callback(lambda done: self._arrived.emit(mine, done))
 
     def stop(self) -> None:
@@ -394,18 +491,18 @@ class GeminiVoice(QObject):
         waiting = self._waiting.pop(mine, None)
         if not current or waiting is None or future.cancelled():
             return
-        speed, failed, played = waiting
+        speed, failed, played, finished = waiting
         problem = future.exception()
         if problem is not None:
             failed(verdict(problem.status, problem.text) if isinstance(problem, SpeechProblem) else "other")
             return
-        self._start(future.result(), speed)
+        self._start(future.result(), speed, finished)
         played()
 
-    def _start(self, sound: bytes, speed: float) -> None:
+    def _start(self, sound: bytes, speed: float, finished=None) -> None:
         if self._player is None:
             self._player = _Player()
-        self._player.play(sound, speed)
+        self._player.play(sound, speed, finished)
 
     def _stop_player(self) -> None:
         if self._player is not None:
@@ -420,8 +517,11 @@ class _Player:
         self._media, self._out = QMediaPlayer(), QAudioOutput()
         self._media.setAudioOutput(self._out)
         self._buffer: QBuffer | None = None
+        self._finished = None       # what hears that the sound played to its end
+        self._media.mediaStatusChanged.connect(self._status)
+        self._media.errorOccurred.connect(lambda *_: self._end())
 
-    def play(self, sound: bytes, speed: float) -> None:
+    def play(self, sound: bytes, speed: float, finished=None) -> None:
         self.stop()
         self._buffer = QBuffer()
         self._buffer.setData(QByteArray(sound))
@@ -430,9 +530,21 @@ class _Player:
         self._media.setPlaybackRate(speed)
         if hasattr(self._media, "setPitchCompensation"):
             self._media.setPitchCompensation(True)
+        self._finished = finished
         self._media.play()
 
+    def _status(self, status) -> None:
+        from PySide6.QtMultimedia import QMediaPlayer
+        if status in (QMediaPlayer.MediaStatus.EndOfMedia, QMediaPlayer.MediaStatus.InvalidMedia):
+            self._end()
+
+    def _end(self) -> None:
+        finished, self._finished = self._finished, None
+        if finished:
+            finished()
+
     def stop(self) -> None:
+        self._finished = None
         self._media.stop()
 
 
@@ -443,7 +555,8 @@ class Dubber:
     def __init__(self, data: dict, heard=lambda said: None, device: DeviceVoice | None = None,
                  google: GeminiVoice | None = None):
         self.many = data.get("dub_voices", "many") != "one"
-        self.speed = FAST if data.get("dub_fast") else 1.0
+        self.speed = speed(data.get("dub_speed", "normal"))
+        self.queue = DubQueue(self.speed)     # a line is said to its end; those shown meanwhile wait
         self._heard = heard
         self.device = device or DeviceVoice()
         key = data.get("gemini_key", "")
@@ -456,26 +569,37 @@ class Dubber:
         if self.google is not None and found:
             self.google.prepare(found[1], self._google_voice(found[0]))
 
-    def say(self, turkish: str, speaker: str | None) -> None:
-        """Says a line at once; the one being said stops. Only the subtitle is said, in the voice of
-        whoever says it."""
+    def say(self, turkish: str, speaker: str | None, key=None) -> None:
+        """Says a line of the subtitle key, after the one being said ends. Only the subtitle is said,
+        in the voice of whoever says it."""
         found = line(turkish, speaker)
         if not found:
             return
-        speaker, said = found
-        own = voice(speaker, DEVICE_VOICES, self.many)
+        turn = self.queue.add(found, key)
+        if turn is not None:
+            self._start(turn)
+
+    def _start(self, turn: Turn) -> None:
+        who, said = turn.line
+        own = voice(who, DEVICE_VOICES, self.many)
+
+        def ended() -> None:
+            after = self.queue.done(turn.id)
+            if after is not None:
+                self._start(after)
+
         if self.google is None:
-            self.device.say(said, own, self.speed)
+            self.device.say(said, own, turn.speed, ended)
             return
-        self.device.stop()
 
         def failed(why: str) -> None:
             self._heard(why)
-            self.device.say(said, own, self.speed)
+            self.device.say(said, own, turn.speed, ended)
 
-        self.google.play(said, self._google_voice(speaker), self.speed, failed, lambda: self._heard("works"))
+        self.google.play(said, self._google_voice(who), turn.speed, failed, lambda: self._heard("works"), ended)
 
     def stop(self) -> None:
+        self.queue.clear()
         if self.google is not None:
             self.google.stop()
         self.device.stop()
