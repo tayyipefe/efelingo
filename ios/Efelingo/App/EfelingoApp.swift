@@ -5,6 +5,7 @@
 // television's Efelingo.
 import EfelingoCore
 import SwiftUI
+import UserNotifications
 
 @main
 struct EfelingoApp: App {
@@ -12,6 +13,8 @@ struct EfelingoApp: App {
 
     init() {
         Bars.style()
+        UNUserNotificationCenter.current().delegate = EveningReminder.opener
+        EveningReminder.update()            // the evenings ahead, with today's streak
     }
 
     var body: some Scene {
@@ -25,6 +28,7 @@ struct EfelingoApp: App {
 
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
+    @ObservedObject private var lessons = Lessons.shared
     @Environment(\.scenePhase) private var phase
     @State private var tab = NotebookTab.start
     /// The opening film, at every start of the app.
@@ -62,6 +66,9 @@ struct RootView: View {
         .persistentSystemOverlays(model.dark ? .hidden : .automatic)
         .onChange(of: phase) { now in
             if now != .active { model.wake() }
+        }
+        .onReceive(lessons.$askQuiz) { ask in
+            if ask { tab = .learn }          // a touched evening reminder opens the quiz
         }
     }
 }

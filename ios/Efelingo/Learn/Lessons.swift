@@ -19,9 +19,13 @@ final class Lessons: ObservableObject {
     }
 
     let book: LessonBook
+    /// The streak, the daily goal and the points, next to the book on this iPhone.
+    let progress: LearnProgress
     /// Grows at every change of the book, so the screens draw again.
     @Published private(set) var changes = 0
     @Published private(set) var lookup = Lookup.idle
+    /// Set by a touched evening reminder: the Öğren page opens "Kelime sına".
+    @Published var askQuiz = false
 
     private let settings = Settings()
     private let worker = DispatchQueue(label: "lessons-words")
@@ -33,6 +37,7 @@ final class Lessons: ObservableObject {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         book = LessonBook(file: folder.appendingPathComponent("lessons.json"))
+        progress = LearnProgress(file: folder.appendingPathComponent("progress.json"))
     }
 
     /// A line the game said with its Turkish (from any thread); its words are looked up.
@@ -53,10 +58,31 @@ final class Lessons: ObservableObject {
         want(book.undefined(60))
     }
 
-    func answer(_ word: String, right: Bool) {
-        book.answer(word, right: right)
+    /// An exercise answered: the word's box, the points and the day's goal; a goal met just now gives the words to
+    /// cheer with. The evening reminders are set again, as they carry the streak.
+    @discardableResult
+    func answer(_ word: String, right: Bool) -> String? {
+        let learned = book.answer(word, right: right)
+        let before = progress.goalMetToday()
+        progress.answered(right: right, learned: learned)
+        EveningReminder.update()
         changed()
+        guard !before && progress.goalMetToday() else { return nil }
+        return "Günlük hedef tamam! Seri: \(progress.today().streak) gün"
     }
+
+    /// The day's goal of right answers: 5, 10 or 20.
+    var goal: Int {
+        get { progress.goal }
+        set {
+            progress.goal = newValue
+            EveningReminder.update()
+            changed()
+        }
+    }
+
+    /// Whether the iPhone has an English voice for the listening exercise.
+    var canSpeak: Bool { AVSpeechSynthesisVoice(language: "en-US") != nil }
 
     /// Looks these words up, when the book has no meaning for them yet.
     func want(_ keys: [String]) {
@@ -118,6 +144,8 @@ final class Lessons: ObservableObject {
 
     func clear() {
         book.clear()
+        progress.clear()
+        EveningReminder.update()
         changed()
     }
 

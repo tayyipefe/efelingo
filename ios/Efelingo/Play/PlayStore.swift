@@ -95,6 +95,12 @@ final class Settings {
         set { defaults.set(newValue, forKey: "wholeAlways") }
     }
 
+    /// The evening reminder of the Öğren page, off until the person turns it on.
+    var remind: Bool {
+        get { defaults.bool(forKey: "remind") }
+        set { defaults.set(newValue, forKey: "remind") }
+    }
+
     /// The screen turns black at the PS5's first picture (a touch wakes it), as "Başlayınca karart" on Android.
     var dimOnStart: Bool {
         get { defaults.object(forKey: "dimOnStart") as? Bool ?? true }

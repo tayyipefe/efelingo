@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The "Öğren" page of the iPhone, as on the Android phone: the lines heard in the games with the Turkish of their
-// words, read word by word, a four-choice quiz that asks the weak words more often, the most heard words and the file
-// for Anki. Everything stays on this iPhone.
+// words, read word by word, a quiz in turns of exercises (cards, listening, matching) that asks the weak words more
+// often, the streak and the daily goal with an evening reminder, the most heard words and the file for Anki.
+// Everything stays on this iPhone.
 import EfelingoCore
 import SwiftUI
 import UIKit
@@ -13,6 +14,8 @@ struct LearnPage: View {
     @State private var sharing: SharedFile?
     @State private var confirmClear = false
     @State private var noCards = false
+    @State private var remind = Settings().remind
+    @State private var remindDenied = false
 
     private struct Frequent: Identifiable {
         let word: String
@@ -65,6 +68,34 @@ struct LearnPage: View {
                     Heading(text: "Çalış")
                 }
 
+                Section {
+                    Text(LearnText.today(lessons.progress.today())).font(Hand.font(17)).foregroundStyle(Ink.pencil)
+                    HStack(spacing: 8) {
+                        Text("Günlük hedef").font(Hand.font(17)).foregroundStyle(Ink.pencil)
+                        Spacer(minLength: 4)
+                        ForEach(LearnProgress.GOALS, id: \.self) { goal in
+                            Chip(text: "\(goal)", chosen: lessons.goal == goal) { lessons.goal = goal }
+                        }
+                    }
+                    Text(LearnText.week(lessons.progress.week(),
+                                        newWords: lessons.book.newWords(since: Int64(Date().timeIntervalSince1970 * 1000) - 7 * 86_400_000)))
+                        .font(Hand.font(16))
+                        .foregroundStyle(Ink.pencil)
+                    Toggle(isOn: Binding(get: { remind }, set: { on in
+                        EveningReminder.set(on) { now in
+                            remind = now
+                            if on && !now { remindDenied = true }
+                        }
+                    })) {
+                        Text("Akşam 8'de hatırlat").font(Hand.font(17)).foregroundStyle(Ink.pencil)
+                    }
+                    .tint(Ink.green)
+                } header: {
+                    Heading(text: "Seri ve hedef")
+                } footer: {
+                    Hint(text: "Kelime sına'da günlük hedefi tutturdukça seri büyür; 7 günde bir, kaçan bir günü kurtaran seri koruyucu kazanırsın. Hatırlatma yalnız hedef tamam değilse gelir.")
+                }
+
                 if !frequent.isEmpty {
                     Section {
                         ForEach(frequent) { item in
@@ -103,19 +134,33 @@ struct LearnPage: View {
             }
             .onPaper()
             .navigationTitle("Öğren")
-            .onAppear { lessons.catchUp() }
+            .onAppear {
+                lessons.catchUp()
+                if lessons.askQuiz { lessons.askQuiz = false; quizzing = true }
+            }
+            .onChange(of: lessons.askQuiz) { ask in
+                if ask { lessons.askQuiz = false; quizzing = true }
+            }
             .sheet(isPresented: $reading) { ReadView() }
             .sheet(isPresented: $quizzing) { QuizView() }
             .sheet(item: $sharing) { file in
                 ShareSheet(items: [file.url]).presentationDetents([.medium, .large])
             }
-            .confirmationDialog("Defterdeki bütün cümleler ve kelimeler silinsin mi?", isPresented: $confirmClear,
+            .confirmationDialog("Defterdeki bütün cümleler, kelimeler, seri ve puanlar silinsin mi? Geri alınamaz.", isPresented: $confirmClear,
                                 titleVisibility: .visible) {
                 Button("Sil", role: .destructive) { lessons.clear() }
                 Button("Vazgeç", role: .cancel) {}
             }
             .alert("Henüz anlamı bilinen kelime yok.", isPresented: $noCards) {
                 Button("Tamam", role: .cancel) {}
+            }
+            .alert("Bildirim izni yok", isPresented: $remindDenied) {
+                Button("Ayarları aç") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                }
+                Button("Vazgeç", role: .cancel) {}
+            } message: {
+                Text("Hatırlatma için Ayarlar › Efelingo › Bildirimler'den izin ver.")
             }
         }
     }
@@ -230,12 +275,28 @@ struct ReadView: View {
 
 // MARK: Kelime sına
 
-/// "What does this word mean?" with four meanings; a word answered wrong comes back soon, a known one rarely.
+/// The words asked in turns of exercises, as on the Android phone (see Drill): "What does this word mean?" with four
+/// meanings, the same by ear, and matching five words with their Turkish. A word answered wrong comes back soon, a
+/// known one rarely; right answers give points towards the day's goal and the streak.
 struct QuizView: View {
     @ObservedObject private var lessons = Lessons.shared
     @Environment(\.dismiss) private var dismiss
+    @State private var kind = Drill.Kind.card
+    @State private var drills = 0
     @State private var quiz: LessonBook.Quiz?
     @State private var picked: Int?
+    @State private var recent: [String] = []
+    @State private var pairs: [LessonBook.Pair]?
+    @State private var leftSide: [Int] = []
+    @State private var rightSide: [Int] = []
+    @State private var matched = Set<Int>()
+    @State private var missed = Set<Int>()
+    @State private var selected: Int?
+    @State private var flash: Int?
+    @State private var matchStart = Date()
+    @State private var matchSeconds: Int?
+    @State private var note = ""
+    @State private var cheer = ""
     @State private var right = 0
     @State private var wrong = 0
     @State private var started = false
@@ -245,39 +306,14 @@ struct QuizView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    if let quiz {
-                        Heading(text: "Bu kelime ne demek?")
-                        Text(quiz.word)
-                            .font(Hand.font(40, bold: true))
-                            .foregroundStyle(Ink.blue)
-                            .onTapGesture { lessons.speak(quiz.word) }
-                        Text(quiz.line.english).font(Hand.font(16)).foregroundStyle(Ink.pencil)
-                        ForEach(quiz.options.indices, id: \.self) { option in
-                            Button {
-                                choose(option)
-                            } label: {
-                                Text(quiz.options[option])
-                                    .font(Hand.font(20))
-                                    .foregroundStyle(Ink.pencil)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(14)
-                                    .background(RoundedRectangle(cornerRadius: 12).fill(color(of: option, in: quiz)))
-                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Ink.faint.opacity(0.5)))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        if let picked {
-                            Text(picked == quiz.answer ? "Doğru!" : "Doğrusu: \(quiz.options[quiz.answer])")
-                                .font(Hand.font(22, bold: true))
-                                .foregroundStyle(picked == quiz.answer ? Ink.green : Ink.red)
-                            Text(quiz.line.turkish).font(Hand.font(16)).foregroundStyle(Ink.faint)
-                            Button {
-                                next()
-                            } label: {
-                                Text("Sıradaki").font(Hand.font(26, bold: true)).foregroundStyle(Ink.blue)
-                            }
-                            .buttonStyle(MarkerButtonStyle(on: false))
-                        }
+                    GoalBar(today: lessons.progress.today())
+                    if !cheer.isEmpty {
+                        Text(cheer).font(Hand.font(20, bold: true)).foregroundStyle(Ink.green)
+                    }
+                    if let pairs {
+                        matching(pairs)
+                    } else if let quiz {
+                        card(quiz)
                     } else if started {
                         Text("Sınav için en az 4 kelimenin anlamı gerekli.")
                             .font(Hand.font(18))
@@ -307,6 +343,120 @@ struct QuizView: View {
         }
     }
 
+    /// Four meanings for a word, shown or, when listening, only said aloud until it is answered.
+    private func card(_ quiz: LessonBook.Quiz) -> some View {
+        let listening = kind == .listen && picked == nil
+        return VStack(alignment: .leading, spacing: 16) {
+            Heading(text: kind == .listen ? "Dinle: bu kelime ne demek?" : "Bu kelime ne demek?")
+            if listening {
+                Button {
+                    lessons.speak(quiz.word)
+                } label: {
+                    Label("Dinle", systemImage: "speaker.wave.2.fill")
+                        .font(Hand.font(30, bold: true))
+                        .foregroundStyle(Ink.blue)
+                }
+                .buttonStyle(MarkerButtonStyle(on: false))
+            } else {
+                Text(quiz.word)
+                    .font(Hand.font(40, bold: true))
+                    .foregroundStyle(Ink.blue)
+                    .onTapGesture { lessons.speak(quiz.word) }
+                Text(quiz.line.english).font(Hand.font(16)).foregroundStyle(Ink.pencil)
+            }
+            ForEach(quiz.options.indices, id: \.self) { option in
+                Button {
+                    choose(option)
+                } label: {
+                    Text(quiz.options[option])
+                        .font(Hand.font(20))
+                        .foregroundStyle(Ink.pencil)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(14)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(color(of: option, in: quiz)))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Ink.faint.opacity(0.5)))
+                }
+                .buttonStyle(.plain)
+            }
+            if let picked {
+                Text(picked == quiz.answer ? "Doğru!" : "Doğrusu: \(quiz.options[quiz.answer])")
+                    .font(Hand.font(22, bold: true))
+                    .foregroundStyle(picked == quiz.answer ? Ink.green : Ink.red)
+                Text(quiz.line.turkish).font(Hand.font(16)).foregroundStyle(Ink.faint)
+                nextButton
+            }
+        }
+        .task(id: "\(drills) \(quiz.word)") {
+            guard kind == .listen else { return }
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            if picked == nil { lessons.speak(quiz.word) }
+        }
+    }
+
+    /// Five words on the left, their Turkish mixed on the right: a word, then its meaning.
+    private func matching(_ pairs: [LessonBook.Pair]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Hint(text: "Eşleştir: kelimeye, sonra Türkçesine dokun.")
+                Spacer()
+                if let matchSeconds {
+                    Text("\(matchSeconds) sn").font(Hand.font(15)).foregroundStyle(Ink.faint)
+                } else {
+                    TimelineView(.periodic(from: matchStart, by: 1)) { time in
+                        Text("\(Int(time.date.timeIntervalSince(matchStart))) sn").font(Hand.font(15)).foregroundStyle(Ink.faint)
+                    }
+                }
+            }
+            HStack(alignment: .top, spacing: 10) {
+                VStack(spacing: 8) {
+                    ForEach(leftSide, id: \.self) { n in
+                        cell(pairs[n].word, bold: true,
+                             fill: matched.contains(n) ? Ink.green.opacity(0.25) : selected == n ? Ink.blue.opacity(0.12) : Color.white.opacity(0.85),
+                             ring: selected == n ? Ink.red : Ink.faint.opacity(0.5)) { pickWord(n) }
+                    }
+                }
+                VStack(spacing: 8) {
+                    ForEach(rightSide, id: \.self) { n in
+                        cell(pairs[n].meaning, bold: false,
+                             fill: matched.contains(n) ? Ink.green.opacity(0.25) : flash == n ? Ink.blush : Color.white.opacity(0.85),
+                             ring: Ink.faint.opacity(0.5)) { pickMeaning(n, in: pairs) }
+                    }
+                }
+            }
+            if !note.isEmpty { Text(note).font(Hand.font(16)).foregroundStyle(Ink.red) }
+            if let matchSeconds {
+                Text("Bitti! \(matchSeconds) saniye, \(pairs.count - missed.count) / \(pairs.count) ilk seferde.")
+                    .font(Hand.font(20, bold: true))
+                    .foregroundStyle(Ink.green)
+                nextButton
+            }
+        }
+    }
+
+    private func cell(_ text: String, bold: Bool, fill: Color, ring: Color, tap: @escaping () -> Void) -> some View {
+        Button(action: tap) {
+            Text(text)
+                .font(Hand.font(18, bold: bold))
+                .foregroundStyle(bold ? Ink.blue : Ink.pencil)
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .padding(.horizontal, 6)
+                .background(RoundedRectangle(cornerRadius: 10).fill(fill))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(ring, lineWidth: ring == Ink.red ? 1.5 : 1))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var nextButton: some View {
+        Button {
+            next()
+        } label: {
+            Text("Sıradaki").font(Hand.font(26, bold: true)).foregroundStyle(Ink.blue)
+        }
+        .buttonStyle(MarkerButtonStyle(on: false))
+    }
+
     private func color(of option: Int, in quiz: LessonBook.Quiz) -> Color {
         guard let picked else { return Color.white.opacity(0.85) }
         if option == quiz.answer { return Ink.green.opacity(0.25) }
@@ -319,14 +469,98 @@ struct QuizView: View {
         picked = option
         let ok = option == quiz.answer
         if ok { right += 1 } else { wrong += 1 }
-        lessons.answer(quiz.word, right: ok)
+        celebrate(lessons.answer(quiz.word, right: ok))
+    }
+
+    private func pickWord(_ n: Int) {
+        guard !matched.contains(n), matchSeconds == nil else { return }
+        selected = n
+        note = ""
+    }
+
+    /// A meaning was touched: right for the chosen word, it is matched; wrong, that word counts as missed.
+    private func pickMeaning(_ n: Int, in pairs: [LessonBook.Pair]) {
+        guard !matched.contains(n), matchSeconds == nil else { return }
+        guard let chosen = selected else {
+            note = "Önce soldan bir kelime seç."
+            return
+        }
+        note = ""
+        if n == chosen {
+            matched.insert(n)
+            let firstTry = !missed.contains(n)
+            if firstTry { right += 1 }
+            celebrate(lessons.answer(pairs[n].word, right: firstTry))
+            selected = nil
+            if matched.count == pairs.count { matchSeconds = Int(Date().timeIntervalSince(matchStart)) }
+        } else {
+            missed.insert(chosen)
+            wrong += 1
+            flash = n
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if flash == n { flash = nil } }
+        }
+    }
+
+    /// The day's goal met just now is cheered for a few seconds.
+    private func celebrate(_ said: String?) {
+        guard let said else { return }
+        cheer = said
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { if cheer == said { cheer = "" } }
     }
 
     private func next() {
+        lessons.want(lessons.book.undefined(30))
         var random = SystemRandomNumberGenerator()
-        let avoid: Set<String> = quiz.map { [$0.word] } ?? []
-        quiz = lessons.book.quiz(&random, avoid: avoid)
+        let found = lessons.book.pairs(&random)
+        kind = Drill.kind(drills, canSpeak: lessons.canSpeak, canMatch: found != nil)
+        drills += 1
         picked = nil
+        quiz = nil
+        pairs = nil
+        note = ""
+        if kind == .match, let found {
+            leftSide = Array(found.indices).shuffled(using: &random)
+            rightSide = Array(found.indices).shuffled(using: &random)
+            matched = []
+            missed = []
+            selected = nil
+            flash = nil
+            matchStart = Date()
+            matchSeconds = nil
+            pairs = found
+            return
+        }
+        quiz = lessons.book.quiz(&random, avoid: Set(recent))
+        if let word = quiz?.word {
+            recent.append(word)
+            if recent.count > 3 { recent.removeFirst() }
+        }
+    }
+}
+
+/// The streak and today's right answers against the goal, as a bar at the top of the quiz.
+private struct GoalBar: View {
+    let today: LearnProgress.Today
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("Seri: \(today.streak) gün")
+                Spacer()
+                Text("Bugün: \(today.right) / \(today.goal)")
+            }
+            .font(Hand.font(15))
+            .foregroundStyle(Ink.faint)
+            GeometryReader { size in
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 4).fill(Color.white.opacity(0.7))
+                    RoundedRectangle(cornerRadius: 4).fill(Ink.marker)
+                        .frame(width: size.size.width * min(1, CGFloat(today.right) / CGFloat(max(1, today.goal))))
+                    RoundedRectangle(cornerRadius: 4).stroke(Ink.pencil.opacity(0.6))
+                }
+            }
+            .frame(height: 10)
+        }
     }
 }
 
