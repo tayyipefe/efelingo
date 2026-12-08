@@ -106,9 +106,10 @@ final class Settings {
         get { defaults.string(forKey: "dub") ?? DubText.OFF }
         set { defaults.set(newValue, forKey: "dub") }
     }
-    var dubFast: Bool {
-        get { defaults.bool(forKey: "dubFast") }
-        set { defaults.set(newValue, forKey: "dubFast") }
+    /// normal | fast | faster; "Hızlı" chosen in 0.11 or 0.12 (dubFast) stays fast.
+    var dubSpeed: String {
+        get { defaults.string(forKey: "dubSpeed") ?? (defaults.bool(forKey: "dubFast") ? "fast" : "normal") }
+        set { defaults.set(newValue, forKey: "dubSpeed") }
     }
     /// "many": each character its own voice | "one"
     var dubVoices: String {

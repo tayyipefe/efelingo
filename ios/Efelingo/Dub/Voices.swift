@@ -12,38 +12,60 @@ private func speaking() {
 }
 
 /// The iPhone's own Turkish voice: free and without internet, a little robotic.
-final class DeviceVoice {
+final class DeviceVoice: NSObject, AVSpeechSynthesizerDelegate {
     private let synthesizer = AVSpeechSynthesizer()
     private let voices: [AVSpeechSynthesisVoice]
+    /// The line said last and what to do when it ends (main thread only); stop() and a newer line forget it.
+    private var ended: (utterance: AVSpeechUtterance, then: () -> Void)?
 
     /// Whether this iPhone has a Turkish voice at all, for the Dublaj page.
     static var hasTurkish: Bool { AVSpeechSynthesisVoice.speechVoices().contains { $0.language.hasPrefix("tr") } }
 
-    init() {
+    override init() {
         voices = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("tr") }.sorted { $0.identifier < $1.identifier }
+        super.init()
+        synthesizer.delegate = self
     }
 
-    func say(_ text: String, voice: Int, speed: Float) {
+    /// Says a line; `done` hears once that it ended.
+    func say(_ text: String, voice: Int, speed: Float, done: @escaping () -> Void = {}) {
         DispatchQueue.main.async { [self] in
             speaking()
             let utterance = AVSpeechUtterance(string: text)
             utterance.voice = voices.isEmpty ? AVSpeechSynthesisVoice(language: "tr-TR") : voices[voice % voices.count]
             utterance.pitchMultiplier = DubText.pitch(voice)
             utterance.rate = min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * speed)
+            ended = nil
             synthesizer.stopSpeaking(at: .immediate)
+            ended = (utterance, done)
             synthesizer.speak(utterance)
         }
     }
 
     func stop() {
-        DispatchQueue.main.async { [self] in synthesizer.stopSpeaking(at: .immediate) }
+        DispatchQueue.main.async { [self] in
+            ended = nil
+            synthesizer.stopSpeaking(at: .immediate)
+        }
+    }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) { end(utterance) }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) { end(utterance) }
+
+    private func end(_ utterance: AVSpeechUtterance) {
+        DispatchQueue.main.async { [self] in
+            guard let last = ended, last.utterance === utterance else { return }
+            ended = nil
+            last.then()
+        }
     }
 }
 
 enum SpeechProblem: Error { case refused(Int, String), noSound }
 
 /// Google's speech model with the player's own key. The key never goes to the log.
-final class GeminiVoice {
+final class GeminiVoice: NSObject, AVAudioPlayerDelegate {
     /// A sound asked for, and those who wait for it.
     private final class Pending {
         var result: Result<Data, Error>?
@@ -58,10 +80,14 @@ final class GeminiVoice {
     private var turn = 0
     private var model = 0
     private var keepOff = true
-    /// Only the main thread touches the player.
+    /// Only the main thread touches the player and what is told when its sound ends.
     private var player: AVAudioPlayer?
+    private var finishing: (() -> Void)?
 
-    init(key: String) { self.key = key }
+    init(key: String) {
+        self.key = key
+        super.init()
+    }
 
     /// Starts asking for the sound of a line, so that it is there when the line is shown.
     func prepare(_ text: String, voice: String) {
@@ -70,8 +96,10 @@ final class GeminiVoice {
         lock.unlock()
     }
 
-    /// Plays a line and stops the one before; failed hears Google's verdict when it gave no sound, played that it did.
-    func play(_ text: String, voice: String, speed: Float, failed: @escaping (String) -> Void, played: @escaping () -> Void) {
+    /// Plays a line (the Dubber starts one only when the one before ended); failed hears Google's verdict when it gave no
+    /// sound, played that it did, finished that it was played to its end.
+    func play(_ text: String, voice: String, speed: Float, failed: @escaping (String) -> Void, played: @escaping () -> Void,
+              finished: @escaping () -> Void) {
         lock.lock()
         turn += 1
         let mine = turn
@@ -81,7 +109,7 @@ final class GeminiVoice {
                 guard let self, self.current(mine) else { return }
                 switch result {
                 case .success(let wave):
-                    self.start(wave, speed: speed)
+                    self.start(wave, speed: speed, finished: finished)
                     played()
                 case .failure(let problem):
                     failed(GeminiVoice.verdict(problem))
@@ -91,14 +119,28 @@ final class GeminiVoice {
         if let result = asked.result { lock.unlock(); done(result); return }
         asked.waiting.append(done)
         lock.unlock()
-        DispatchQueue.main.async { [weak self] in self?.player?.stop() }
     }
 
     func stop() {
         lock.lock()
         turn += 1
         lock.unlock()
-        DispatchQueue.main.async { [weak self] in self?.player?.stop() }
+        DispatchQueue.main.async { [weak self] in
+            self?.finishing = nil
+            self?.player?.stop()
+        }
+    }
+
+    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) { ended(player) }
+
+    func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) { ended(player) }
+
+    private func ended(_ which: AVAudioPlayer) {
+        DispatchQueue.main.async { [self] in
+            guard which === player, let then = finishing else { return }
+            finishing = nil
+            then()
+        }
     }
 
     private func current(_ mine: Int) -> Bool {
@@ -106,15 +148,21 @@ final class GeminiVoice {
         return turn == mine
     }
 
-    private func start(_ wave: Data, speed: Float) {
+    private func start(_ wave: Data, speed: Float, finished: @escaping () -> Void) {
         player?.stop()
-        guard let next = try? AVAudioPlayer(data: wave) else { return }
+        finishing = nil
+        guard let next = try? AVAudioPlayer(data: wave) else { finished(); return }
         speaking()
+        next.delegate = self
         next.enableRate = true
         next.rate = speed
         next.prepareToPlay()
-        next.play()
         player = next
+        finishing = finished
+        if !next.play() {
+            finishing = nil
+            finished()
+        }
     }
 
     /// The asking of a line, started once; the lock is held.
@@ -177,7 +225,8 @@ final class GeminiVoice {
 /// Reads the Turkish of the spoken lines aloud, as chosen on the Dublaj page.
 final class Dubber {
     private let many: Bool
-    private let speed: Float
+    /// A line is always said to its end; those shown meanwhile wait and are said a little faster.
+    private let queue: DubQueue
     private let device = DeviceVoice()
     private let google: GeminiVoice?
     /// What Google's voice answered (GeminiSpeech's verdict), for the Dublaj page.
@@ -185,7 +234,7 @@ final class Dubber {
 
     init(settings: Settings, heard: @escaping (String) -> Void = { _ in }) {
         many = settings.dubVoices != "one"
-        speed = settings.dubFast ? 1.25 : 1
+        queue = DubQueue(speed: DubText.speed(settings.dubSpeed))
         let key = settings.geminiKey
         google = settings.dub == DubText.GOOGLE && !key.isEmpty ? GeminiVoice(key: key) : nil
         self.heard = heard
@@ -197,20 +246,30 @@ final class Dubber {
         google.prepare(line.words, voice: googleVoice(line.who))
     }
 
-    /// Says a line at once; the one being said stops. Only the subtitle is said, in the voice of whoever says it.
-    func say(_ turkish: String, speaker: String?) {
-        guard let line = DubText.line(turkish, speaker: speaker) else { return }
-        let words = line.words
-        let own = DubText.voice(line.who, count: DubText.DEVICE_VOICES, many: many)
-        guard let google else { device.say(words, voice: own, speed: speed); return }
-        device.stop()
-        google.play(words, voice: googleVoice(line.who), speed: speed, failed: { [device, speed, heard] verdict in
+    /// Says a line of the subtitle `key`, after the one being said ends. Only the subtitle is said, in the voice of
+    /// whoever says it.
+    func say(_ turkish: String, speaker: String?, key: AnyHashable? = nil) {
+        guard let line = DubText.line(turkish, speaker: speaker), let turn = queue.add(line, key: key) else { return }
+        start(turn)
+    }
+
+    private func start(_ turn: DubQueue.Turn) {
+        let words = turn.line.words
+        let speed = turn.speed
+        let own = DubText.voice(turn.line.who, count: DubText.DEVICE_VOICES, many: many)
+        let next: () -> Void = { [weak self] in
+            guard let self, let after = self.queue.done(turn.id) else { return }
+            self.start(after)
+        }
+        guard let google else { device.say(words, voice: own, speed: speed, done: next); return }
+        google.play(words, voice: googleVoice(turn.line.who), speed: speed, failed: { [device, heard] verdict in
             heard(verdict)
-            device.say(words, voice: own, speed: speed)
-        }, played: { [heard] in heard("works") })
+            device.say(words, voice: own, speed: speed, done: next)
+        }, played: { [heard] in heard("works") }, finished: next)
     }
 
     func stop() {
+        queue.clear()
         google?.stop()
         device.stop()
     }

@@ -14,6 +14,85 @@ public struct DubLine: Equatable {
     }
 }
 
+/// The order of the said lines. A line being said is always said to its end; the lines shown meanwhile wait, at most
+/// `WAITING` of them (the oldest waiting one goes), and are said a little faster so that the voice catches up with the game.
+public final class DubQueue {
+    /// A line to say now, how fast, and its number for `done`.
+    public struct Turn: Equatable {
+        public let id: Int
+        public let line: DubLine
+        public let speed: Float
+    }
+
+    public static let WAITING = 2
+    /// Each line behind the game makes the next one this much faster.
+    public static let CATCH_UP: Float = 0.15
+    public static let FASTEST: Float = 2
+
+    private let speed: Float
+    private let clock: () -> Double
+    private let lock = NSLock()
+    private var saying: Turn?
+    private var since = 0.0
+    private var count = 0
+    /// Lines waiting, with the subtitle each belongs to (nil when not known).
+    private var waiting: [(line: DubLine, key: AnyHashable?)] = []
+
+    public init(speed: Float, clock: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }) {
+        self.speed = speed
+        self.clock = clock
+    }
+
+    /// A new line of the subtitle `key`: the turn to start now, or nil when it waits (or is said or waiting already).
+    /// A newer Turkish of a waiting subtitle takes the older one's place.
+    public func add(_ line: DubLine, key: AnyHashable? = nil) -> Turn? {
+        lock.lock()
+        defer { lock.unlock() }
+        let now = clock()
+        // a line whose end never came is taken as ended
+        if let current = saying, now - since > Self.longest(current) { saying = nil }
+        guard let current = saying else { return start(line, speed, now) }
+        if current.line.words == line.words || waiting.contains(where: { $0.line.words == line.words }) { return nil }
+        if let key, let same = waiting.firstIndex(where: { $0.key == key }) {
+            waiting[same] = (line, key)
+            return nil
+        }
+        waiting.append((line, key))
+        while waiting.count > Self.WAITING { waiting.removeFirst() }
+        return nil
+    }
+
+    /// The line of turn `id` ended: the next waiting one, a little faster; nil when none waits (or `id` is old).
+    public func done(_ id: Int) -> Turn? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard saying?.id == id else { return nil }
+        saying = nil
+        guard !waiting.isEmpty else { return nil }
+        let next = waiting.removeFirst().line
+        return start(next, min(speed * (1 + Self.CATCH_UP * Float(waiting.count + 1)), Self.FASTEST), clock())
+    }
+
+    /// Nothing is said any more, nothing waits.
+    public func clear() {
+        lock.lock()
+        saying = nil
+        waiting.removeAll()
+        lock.unlock()
+    }
+
+    private func start(_ line: DubLine, _ speed: Float, _ now: Double) -> Turn {
+        since = now
+        count += 1
+        let turn = Turn(id: count, line: line, speed: speed)
+        saying = turn
+        return turn
+    }
+
+    /// Seconds after which a line still being said is taken as ended: its sound may have been fetched first.
+    static func longest(_ turn: Turn) -> Double { 15 + Double(turn.line.words.count) / 8 / Double(turn.speed) }
+}
+
 /// What the dubbing says of a Turkish line, and in which voice. Only the subtitle is said: no names, no buttons.
 public enum DubText {
     public static let OFF = "off"
@@ -21,6 +100,15 @@ public enum DubText {
     public static let GOOGLE = "gemini"
     /// How many voices the device's own speech makes out of its Turkish voices and pitches.
     public static let DEVICE_VOICES = 7
+
+    /// The Hız choice of the Dublaj page: normal | fast | faster.
+    public static func speed(_ choice: String) -> Float {
+        switch choice {
+        case "fast": return 1.25
+        case "faster": return 1.5
+        default: return 1
+        }
+    }
 
     private static let NOTES = Pattern(#"\[[^\]]*\]|\([^)]*\)|♪[^♪]*♪?"#)
     private static let DASH = Pattern(#"^[-–—]+\s*"#)

@@ -5,6 +5,101 @@ import XCTest
 @testable import EfelingoCore
 
 final class DubTests: XCTestCase {
+    private let a = DubLine(who: "CAL", words: "Bir.")
+    private let b = DubLine(who: "CAL", words: "İki.")
+    private let c = DubLine(who: nil, words: "Üç.")
+    private let d = DubLine(who: nil, words: "Dört.")
+
+    func testTheSpeedsOfTheDublajPage() {
+        XCTAssertEqual(DubText.speed("normal"), 1)
+        XCTAssertEqual(DubText.speed("fast"), 1.25)
+        XCTAssertEqual(DubText.speed("faster"), 1.5)
+        XCTAssertEqual(DubText.speed("?"), 1)
+    }
+
+    func testALineBeingSaidIsNeverCut() throws {
+        let queue = DubQueue(speed: 1, clock: { 0 })
+        let first = try XCTUnwrap(queue.add(a))
+        XCTAssertEqual(first.line, a)
+        XCTAssertEqual(first.speed, 1)
+        XCTAssertNil(queue.add(b))
+        let second = try XCTUnwrap(queue.done(first.id))
+        XCTAssertEqual(second.line, b)
+        XCTAssertEqual(second.speed, 1.15, accuracy: 0.001)
+        XCTAssertNil(queue.done(second.id))
+    }
+
+    func testOnlyTheNewestTwoLinesWait() throws {
+        let queue = DubQueue(speed: 1, clock: { 0 })
+        let first = try XCTUnwrap(queue.add(a))
+        XCTAssertNil(queue.add(b))
+        XCTAssertNil(queue.add(c))
+        XCTAssertNil(queue.add(d))
+        let second = try XCTUnwrap(queue.done(first.id))
+        XCTAssertEqual(second.line, c)
+        XCTAssertEqual(second.speed, 1.3, accuracy: 0.001)
+        let third = try XCTUnwrap(queue.done(second.id))
+        XCTAssertEqual(third.line, d)
+        XCTAssertEqual(third.speed, 1.15, accuracy: 0.001)
+        XCTAssertNil(queue.done(third.id))
+    }
+
+    func testCatchingUpIsNeverFasterThanTwice() throws {
+        let queue = DubQueue(speed: 1.5, clock: { 0 })
+        let first = try XCTUnwrap(queue.add(a))
+        _ = queue.add(b); _ = queue.add(c)
+        XCTAssertEqual(try XCTUnwrap(queue.done(first.id)).speed, 1.95, accuracy: 0.001)
+        let fast = DubQueue(speed: 1.8, clock: { 0 })
+        let one = try XCTUnwrap(fast.add(a))
+        _ = fast.add(b); _ = fast.add(c)
+        XCTAssertEqual(try XCTUnwrap(fast.done(one.id)).speed, 2, accuracy: 0.001)
+    }
+
+    func testALateEndOfAnOldLineChangesNothing() throws {
+        let queue = DubQueue(speed: 1, clock: { 0 })
+        let first = try XCTUnwrap(queue.add(a))
+        XCTAssertNil(queue.done(first.id))
+        let second = try XCTUnwrap(queue.add(b))
+        XCTAssertNil(queue.done(first.id))
+        XCTAssertNil(queue.add(c))
+        XCTAssertEqual(queue.done(second.id)?.line, c)
+    }
+
+    func testALineWhoseEndNeverCameIsTakenAsEnded() {
+        var now = 0.0
+        let queue = DubQueue(speed: 1, clock: { now })
+        _ = queue.add(a)
+        now = 60
+        XCTAssertEqual(queue.add(b)?.line, b)
+    }
+
+    func testANewerTextOfAWaitingLineTakesItsPlace() throws {
+        let queue = DubQueue(speed: 1, clock: { 0 })
+        let first = try XCTUnwrap(queue.add(a, key: "talk 1"))
+        XCTAssertNil(queue.add(b, key: "talk 2"))
+        XCTAssertNil(queue.add(c, key: "talk 3"))
+        XCTAssertNil(queue.add(d, key: "talk 2"))
+        let second = try XCTUnwrap(queue.done(first.id))
+        XCTAssertEqual(second.line, d)
+        XCTAssertEqual(queue.done(second.id)?.line, c)
+    }
+
+    func testTheSameLineIsNotSaidTwice() throws {
+        let queue = DubQueue(speed: 1, clock: { 0 })
+        let first = try XCTUnwrap(queue.add(a))
+        XCTAssertNil(queue.add(a))
+        XCTAssertNil(queue.done(first.id))
+    }
+
+    func testStoppingForgetsWhatWaits() throws {
+        let queue = DubQueue(speed: 1, clock: { 0 })
+        let first = try XCTUnwrap(queue.add(a))
+        _ = queue.add(b)
+        queue.clear()
+        XCTAssertNil(queue.done(first.id))
+        XCTAssertEqual(queue.add(c)?.line, c)
+    }
+
     func testTheSpeakersNameIsNotSaid() {
         XCTAssertEqual(DubText.words("KRATOS: Oğlum, dikkatli ol.", speaker: "KRATOS"), "Oğlum, dikkatli ol.")
         XCTAssertEqual(DubText.words("Kratos - Oğlum, dikkatli ol.", speaker: "KRATOS"), "Oğlum, dikkatli ol.")

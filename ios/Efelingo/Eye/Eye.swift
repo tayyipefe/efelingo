@@ -287,10 +287,10 @@ final class Eye {
             tracker.own = text
             show(Shown(english: shown?.english ?? "", turkish: text))
             if let shown, !text.isEmpty, !(dubbed.map { $0.talk === shown && $0.text == text } ?? false) {
-                // Dublaj: a new line cuts the one being said
+                // Dublaj: the line being said ends first; a newer Turkish of a waiting line takes its place
                 dubbed = (shown, text)
                 let speaker = splitSpeaker(Games.shared.current.fixSpeaker(shown.english)).speaker
-                locked({ dubber })?.say(text, speaker: speaker)
+                locked({ dubber })?.say(text, speaker: speaker, key: ObjectIdentifier(shown))
             }
             if let shown, !text.isEmpty, text != studied, !locked({ demo }) {
                 // the line goes to the lesson book with its words, as on the Android phone

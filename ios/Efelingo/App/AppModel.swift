@@ -43,7 +43,7 @@ final class AppModel: ObservableObject {
 
     // Dublaj: the Turkish read aloud (off | device | gemini), its speed and one voice or one per character
     @Published var dub: String { didSet { if dub != oldValue { settings.dub = dub; dubChanged() } } }
-    @Published var dubFast: Bool { didSet { if dubFast != oldValue { settings.dubFast = dubFast; dubChanged() } } }
+    @Published var dubSpeed: String { didSet { if dubSpeed != oldValue { settings.dubSpeed = dubSpeed; dubChanged() } } }
     @Published var dubVoices: String { didSet { if dubVoices != oldValue { settings.dubVoices = dubVoices; dubChanged() } } }
     /// What Google's voice last answered (works | wrong | quota | credit | offline | other), nil before it was asked.
     @Published private(set) var googleVoiceSays: String?
@@ -96,7 +96,7 @@ final class AppModel: ObservableObject {
         tvLook = settings.tvLook
         wholeAlways = settings.wholeAlways
         dub = settings.dub
-        dubFast = settings.dubFast
+        dubSpeed = settings.dubSpeed
         dubVoices = settings.dubVoices
         game = settings.game
         Games.shared.choose(settings.game)

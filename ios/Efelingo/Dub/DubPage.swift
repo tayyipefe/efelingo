@@ -68,15 +68,16 @@ struct DubPage: View {
 
                 if model.dub != DubText.OFF {
                     Section {
-                        Picker("Hız", selection: $model.dubFast) {
-                            Text("Normal").tag(false)
-                            Text("Hızlı").tag(true)
+                        Picker("Hız", selection: $model.dubSpeed) {
+                            Text("Normal").tag("normal")
+                            Text("Hızlı").tag("fast")
+                            Text("Çok hızlı").tag("faster")
                         }
                         .pickerStyle(.segmented)
                     } header: {
                         Heading(text: "Hız")
                     } footer: {
-                        Hint(text: "Konuşmalar hızlı akıyorsa Hızlı'yı seç. Yeni bir satır gelince eskisi kesilir.")
+                        Hint(text: "Konuşmalar hızlı akıyorsa Hızlı ya da Çok hızlı'yı seç. Cümle hep sonuna kadar okunur; arada gelenler sıraya girer ve biraz hızlı okunur.")
                     }
 
                     Section {
