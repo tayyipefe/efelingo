@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """The evening reminder of the Öğren page and the lines that reach the lesson book, in the whole program."""
+import time
 from datetime import datetime
+from types import SimpleNamespace
 
 import pytest
 from PySide6.QtWidgets import QApplication
@@ -39,7 +41,9 @@ def test_no_reminder_while_it_is_off(program):
     assert program.shown == []
 
 
-def test_the_reminder_comes_once_an_evening_from_eight_on(program):
+def test_the_reminder_comes_once_an_evening_from_eight_on(program, monkeypatch):
+    # turning it on checks at once; in the morning, so the run does not hang on the clock
+    monkeypatch.setattr(module, "time", SimpleNamespace(time=lambda: at(9) / 1000, monotonic=time.monotonic))
     program.window.learn.remind.button("on").click()
     assert program.settings.data["remind"] is True
     assert program.shown == ["Hedefin tamam değilse akşam 8'de hatırlatırım"]
