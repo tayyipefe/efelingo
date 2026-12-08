@@ -14,6 +14,10 @@ public final class Talk {
     public var shownAt: Double?
     var over = false
 
+    /// Whether its Turkish answers the English as it stands now: a line that grew on the screen still shows the
+    /// Turkish of its start for a moment, and that pair would teach a wrong meaning in the lesson book.
+    public var answersItsEnglish: Bool { turkish != nil && answered == version }
+
     public init(_ english: String, _ box: Box, _ bornAt: Double) {
         self.english = english
         self.box = box

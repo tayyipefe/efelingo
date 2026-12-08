@@ -47,6 +47,46 @@ final class LessonBookTests: XCTestCase {
         XCTAssertEqual(book.frequent(5).first { $0.word == "close" }?.count, 1)
     }
 
+    func testANewerTurkishOfTheSameLineTakesThePlaceOfTheOldOne() {
+        let book = book()
+        XCTAssertTrue(book.record("Stay close to the ship.", "Gemiye yakın."))
+        XCTAssertTrue(book.record("Stay close to the ship.", "Gemiye yakın dur."))
+        XCTAssertEqual(book.lines().map(\.turkish), ["Gemiye yakın dur."])
+        XCTAssertEqual(book.frequent(5).first { $0.word == "ship" }?.count, 1)
+    }
+
+    func testALineThatGrewTakesThePlaceOfItsStart() {
+        let book = book()
+        XCTAssertTrue(book.record("Stay close to the", "Yakın dur"))
+        time += 2_000
+        XCTAssertTrue(book.record("Stay close to the ship.", "Gemiye yakın dur."))
+        XCTAssertEqual(book.lines().map { "\($0.english) | \($0.turkish)" }, ["Stay close to the ship. | Gemiye yakın dur."])
+        XCTAssertEqual(book.frequent(5).first { $0.word == "close" }?.count, 1)
+        XCTAssertEqual(book.frequent(5).first { $0.word == "ship" }?.count, 1)
+        XCTAssertFalse(book.record("Stay close to the", "Yakın dur"))     // the start read once more is not kept again
+    }
+
+    func testAnotherLineWithTheSameStartMuchLaterIsKeptOnItsOwn() {
+        let book = book()
+        book.record("Stay close to the", "Yakın dur")
+        time += 5 * 60_000
+        book.record("Stay close to the ship.", "Gemiye yakın dur.")
+        XCTAssertEqual(book.lines().count, 2)
+    }
+
+    func testOnlyATurkishOfTheEnglishAsItStandsNowIsAnAnswerToIt() {
+        let talk = Talk("Stay close to the", Box(0, 0, 0.5, 0.05), 0)
+        let conversation = Conversation()
+        conversation.add(talk)
+        conversation.answer(talk, "Yakın dur", 1)
+        XCTAssertTrue(talk.answersItsEnglish)
+        talk.english = "Stay close to the ship."
+        talk.version = 2
+        XCTAssertFalse(talk.answersItsEnglish)          // still the Turkish of its start
+        conversation.answer(talk, "Gemiye yakın dur.", 2)
+        XCTAssertTrue(talk.answersItsEnglish)
+    }
+
     func testALineWithoutWordsToLearnOrWithoutTurkishIsNotKept() {
         let book = book()
         XCTAssertFalse(book.record("", ""))

@@ -292,8 +292,9 @@ final class Eye {
                 let speaker = splitSpeaker(Games.shared.current.fixSpeaker(shown.english)).speaker
                 locked({ dubber })?.say(text, speaker: speaker, key: ObjectIdentifier(shown))
             }
-            if let shown, !text.isEmpty, text != studied, !locked({ demo }) {
-                // the line goes to the lesson book with its words, as on the Android phone
+            if let shown, !text.isEmpty, text != studied, shown.answersItsEnglish, !locked({ demo }) {
+                // the line goes to the lesson book with its words, as on the Android phone; only with the Turkish of
+                // its English as it stands now, never the Turkish of its start while it grew
                 studied = text
                 Lessons.shared.record(english: shown.english, turkish: text, game: Games.shared.current.game)
             }

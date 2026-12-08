@@ -73,6 +73,10 @@ public final class LessonBook {
 
     public static let MOST_LINES = 400
     public static let MOST_WORDS = 3000
+    /// A line read again within this time, longer and with the last one's letters first, grew from it.
+    public static let GROWS_WITHIN: Int64 = 60_000
+    /// Letters the start of a grown line needs, so that "Yes." and "Yes, sir." stay two lines.
+    public static let GROWN_FROM = 8
     public static let LEARNED = 3
     /// How long a word waits in each box before it is asked again: now, 10 minutes, 1, 3, 7 and 21 days.
     public static let WAITS: [Int64] = [0, 10 * 60_000, 86_400_000, 3 * 86_400_000, 7 * 86_400_000, 21 * 86_400_000]
@@ -97,7 +101,8 @@ public final class LessonBook {
         return work()
     }
 
-    /// Keeps a line the game said with its Turkish; false when it was kept before or has no word to learn.
+    /// Keeps a line the game said with its Turkish; false when nothing changed or it has no word to learn. A newer
+    /// Turkish of a kept line takes the old one's place, and so does a line that grew from the last one.
     @discardableResult
     public func record(_ english: String, _ turkish: String, game: String = "") -> Bool {
         locked {
@@ -105,7 +110,33 @@ public final class LessonBook {
             let tr = splitSpeaker(turkish.trimmed).body.trimmed
             let keys = Self.keys(en)
             if tr.isEmpty || keys.isEmpty { return false }
-            if !heard.insert(squeeze(en)).inserted { return false }
+            let key = squeeze(en)
+            if heard.contains(key) {
+                // the same line again: its newer Turkish (the answer to the whole line, or a better one) is kept
+                guard let at = lineList.lastIndex(where: { squeeze($0.english) == key }),
+                      squeeze(lineList[at].turkish) != squeeze(tr) else { return false }
+                let old = lineList[at]
+                lineList[at] = Line(english: old.english, turkish: tr, game: old.game, at: old.at)
+                save()
+                return true
+            }
+            let last = lineList.last
+            let start = last.map { squeeze($0.english) } ?? ""
+            let lately = last.map { clock() - $0.at < Self.GROWS_WITHIN } ?? false
+            // a piece of the last line read once more is no line of its own
+            if lately && key.count < start.count && start.hasPrefix(key) { return false }
+            if let last, lately, start.count >= Self.GROWN_FROM, key.count > start.count, key.hasPrefix(start) {
+                // the line grew on the screen ("Stay close to the" → "Stay close to the ship."): it takes its start's place
+                let before = Set(Self.keys(last.english))
+                lineList[lineList.count - 1] = Line(english: en, turkish: tr, game: game, at: last.at)
+                heard.remove(start)
+                heard.insert(key)
+                for word in keys where !before.contains(word) { self.word(word).seen += 1 }
+                if words.count > Self.MOST_WORDS { forgetRareWords() }
+                save()
+                return true
+            }
+            heard.insert(key)
             lineList.append(Line(english: en, turkish: tr, game: game, at: clock()))
             while lineList.count > Self.MOST_LINES { heard.remove(squeeze(lineList.removeFirst().english)) }
             for key in keys { word(key).seen += 1 }
