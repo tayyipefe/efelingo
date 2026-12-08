@@ -713,7 +713,7 @@ class MainActivity : Activity() {
 
     private fun dubIntro(): String =
         if (settings.task == "screen") "Bu ekran Türkçeyi yalnız gösterir. Dublaj açıksa sesi oyunu okuyan telefon ya da laptop çıkarır."
-        else "Altyazının Türkçesi sesli okunur, konuşanın adı okunmaz. Yeni cümle gelince eskisi kesilir; ses oyunun gerisinde kalmaz."
+        else "Altyazının Türkçesi sesli okunur, konuşanın adı okunmaz. Cümle hep sonuna kadar okunur; arada gelenler sıraya girer ve oyuna yetişmek için biraz hızlı okunur."
 
     private fun dubNote(): String {
         if (settings.dub == DubText.DEVICE && DeviceVoice.found.isEmpty()) tester()
