@@ -63,6 +63,8 @@ class StreakWidget : AppWidgetProvider() {
             Sketch.write(c, lines[0], 76f - wide / 2, 120f, number)
             if (today.streak > 0) c.drawPath(Sketch.ring(RectF(18f, 30f, 134f, 146f), 5), Sketch.pen(Sketch.RED, 4f))
             val label = ink(30f, Sketch.PENCIL)
+            val labelWide = Sketch.measure(label, lines[1])
+            if (labelWide > 128f) label.textSize *= 128f / labelWide       // stays left of the margin
             Sketch.write(c, lines[1], 76f - Sketch.measure(label, lines[1]) / 2, 186f, label)
 
             Sketch.write(c, "Efelingo", 170f, 50f, ink(28f, Sketch.FAINT))
