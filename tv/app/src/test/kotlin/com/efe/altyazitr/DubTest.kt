@@ -12,6 +12,101 @@ import java.io.ByteArrayOutputStream
 import java.util.Base64
 
 class DubTest {
+    private val a = DubLine("CAL", "Bir.")
+    private val b = DubLine("CAL", "İki.")
+    private val c = DubLine(null, "Üç.")
+    private val d = DubLine(null, "Dört.")
+
+    @Test fun theSpeedsOfTheDublajPage() {
+        assertEquals(1f, DubText.speed("normal"))
+        assertEquals(1.25f, DubText.speed("fast"))
+        assertEquals(1.5f, DubText.speed("faster"))
+        assertEquals(1f, DubText.speed("?"))
+    }
+
+    @Test fun aLineBeingSaidIsNeverCut() {
+        val queue = DubQueue(1f) { 0.0 }
+        val first = queue.add(a)!!
+        assertEquals(a, first.line)
+        assertEquals(1f, first.speed)
+        assertNull(queue.add(b))                          // waits for "Bir." to end
+        val second = queue.done(first.id)!!
+        assertEquals(b, second.line)
+        assertEquals(1.15f, second.speed, 0.001f)          // a little faster: it came late
+        assertNull(queue.done(second.id))
+    }
+
+    @Test fun onlyTheNewestTwoLinesWait() {
+        val queue = DubQueue(1f) { 0.0 }
+        val first = queue.add(a)!!
+        assertNull(queue.add(b))
+        assertNull(queue.add(c))
+        assertNull(queue.add(d))                          // "İki." will not be said: the voice keeps up with the game
+        val second = queue.done(first.id)!!
+        assertEquals(c, second.line)
+        assertEquals(1.3f, second.speed, 0.001f)
+        val third = queue.done(second.id)!!
+        assertEquals(d, third.line)
+        assertEquals(1.15f, third.speed, 0.001f)
+        assertNull(queue.done(third.id))
+    }
+
+    @Test fun catchingUpIsNeverFasterThanTwice() {
+        val queue = DubQueue(1.5f) { 0.0 }
+        val first = queue.add(a)!!
+        queue.add(b); queue.add(c)
+        assertEquals(1.95f, queue.done(first.id)!!.speed, 0.001f)
+        val fast = DubQueue(1.8f) { 0.0 }
+        val one = fast.add(a)!!
+        fast.add(b); fast.add(c)
+        assertEquals(2f, fast.done(one.id)!!.speed, 0.001f)
+    }
+
+    @Test fun aLateEndOfAnOldLineChangesNothing() {
+        val queue = DubQueue(1f) { 0.0 }
+        val first = queue.add(a)!!
+        assertNull(queue.done(first.id))
+        val second = queue.add(b)!!
+        assertNull(queue.done(first.id))                  // "Bir." ended twice: "İki." goes on
+        assertNull(queue.add(c))
+        assertEquals(c, queue.done(second.id)!!.line)
+    }
+
+    @Test fun aLineWhoseEndNeverCameIsTakenAsEnded() {
+        var now = 0.0
+        val queue = DubQueue(1f) { now }
+        queue.add(a)!!
+        now = 60.0
+        assertEquals(b, queue.add(b)!!.line)
+    }
+
+    @Test fun aNewerTextOfAWaitingLineTakesItsPlace() {
+        val queue = DubQueue(1f) { 0.0 }
+        val first = queue.add(a, "talk 1")!!
+        assertNull(queue.add(b, "talk 2"))
+        assertNull(queue.add(c, "talk 3"))
+        assertNull(queue.add(d, "talk 2"))               // talk 2 got a fuller Turkish: it is said once, in its place
+        val second = queue.done(first.id)!!
+        assertEquals(d, second.line)
+        assertEquals(c, queue.done(second.id)!!.line)
+    }
+
+    @Test fun theSameLineIsNotSaidTwice() {
+        val queue = DubQueue(1f) { 0.0 }
+        val first = queue.add(a)!!
+        assertNull(queue.add(a))
+        assertNull(queue.done(first.id))
+    }
+
+    @Test fun stoppingForgetsWhatWaits() {
+        val queue = DubQueue(1f) { 0.0 }
+        val first = queue.add(a)!!
+        queue.add(b)
+        queue.clear()
+        assertNull(queue.done(first.id))
+        assertEquals(c, queue.add(c)!!.line)
+    }
+
     @Test fun theSpeakersNameIsNotSaid() {
         assertEquals("Oğlum, dikkatli ol.", DubText.words("KRATOS: Oğlum, dikkatli ol.", "KRATOS"))
         assertEquals("Oğlum, dikkatli ol.", DubText.words("Kratos - Oğlum, dikkatli ol.", "KRATOS"))

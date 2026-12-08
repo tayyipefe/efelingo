@@ -495,7 +495,7 @@ class EyeService : Service() {
         if (talk != null) last = talk.english to text
         if (talk != null && text.isNotEmpty() && dubbed?.let { it.first === talk && it.second == text } != true) {
             dubbed = talk to text
-            dubber?.say(text, splitSpeaker(pack.fixSpeaker(talk.english)).first)
+            dubber?.say(text, splitSpeaker(pack.fixSpeaker(talk.english)).first, talk)
         }
         if (talk != null && text.isNotEmpty() && text != studied) {
             studied = text

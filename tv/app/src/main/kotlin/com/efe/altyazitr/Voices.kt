@@ -37,6 +37,9 @@ class DeviceVoice(context: Context) {
     @Volatile private var voices: List<Voice> = emptyList()
     /** A line asked for before the engine was ready is said when it is. */
     @Volatile private var waiting: (() -> Unit)? = null
+    /** The line said last and what to do when it ends; stop() and a newer line forget it. */
+    @Volatile private var ended: Pair<String, () -> Unit>? = null
+    private val number = AtomicInteger()
     private lateinit var tts: TextToSpeech
 
     init {
@@ -56,10 +59,11 @@ class DeviceVoice(context: Context) {
         tts.setAudioAttributes(SPEECH)
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
-            override fun onDone(utteranceId: String?) {}
+            override fun onDone(utteranceId: String?) = end(utteranceId)
             @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) { found = "missing" }
-            override fun onError(utteranceId: String?, errorCode: Int) { found = "missing" }
+            override fun onError(utteranceId: String?) { found = "missing"; end(utteranceId) }
+            override fun onError(utteranceId: String?, errorCode: Int) { found = "missing"; end(utteranceId) }
+            override fun onStop(utteranceId: String?, interrupted: Boolean) = end(utteranceId)
         })
         // without its Turkish downloaded the engine speaks with a voice on the internet, and is silent without one
         known("ready", if (voices.isEmpty()) "online" else "ready")
@@ -72,22 +76,34 @@ class DeviceVoice(context: Context) {
         found = told
     }
 
-    fun say(text: String, voice: Int, speed: Float) {
-        if (state == "starting") { waiting = { say(text, voice, speed) }; return }
-        if (state != "ready") return
+    /** Says a line; [done] hears once that it ended (or could not be said). */
+    fun say(text: String, voice: Int, speed: Float, done: () -> Unit = {}) {
+        if (state == "starting") { waiting = { say(text, voice, speed, done) }; return }
+        if (state != "ready") { done(); return }
         voices.takeIf { it.isNotEmpty() }?.let { runCatching { tts.voice = it[voice % it.size] } }
         tts.setPitch(DubText.pitch(voice))
         tts.setSpeechRate(speed)
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "dub")
+        val id = "dub" + number.incrementAndGet()
+        ended = id to done
+        if (runCatching { tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) }.getOrNull() != TextToSpeech.SUCCESS) end(id)
+    }
+
+    private fun end(id: String?) {
+        val (mine, then) = ended ?: return
+        if (mine != id) return
+        ended = null
+        then()
     }
 
     fun stop() {
         waiting = null
+        ended = null
         if (state == "ready") runCatching { tts.stop() }
     }
 
     fun close() {
         waiting = null
+        ended = null
         runCatching { tts.shutdown() }
     }
 
@@ -114,8 +130,11 @@ class GeminiVoice(private val key: String) {
     @Synchronized fun prepare(text: String, voice: String): Future<GeminiSpeech.Pcm> =
         ready.getOrPut("$voice|$text") { fetcher.submit(Callable { fetch(text, voice) }) }
 
-    /** Plays a line and stops the one before; [failed] hears why Google gave no sound, [played] that it did. */
-    fun play(text: String, voice: String, speed: Float, failed: (Throwable) -> Unit, played: () -> Unit) {
+    /**
+     * Plays a line (the Dubber starts one only when the one before ended); [failed] hears why Google gave no sound,
+     * [played] that it did, [finished] that it was played to its end.
+     */
+    fun play(text: String, voice: String, speed: Float, failed: (Throwable) -> Unit, played: () -> Unit, finished: () -> Unit) {
         val mine = turn.incrementAndGet()
         val sound = prepare(text, voice)
         player.execute {
@@ -127,6 +146,7 @@ class GeminiVoice(private val key: String) {
             }
             played()
             runCatching { playPcm(pcm, speed, mine) }.onFailure { Log.w(TAG, "dub play", it) }
+            if (turn.get() == mine) finished()
         }
     }
 
@@ -216,7 +236,8 @@ class GeminiVoice(private val key: String) {
 /** Reads the Turkish of the spoken lines aloud, as chosen on the Dublaj page. */
 class Dubber(context: Context, settings: Settings) {
     private val many = settings.dubVoices != "one"
-    private val speed = if (settings.dubFast) 1.25f else 1f
+    /** A line is always said to its end; those shown meanwhile wait and are said a little faster. */
+    private val queue = DubQueue(DubText.speed(settings.dubSpeed))
     private val device = DeviceVoice(context)
     private val google = if (settings.dub == DubText.GOOGLE && settings.geminiKey.isNotEmpty()) GeminiVoice(settings.geminiKey) else null
 
@@ -227,23 +248,31 @@ class Dubber(context: Context, settings: Settings) {
         google.prepare(line.words, googleVoice(line.who))
     }
 
-    /** Says a line at once; the one being said stops. Only the subtitle is said, in the voice of whoever says it. */
-    fun say(turkish: String, speaker: String?) {
+    /**
+     * Says a line of the subtitle [key], after the one being said ends. Only the subtitle is said, in the voice of
+     * whoever says it.
+     */
+    fun say(turkish: String, speaker: String?, key: Any? = null) {
         val line = DubText.line(turkish, speaker) ?: return
-        val words = line.words
-        val who = line.who
+        queue.add(line, key)?.let(::start)
+    }
+
+    private fun start(turn: DubQueue.Turn) {
+        val words = turn.line.words
+        val who = turn.line.who
         val own = DubText.voice(who, DubText.DEVICE_VOICES, many)
+        val next = { queue.done(turn.id)?.let(::start); Unit }
         val google = google
-        if (google == null) { device.say(words, own, speed); return }
-        device.stop()
-        google.play(words, googleVoice(who), speed, failed = { problem ->
+        if (google == null) { device.say(words, own, turn.speed, next); return }
+        google.play(words, googleVoice(who), turn.speed, failed = { problem ->
             googleSays = GeminiCheck.verdict(problem)
             Log.w(TAG, "dub google ${googleSays}")
-            device.say(words, own, speed)
-        }, played = { googleSays = "works" })
+            device.say(words, own, turn.speed, next)
+        }, played = { googleSays = "works" }, finished = next)
     }
 
     fun stop() {
+        queue.clear()
         google?.stop()
         device.stop()
     }

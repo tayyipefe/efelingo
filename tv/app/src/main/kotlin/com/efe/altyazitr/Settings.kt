@@ -35,7 +35,9 @@ class Settings(private val context: Context) {
     var remind: Boolean get() = prefs.getBoolean("remind", false); set(v) = prefs.edit().putBoolean("remind", v).apply()
     /** Dublaj: off | device | gemini (DubText); the Turkish of spoken lines read aloud. */
     var dub: String get() = text("dub", DubText.OFF); set(v) = put("dub", v)
-    var dubFast: Boolean get() = prefs.getBoolean("dubFast", false); set(v) = prefs.edit().putBoolean("dubFast", v).apply()
+    /** normal | fast | faster; "Hızlı" chosen in 2.0 or 2.1 (dubFast) stays fast. */
+    var dubSpeed: String get() = prefs.getString("dubSpeed", null) ?: if (prefs.getBoolean("dubFast", false)) "fast" else "normal"
+        set(v) = put("dubSpeed", v)
     /** many: each character its own voice | one */
     var dubVoices: String get() = text("dubVoices", "many"); set(v) = put("dubVoices", v)
     var size: Int get() = prefs.getInt("size", 100); set(v) = prefs.edit().putInt("size", v).apply()

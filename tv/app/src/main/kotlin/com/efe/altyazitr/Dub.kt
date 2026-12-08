@@ -9,6 +9,67 @@ import java.util.Locale
 /** What is said of a line, and who says it (the name found in the English or in the Turkish). */
 data class DubLine(val who: String?, val words: String)
 
+/**
+ * The order of the said lines. A line being said is always said to its end; the lines shown meanwhile wait, at most
+ * [WAITING] of them (the oldest waiting one goes), and are said a little faster so that the voice catches up with the game.
+ */
+class DubQueue(private val speed: Float, private val clock: () -> Double = { System.nanoTime() / 1e9 }) {
+    /** A line to say now, how fast, and its number for [done]. */
+    data class Turn(val id: Int, val line: DubLine, val speed: Float)
+
+    private var saying: Turn? = null
+    private var since = 0.0
+    private var count = 0
+    /** Lines waiting, with the subtitle each belongs to (null when not known). */
+    private val waiting = ArrayDeque<Pair<DubLine, Any?>>()
+
+    /**
+     * A new line of the subtitle [key]: the turn to start now, or null when it waits (or is said or waiting already).
+     * A newer Turkish of a waiting subtitle takes the older one's place.
+     */
+    @Synchronized fun add(line: DubLine, key: Any? = null): Turn? {
+        val now = clock()
+        // a line whose end never came is taken as ended
+        saying?.let { if (now - since > longest(it)) saying = null }
+        val current = saying ?: return start(line, speed, now)
+        if (current.line.words == line.words || waiting.any { it.first.words == line.words }) return null
+        val same = if (key == null) -1 else waiting.indexOfFirst { it.second == key }
+        if (same >= 0) { waiting[same] = line to key; return null }
+        waiting.addLast(line to key)
+        while (waiting.size > WAITING) waiting.removeFirst()
+        return null
+    }
+
+    /** The line of turn [id] ended: the next waiting one, a little faster; null when none waits (or [id] is old). */
+    @Synchronized fun done(id: Int): Turn? {
+        if (saying?.id != id) return null
+        saying = null
+        val next = waiting.removeFirstOrNull()?.first ?: return null
+        return start(next, minOf(speed * (1 + CATCH_UP * (waiting.size + 1)), FASTEST), clock())
+    }
+
+    /** Nothing is said any more, nothing waits. */
+    @Synchronized fun clear() {
+        saying = null
+        waiting.clear()
+    }
+
+    private fun start(line: DubLine, speed: Float, now: Double): Turn {
+        since = now
+        return Turn(++count, line, speed).also { saying = it }
+    }
+
+    companion object {
+        const val WAITING = 2
+        /** Each line behind the game makes the next one this much faster. */
+        const val CATCH_UP = 0.15f
+        const val FASTEST = 2f
+
+        /** Seconds after which a line still being said is taken as ended: its sound may have been fetched first. */
+        fun longest(turn: Turn): Double = 15.0 + turn.line.words.length / 8.0 / turn.speed
+    }
+}
+
 /** What the dubbing says of a Turkish line, and in which voice. Only the subtitle is said: no names, no buttons. */
 object DubText {
     const val OFF = "off"
@@ -16,6 +77,13 @@ object DubText {
     const val GOOGLE = "gemini"
     /** How many voices the device's own speech makes out of its Turkish voices and pitches. */
     const val DEVICE_VOICES = 7
+
+    /** The Hız choice of the Dublaj page: normal | fast | faster. */
+    fun speed(choice: String): Float = when (choice) {
+        "fast" -> 1.25f
+        "faster" -> 1.5f
+        else -> 1f
+    }
 
     private val NOTES = Regex("""\[[^\]]*]|\([^)]*\)|♪[^♪]*♪?""")
     private val DASH = Regex("""^[-–—]+\s*""")

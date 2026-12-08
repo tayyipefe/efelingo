@@ -594,8 +594,8 @@ class MainActivity : Activity() {
                     .onlyWhen { settings.dub == DubText.GOOGLE },
                 Row.Action("Türkçe ses", { "ayarı aç" }) { open("com.android.settings.TTS_SETTINGS") }
                     .onlyWhen { settings.dub == DubText.DEVICE && DeviceVoice.found in setOf("online", "missing", "broken") },
-                Row.Choice("Hız", listOf("normal" to "Normal", "fast" to "Hızlı"), { if (settings.dubFast) "fast" else "normal" }) {
-                    settings.dubFast = it == "fast"
+                Row.Choice("Hız", listOf("normal" to "Normal", "fast" to "Hızlı", "faster" to "Çok hızlı"), { settings.dubSpeed }) {
+                    settings.dubSpeed = it
                     EyeService.dubChanged()
                 }.onlyWhen { settings.dub != DubText.OFF },
                 Row.Choice("Karakterler", listOf("many" to "Ayrı sesler", "one" to "Tek ses"), { settings.dubVoices }) {
@@ -691,7 +691,7 @@ class MainActivity : Activity() {
     private var tester: Pair<String, Dubber>? = null
 
     private fun tester(): Dubber {
-        val sign = "${settings.dub}|${settings.dubFast}|${settings.dubVoices}|${settings.geminiKey.hashCode()}"
+        val sign = "${settings.dub}|${settings.dubSpeed}|${settings.dubVoices}|${settings.geminiKey.hashCode()}"
         tester?.let { (was, dubber) -> if (was == sign) return dubber; dubber.close() }
         // the device's voice tells whether it has Turkish only after it started
         book.postDelayed({ book.invalidate() }, 1500)
