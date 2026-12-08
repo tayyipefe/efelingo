@@ -73,7 +73,13 @@ Efelingo, Sony Interactive Entertainment ile bağlantılı değildir ve onun tar
 
 ## Uygulama içeriği (Politika › Uygulama içeriği)
 
-**Gizlilik politikası:** `docs/GIZLILIK.md` yayınlanınca adresi buraya girilir. Yayınlamam için senin "yayınla" demen gerekiyor.
+**Gizlilik politikası:** Play Console'a bu adres girilir:
+
+```
+https://github.com/tayyipefe/efelingo/blob/play/docs/GIZLILIK.md
+```
+
+`play` dalı main'e birleşince adres `.../blob/main/docs/GIZLILIK.md` olur. O gün Play Console'daki adres de değiştirilir; değişene kadar `play` dalı silinmez.
 
 **Uygulama erişimi:** "Tüm işlevler veya bazıları kısıtlı" seç. Talimat olarak şunu yaz:
 
