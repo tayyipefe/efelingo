@@ -24,6 +24,17 @@ public final class LessonBook {
         public let answer: Int
     }
 
+    /// A word and its Turkish, for the matching exercise.
+    public struct Pair: Equatable {
+        public let word: String
+        public let meaning: String
+
+        public init(word: String, meaning: String) {
+            self.word = word
+            self.meaning = meaning
+        }
+    }
+
     public struct Tally: Equatable {
         public let lines: Int
         public let words: Int
@@ -135,13 +146,48 @@ public final class LessonBook {
     }
 
     /// A right answer puts the word in the next box, which waits longer; a wrong one puts it back to the first.
-    public func answer(_ key: String, right: Bool) {
+    /// True when this answer made the word a learned one.
+    @discardableResult
+    public func answer(_ key: String, right: Bool) -> Bool {
         locked {
-            guard let word = words[key] else { return }
+            guard let word = words[key] else { return false }
             word.asked += 1
+            let before = word.box
             word.box = right ? min(word.box + 1, Self.WAITS.count - 1) : 0
             word.due = clock() + Self.WAITS[word.box]
             save()
+            return before < Self.LEARNED && word.box >= Self.LEARNED
+        }
+    }
+
+    /// Five words to match with their meanings, all meanings different: the words answered wrong or due again first,
+    /// then the most seen new ones, then those due soonest. Nil while fewer than four words have a meaning.
+    public func pairs<R: RandomNumberGenerator>(_ random: inout R, count: Int = 5) -> [Pair]? {
+        lock.lock()
+        defer { lock.unlock() }
+        let now = clock()
+        func rank(_ key: String) -> (Int, Int, Int, Int64) {
+            let w = words[key]!
+            let turn = w.asked > 0 && w.due <= now ? 0 : w.asked == 0 ? 1 : 2
+            return (turn, w.box, -w.seen, w.due)
+        }
+        let ordered = stableSorted(order.filter { meaningOf($0) != nil }) { rank($0) < rank($1) }
+        var picked: [Pair] = []
+        var meanings = Set<String>()                  // so no meaning comes twice
+        for key in ordered where picked.count < count {
+            let meaning = meaningOf(key)!
+            if meanings.insert(meaning).inserted { picked.append(Pair(word: key, meaning: meaning)) }
+        }
+        if picked.count < 4 { return nil }
+        return picked.shuffled(using: &random)
+    }
+
+    /// How many words were heard for the first time at `since` or later.
+    public func newWords(since: Int64) -> Int {
+        locked {
+            var first: [String: Int64] = [:]
+            for line in lineList { for key in Self.keys(line.english) where first[key] == nil { first[key] = line.at } }
+            return first.values.filter { $0 >= since }.count
         }
     }
 

@@ -203,6 +203,46 @@ final class LessonBookTests: XCTestCase {
         XCTAssertEqual(book.quiz(&random)?.word, "ship")
     }
 
+    func testAnAnswerTellsWhenTheWordIsJustLearned() {
+        let book = fiveWords()
+        XCTAssertFalse(book.answer("ship", right: true))
+        XCTAssertFalse(book.answer("ship", right: true))
+        XCTAssertTrue(book.answer("ship", right: true))
+        XCTAssertFalse(book.answer("ship", right: true))
+        XCTAssertFalse(book.answer("tomb", right: false))
+    }
+
+    func testMatchingTakesFiveWordsWithDifferentMeaningsTheWeakOnesFirst() throws {
+        let book = fiveWords()
+        for word in ["stay", "close", "ship", "force", "find", "hidden", "tomb"] { book.answer(word, right: true) }
+        book.answer("trust", right: false)
+        var random = SeededRandom(seed: 4)
+        let pairs = try XCTUnwrap(book.pairs(&random))
+        XCTAssertEqual(pairs.count, 5)
+        XCTAssertEqual(Set(pairs.map(\.meaning)).count, 5)
+        XCTAssertTrue(pairs.contains(LessonBook.Pair(word: "trust", meaning: "güven")))
+        for pair in pairs { XCTAssertEqual(book.meaning(pair.word), pair.meaning) }
+    }
+
+    func testNoMatchingWithFewerThanFourMeanings() {
+        let book = book()
+        book.record("Trust the force.", "Güce güven.")
+        book.define("trust", "güven")
+        book.define("force", "güç")
+        var random = SeededRandom(seed: 1)
+        XCTAssertNil(book.pairs(&random))
+    }
+
+    func testTheNewWordsOfTheWeekAreTheOnesFirstHeardSinceThen() {
+        let book = book()
+        book.record("Stay close to the ship.", "Gemiye yakın dur.")
+        let since = time + 1
+        time += 5_000
+        book.record("Trust the ship.", "Gemiye güven.")
+        XCTAssertEqual(book.newWords(since: since), 1)     // trust; ship was heard before
+        XCTAssertEqual(book.newWords(since: 0), 4)
+    }
+
     func testTheTallyCountsLinesWordsAndLearnedWords() {
         let book = fiveWords()
         for _ in 0..<3 { book.answer("ship", right: true) }
