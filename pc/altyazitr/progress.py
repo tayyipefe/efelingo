@@ -63,6 +63,7 @@ class Progress:
         self._streak = self._best = self._freezes = 0
         self._last_met: int | None = None
         self._goal = GOALS[1]
+        self._kept: list[str] = []      # the badges earned so far, in their order
         self._load()
 
     @property
@@ -106,6 +107,18 @@ class Progress:
             day = self._days.get(self._today_number())
             return day is not None and day.met
 
+    def badges(self) -> set[str]:
+        """The badges earned so far; once earned, a badge is not taken back."""
+        with self._lock:
+            return set(self._kept)
+
+    def keep(self, ids: list[str]) -> None:
+        with self._lock:
+            new = [i for i in ids if i not in self._kept]
+            if new:
+                self._kept += new
+                self._save()
+
     def week(self) -> Week:
         """The last seven days, today among them."""
         with self._lock:
@@ -119,6 +132,7 @@ class Progress:
             self._days.clear()
             self._streak = self._best = self._freezes = 0
             self._last_met = None
+            self._kept = []
             if self._path is not None:
                 self._path.unlink(missing_ok=True)
 
@@ -160,9 +174,11 @@ class Progress:
             best, freezes = int(saved.get("best", 0)), int(saved.get("freezes", 0))
             last = saved.get("last")
             last = None if last is None else int(last)
+            kept = [str(i) for i in saved.get("badges", [])]     # missing before 2.4
         except (OSError, ValueError, TypeError, AttributeError, IndexError):
             return          # a broken file is started again rather than stopping the program
         self._days, self._streak, self._best, self._freezes, self._last_met = days, streak, best, freezes, last
+        self._kept = kept
         if goal in GOALS:
             self._goal = goal
 
@@ -173,6 +189,8 @@ class Progress:
                  "last": self._last_met,
                  "days": {str(n): [d.answered, d.right, d.xp, d.learned, 1 if d.met else 0]
                           for n, d in self._days.items()}}
+        if self._kept:
+            saved["badges"] = self._kept
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
             temp = self._path.with_suffix(".tmp")
@@ -207,6 +225,11 @@ def next_at(now: int, tz: tzinfo | None = None, hour: int = HOUR) -> int:
     if at <= moment:
         at += timedelta(days=1)
     return round(at.timestamp() * 1000)
+
+
+def reminder_offer(on: bool, asked: bool) -> bool:
+    """Asked once, when the day's goal is first met and the reminder is still off."""
+    return not on and not asked
 
 
 def reminder_text(today: Today) -> str | None:

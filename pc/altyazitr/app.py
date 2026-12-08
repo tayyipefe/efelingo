@@ -17,6 +17,7 @@ from .cache import TranslationCache
 from .full_overlay import FullOverlay
 from .hotkeys import Hotkeys
 from .intro import Intro
+from .learn_badges import tray_text
 from .learn_views import Speaker
 from .learning import Learning
 from .local_model import LocalTranslator
@@ -50,6 +51,7 @@ TV_QUIET = 600.0      # seconds without a question of the television
 STATUS_MS = 1500     # how often the open window shows the newest state
 REMINDER_MS = 60_000           # how often the evening reminder is checked
 REMINDER_SHOWN_MS = 10_000     # how long it stays in the corner
+TIP_LETTERS = 127              # the most a tray icon's tip can have on Windows
 LANGUAGES = (("both", "İkisi birden"), ("tr", "Yalnız Türkçe"),
              ("english_first", "Önce İngilizce"))
 log = get_logger()
@@ -114,7 +116,10 @@ class AltyaziApp(QObject):
         self._reminder_shown = 0.0
         self._reminder = QTimer(self, interval=REMINDER_MS)
         self._reminder.timeout.connect(self.check_reminder)
+        self._reminder.timeout.connect(self._tray_tip)          # a new day starts again from zero
         self._reminder.start()
+        self.learning.changed.connect(self._tray_tip)
+        self._tray_tip()
         self.tray.messageClicked.connect(self._message_clicked)
         self.window.learn.remind_changed.connect(self._remind_changed)
         self._dubber: dub.Dubber | None = None
@@ -480,7 +485,14 @@ class AltyaziApp(QObject):
     def _set_status(self, text: str) -> None:
         self._state = text
         self._status.setText(text)
-        self.tray.setToolTip(f"{APP_NAME}: {text}")
+        self._tray_tip()
+
+    def _tray_tip(self) -> None:
+        """The state and, under it, the streak and today: the phone's home screen box, on the computer. Windows
+        shows at most 127 letters, so a long state is cut, never the streak."""
+        streak = tray_text(self.learning.progress.today())
+        room = TIP_LETTERS - len(APP_NAME) - len(streak) - 3
+        self.tray.setToolTip(f"{APP_NAME}: {self._state[:room]}\n{streak}")
 
     def _show_problem(self, message: str) -> None:
         self.tray.showMessage(APP_NAME, f"{message}. Şimdilik çevrimdışı çeviri kullanılıyor.",

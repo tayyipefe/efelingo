@@ -194,7 +194,7 @@ def test_meeting_the_goal_is_cheered(page):
             quiz.pick_meaning(n)
             if page._learning.progress.goal_met_today():
                 break
-    assert quiz.cheer.text() == "Günlük hedef tamam! Seri: 1 gün" and not quiz.cheer.isHidden()
+    assert quiz.cheer.text() == "Günlük hedef tamam! Seri: 1 gün." and not quiz.cheer.isHidden()
 
 
 def test_too_few_meanings_leave_the_quiz_empty(app, tmp_path):

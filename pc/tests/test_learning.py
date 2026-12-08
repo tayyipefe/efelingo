@@ -30,7 +30,7 @@ def test_reaching_the_daily_goal_is_cheered_once(tmp_path):
     learning = learning_with_words(tmp_path)
     learning.progress.goal = 5
     said = [learning.answer(word, True) for word in ("stay", "close", "ship", "trust", "force", "ship")]
-    assert said == [None, None, None, None, "Günlük hedef tamam! Seri: 1 gün", None]
+    assert said == [None, None, None, None, "Günlük hedef tamam! Seri: 1 gün.", None]
 
 
 def test_a_word_answered_right_three_times_counts_as_learned_this_week(tmp_path):

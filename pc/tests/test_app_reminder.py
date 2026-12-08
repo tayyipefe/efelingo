@@ -76,3 +76,10 @@ def test_a_translated_line_goes_to_the_lesson_book(program):
     program.settings.profile["game"] = "Jedi"
     program.learn_talk("1-2", "Stay close to the ship.", "Gemiye yakın dur.")
     assert program.learning.book.lines()[0].game == "Jedi"
+
+
+def test_the_tray_tells_the_state_the_streak_and_today(program):
+    program._set_status("Çalışıyor")
+    assert program.tray.toolTip() == "Efelingo: Çalışıyor\nSeri yok, bugün 0 / 10"
+    program._set_status("x" * 300)
+    assert len(program.tray.toolTip()) <= 127 and program.tray.toolTip().endswith("\nSeri yok, bugün 0 / 10")

@@ -66,6 +66,7 @@ DEFAULTS = {
     "window_title": "PS Remote Play",
     "intro": True,              # the opening film
     "remind": False,            # the evening reminder of the Öğren page
+    "remind_asked": False,      # asked once about it, or it was turned on or off
     "dub": "off",               # off | device | gemini: the Turkish read aloud (Dublaj)
     "dub_speed": "normal",      # normal | fast (Hızlı, 1.25) | faster (Çok hızlı, 1.5)
     "dub_voices": "many",       # many: each character its own voice | one

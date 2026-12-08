@@ -100,6 +100,15 @@ def ask_text(parent, text: str, secret: bool = False) -> tuple[str, bool]:
     return answer, accepted
 
 
+def ask(parent, text: str, yes: str, no: str) -> bool:
+    """A question with its own two answers; the first one is chosen already."""
+    slip = Slip(parent, text)
+    slip.add_answers(yes, no)
+    accepted = slip.exec() == QDialog.Accepted
+    slip.deleteLater()
+    return accepted
+
+
 def ask_yes(parent, text: str) -> bool:
     """For things that cannot be taken back; the careful answer is chosen already."""
     slip = Slip(parent, text)

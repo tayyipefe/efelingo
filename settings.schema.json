@@ -37,6 +37,9 @@
     "remind": {
       "type": "boolean"
     },
+    "remind_asked": {
+      "type": "boolean"
+    },
     "dub": {
       "enum": ["off", "device", "gemini"]
     },

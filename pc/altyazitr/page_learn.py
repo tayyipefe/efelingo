@@ -1,25 +1,70 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """The Öğren page, as on the Android phone and the iPhone: the lines heard in games word by word, the words asked in
-turns, the streak and the day's goal, the evening reminder and the words for Anki."""
+turns, the streak and the day's goal, the evening reminder (asked about once, the first time the goal is met), the
+badges and the words for Anki."""
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QTimer, Signal
+from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QFileDialog, QLabel, QStackedWidget, QVBoxLayout, QWidget
 
-from . import slips
+from . import learn_badges as badges
+from . import sketch, slips
 from .ink import Button, Choice
 from .learn_views import QuizView, ReadView, Speaker
 from .learning import Learning
 from .lessons import anki_file
 from .log import get_logger
-from .progress import GOALS, today_text, week_text
+from .progress import GOALS, reminder_offer, today_text, week_text
 from .settings import Settings
 from .window_page import Page
 from .window_parts import NOTE, note, part
 
 WEEK_MS = 7 * 86_400_000
+OFFER_MS = 900          # the question about the reminder comes after the cheer is seen
 log = get_logger()
+
+
+class BadgeRows(QWidget):
+    """The badges, one line for each kind: earned ones filled in gold, the ones to come only a faint ring."""
+    NAMES = ((badges.STREAK, "Seri"), (badges.LEARNED, "Öğrenilen"), (badges.MET, "Oyunda"))
+    ROW, SIZE, LABEL = 52, 40, 96
+
+    def __init__(self):
+        super().__init__()
+        self.shown: set[str] = set()
+        self.setFixedHeight(self.ROW * len(self.NAMES))
+
+    def sizeHint(self) -> QSize:
+        return QSize(self.LABEL + 5 * (self.SIZE + 10), self.ROW * len(self.NAMES))
+
+    def show_badges(self, shown: set[str]) -> None:
+        self.shown = shown
+        self.update()
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        for row, (kind, name) in enumerate(self.NAMES):
+            mid = row * self.ROW + self.ROW / 2
+            p.setFont(sketch.hand(15))
+            p.setPen(sketch.PENCIL)
+            p.drawText(QRectF(0, mid - 14, self.LABEL, 28), Qt.AlignVCenter | Qt.AlignLeft, name)
+            for n, badge in enumerate(b for b in badges.ALL if b.kind == kind):
+                have = badge.id in self.shown
+                x = self.LABEL + n * (self.SIZE + 10) + self.SIZE / 2
+                circle = QRectF(x - self.SIZE / 2, mid - self.SIZE / 2, self.SIZE, self.SIZE)
+                if have:
+                    p.setPen(Qt.NoPen)
+                    p.setBrush(sketch.GOLD)
+                    p.drawEllipse(circle)
+                sketch.stroke(p, sketch.ring(circle, n + row * 7), sketch.PENCIL if have else sketch.FAINT,
+                              1.6 if have else 1.0, have)
+                p.setFont(sketch.hand(11 if len(badge.mark) > 3 else 14, bold=True))
+                p.setPen(sketch.BLUE if have else sketch.FAINT)
+                p.drawText(circle, Qt.AlignCenter, badge.mark)
+        p.end()
 
 
 class LearnPage(QWidget):
@@ -32,7 +77,8 @@ class LearnPage(QWidget):
         self.home = Page(settings)
         self.reading, self.asking = Button("Kelime kelime oku"), Button("Kelime sına", main=True)
         self.lines_count, self.learned_count = QLabel(), QLabel()
-        self.today, self.week, self.frequent = note(""), note(""), note("")
+        self.today, self.week, self.frequent, self.badges = note(""), note(""), note(""), note("")
+        self.badge_rows = BadgeRows()
         self.goal = Choice([(f"{g} kelime", str(g)) for g in GOALS])
         self.remind = Choice([("Kapalı", "off"), ("Akşam 8'de", "on")])
         self.anki, self.anki_count = Button("Anki'ye aktar"), QLabel()
@@ -57,6 +103,7 @@ class LearnPage(QWidget):
         self._later = QTimer(self, singleShot=True, interval=300)
         self._later.timeout.connect(self.refresh)
         learning.changed.connect(self._later.start)
+        learning.goal_met.connect(lambda: QTimer.singleShot(OFFER_MS, self.offer_reminder))
         self.refresh()
 
     def _build(self) -> None:
@@ -74,6 +121,10 @@ class LearnPage(QWidget):
         column.addWidget(self.week)
         column.addLayout(Page._row(QLabel("Hatırlatma"), self.remind))
         column.addWidget(note("Hedefin tamam değilse akşam 8'de tepsiden haber verir; yalnız program açıkken."))
+        column.addWidget(part("Rozetler"))
+        column.addWidget(self.badges)
+        column.addWidget(self.badge_rows)
+        column.addWidget(note("Tepsideki simgenin üstüne gelince serin ve bugünkü hedefin görünür."))
         column.addWidget(part("Kelimeler"))
         column.addWidget(self.frequent)
         column.addLayout(Page._row(self.anki, self.anki_count))
@@ -92,6 +143,9 @@ class LearnPage(QWidget):
         self.week.setText(week_text(progress.week(), book.new_words(int(time.time() * 1000) - WEEK_MS)))
         self.goal.set_value(str(progress.goal))
         self.remind.set_value("on" if self._settings.data.get("remind") else "off")
+        stats, kept = self._learning.badge_stats(), progress.badges()
+        self.badges.setText(badges.badges_text(stats, kept))
+        self.badge_rows.show_badges({b.id for b in badges.shown(stats, kept)})
         self.frequent.setText(self._frequent_text())
         known = book.known()
         self.anki_count.setText(f"{known} kelime, dosyaya")
@@ -132,9 +186,24 @@ class LearnPage(QWidget):
 
     def _remind_chosen(self, value: str) -> None:
         on = value == "on"
+        self._settings.data["remind_asked"] = True
         if bool(self._settings.data.get("remind")) != on:
             self._settings.data["remind"] = on
             self.remind_changed.emit(on)
+
+    def offer_reminder(self) -> None:
+        """The day's goal was met just now: with the reminder off, asked once whether to turn it on."""
+        data = self._settings.data
+        if not self.isVisible() or not reminder_offer(bool(data.get("remind")), bool(data.get("remind_asked"))):
+            return      # asked on the page where the goal was met, not later out of nowhere
+        data["remind_asked"] = True
+        if slips.ask(self, "Serin başladı. Serini korumak için her akşam 8'de hatırlatayım mı? O günün hedefini "
+                           "bitirdiysen hiçbir şey demem. Öğren sayfasından istediğin zaman kapatabilirsin.",
+                     "Hatırlat", "Gerek yok"):
+            self.remind.set_value("on")
+            self._remind_chosen("on")
+        else:
+            self._settings.save()
 
     def export_anki(self) -> None:
         start = str(Path.home() / "Desktop" / "Efelingo-kelimeler.txt")
@@ -153,7 +222,7 @@ class LearnPage(QWidget):
         return True
 
     def clear(self) -> None:
-        if slips.ask_yes(self, "Öğren defterindeki bütün cümleler, kelimeler, seri ve puanlar silinsin mi? "
+        if slips.ask_yes(self, "Öğren defterindeki bütün cümleler, kelimeler, seri, puanlar ve rozetler silinsin mi? "
                                "Geri alınamaz."):
             self._learning.clear()
             self.refresh()
