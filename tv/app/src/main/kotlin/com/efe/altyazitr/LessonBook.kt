@@ -63,13 +63,44 @@ class LessonBook(private val file: File?, private val clock: () -> Long = System
     /** Of these words, the ones in the book the translator was not asked about yet. */
     @Synchronized fun missing(keys: List<String>): List<String> = keys.filter { key -> words[key]?.let { it.meaning == null } == true }
 
-    /** A right answer puts the word in the next box, which waits longer; a wrong one puts it back to the first. */
-    @Synchronized fun answer(key: String, right: Boolean) {
-        val word = words[key] ?: return
+    /**
+     * A right answer puts the word in the next box, which waits longer; a wrong one puts it back to the first.
+     * True when this answer made the word a learned one.
+     */
+    @Synchronized fun answer(key: String, right: Boolean): Boolean {
+        val word = words[key] ?: return false
         word.asked++
+        val before = word.box
         word.box = if (right) minOf(word.box + 1, WAITS.size - 1) else 0
         word.due = clock() + WAITS[word.box]
         save()
+        return before < LEARNED && word.box >= LEARNED
+    }
+
+    /**
+     * Five words to match with their meanings, all meanings different: the words answered wrong or due again first,
+     * then the most seen new ones, then those due soonest. Null while fewer than four words have a meaning.
+     */
+    @Synchronized fun pairs(random: Random, count: Int = 5): List<Pair<String, String>>? {
+        val now = clock()
+        val known = words.entries.filter { !it.value.meaning.isNullOrEmpty() }
+        val order = known.sortedWith(compareBy(
+            { if (it.value.asked > 0 && it.value.due <= now) 0 else if (it.value.asked == 0) 1 else 2 },
+            { it.value.box }, { -it.value.seen }, { it.value.due }))
+        val picked = LinkedHashMap<String, String>()          // meaning to word, so no meaning comes twice
+        for ((key, word) in order) {
+            if (picked.size == count) break
+            picked.putIfAbsent(word.meaning!!, key)
+        }
+        if (picked.size < 4) return null
+        return picked.map { (meaning, key) -> key to meaning }.shuffled(random)
+    }
+
+    /** How many words were heard for the first time at [since] or later. */
+    @Synchronized fun newWords(since: Long): Int {
+        val first = HashMap<String, Long>()
+        for (line in lines) for (key in keys(line.english)) first.putIfAbsent(key, line.at)
+        return first.values.count { it >= since }
     }
 
     @Synchronized fun box(key: String): Int = words[key]?.box ?: 0

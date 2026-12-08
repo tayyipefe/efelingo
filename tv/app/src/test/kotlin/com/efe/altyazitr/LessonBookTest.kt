@@ -183,6 +183,44 @@ class LessonBookTest {
         assertEquals(LessonBook.Tally(lines = 3, words = 8, learned = 1), book.tally())
     }
 
+    @Test fun anAnswerTellsWhenTheWordIsJustLearned() {
+        val book = fiveWords()
+        assertFalse(book.answer("ship", right = true))
+        assertFalse(book.answer("ship", right = true))
+        assertTrue(book.answer("ship", right = true))
+        assertFalse(book.answer("ship", right = true))
+        assertFalse(book.answer("tomb", right = false))
+    }
+
+    @Test fun matchingTakesFiveWordsWithDifferentMeaningsTheWeakOnesFirst() {
+        val book = fiveWords()
+        listOf("stay", "close", "ship", "force", "find", "hidden", "tomb").forEach { book.answer(it, right = true) }
+        book.answer("trust", right = false)
+        val pairs = book.pairs(Random(4))!!
+        assertEquals(5, pairs.size)
+        assertEquals(5, pairs.map { it.second }.toSet().size)
+        assertTrue("trust" to "güven" in pairs)
+        pairs.forEach { (word, meaning) -> assertEquals(book.meaning(word), meaning) }
+    }
+
+    @Test fun noMatchingWithFewerThanFourMeanings() {
+        val book = book()
+        book.record("Trust the force.", "Güce güven.")
+        book.define("trust", "güven")
+        book.define("force", "güç")
+        assertNull(book.pairs(Random(1)))
+    }
+
+    @Test fun theNewWordsOfTheWeekAreTheOnesFirstHeardSinceThen() {
+        val book = book()
+        book.record("Stay close to the ship.", "Gemiye yakın dur.")
+        val since = time + 1
+        time += 5_000
+        book.record("Trust the ship.", "Gemiye güven.")
+        assertEquals(1, book.newWords(since))       // trust; ship was heard before
+        assertEquals(4, book.newWords(0))
+    }
+
     @Test fun clearingEmptiesTheBookAndItsFile() {
         val file = File.createTempFile("lessons", ".json").apply { delete(); deleteOnExit() }
         val book = book(file)
