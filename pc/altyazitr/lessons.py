@@ -89,6 +89,8 @@ def _turkish_lower(text: str) -> str:
 class LessonBook:
     MOST_LINES = 400
     MOST_WORDS = 3000
+    GROWS_WITHIN = 60_000   # a line read again within this time, longer and with the last one's letters first, grew
+    GROWN_FROM = 8          # letters the start of a grown line needs, so that "Yes." and "Yes, sir." stay two lines
     LEARNED = 3
     # how long a word waits in each box before it is asked again: now, 10 minutes, 1, 3, 7 and 21 days
     WAITS = (0, 10 * 60_000, 86_400_000, 3 * 86_400_000, 7 * 86_400_000, 21 * 86_400_000)
@@ -103,14 +105,44 @@ class LessonBook:
 
     # the lines ------------------------------------------------------------------------
     def record(self, english: str, turkish: str, game: str = "") -> bool:
-        """Keeps a line the game said with its Turkish; False when it was kept before or has no word to learn."""
+        """Keeps a line the game said with its Turkish; False when nothing changed or it has no word to learn. A newer
+        Turkish of a kept line takes the old one's place, and so does a line that grew from the last one."""
         with self._lock:
             en = split_speaker(english.strip())[1].strip()
             tr = split_speaker(turkish.strip())[1].strip()
             keys = self.keys(en)
-            if not tr or not keys or squeeze(en) in self._heard:
+            if not tr or not keys:
                 return False
-            self._heard.add(squeeze(en))
+            key = squeeze(en)
+            if key in self._heard:
+                # the same line again: its newer Turkish (the answer to the whole line, or a better one) is kept
+                at = next((n for n in range(len(self._lines) - 1, -1, -1)
+                           if squeeze(self._lines[n].english) == key), None)
+                if at is None or squeeze(self._lines[at].turkish) == squeeze(tr):
+                    return False
+                old = self._lines[at]
+                self._lines[at] = Line(old.english, tr, old.game, old.at)
+                self._save()
+                return True
+            last = self._lines[-1] if self._lines else None
+            start = squeeze(last.english) if last else ""
+            lately = last is not None and self._clock() - last.at < self.GROWS_WITHIN
+            if lately and len(key) < len(start) and start.startswith(key):
+                return False        # a piece of the last line read once more is no line of its own
+            if lately and len(start) >= self.GROWN_FROM and len(key) > len(start) and key.startswith(start):
+                # the line grew on the screen ("Stay close to the" -> "Stay close to the ship."): it takes its start's place
+                before = set(self.keys(last.english))
+                self._lines[-1] = Line(en, tr, game, last.at)
+                self._heard.discard(start)
+                self._heard.add(key)
+                for word in keys:
+                    if word not in before:
+                        self._word(word).seen += 1
+                if len(self._words) > self.MOST_WORDS:
+                    self._forget_rare_words()
+                self._save()
+                return True
+            self._heard.add(key)
             self._lines.append(Line(en, tr, game, self._clock()))
             while len(self._lines) > self.MOST_LINES:
                 self._heard.discard(squeeze(self._lines.pop(0).english))

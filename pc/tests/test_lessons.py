@@ -57,6 +57,29 @@ def test_the_same_line_twice_is_kept_once(book):
     assert dict(book.frequent(5))["close"] == 1
 
 
+def test_a_newer_turkish_of_the_same_line_takes_the_place_of_the_old_one(book):
+    assert book.record("Stay close to the ship.", "Gemiye yakın.")
+    assert book.record("Stay close to the ship.", "Gemiye yakın dur.")
+    assert [line.turkish for line in book.lines()] == ["Gemiye yakın dur."]
+    assert dict(book.frequent(5))["ship"] == 1
+
+
+def test_a_line_that_grew_takes_the_place_of_its_start(book, clock):
+    assert book.record("Stay close to the", "Yakın dur")
+    clock.time += 2_000
+    assert book.record("Stay close to the ship.", "Gemiye yakın dur.")
+    assert [(line.english, line.turkish) for line in book.lines()] == [("Stay close to the ship.", "Gemiye yakın dur.")]
+    assert dict(book.frequent(5))["close"] == 1 and dict(book.frequent(5))["ship"] == 1
+    assert not book.record("Stay close to the", "Yakın dur")      # the start read once more is not kept again
+
+
+def test_another_line_with_the_same_start_much_later_is_kept_on_its_own(book, clock):
+    book.record("Stay close to the", "Yakın dur")
+    clock.time += 5 * 60_000
+    book.record("Stay close to the ship.", "Gemiye yakın dur.")
+    assert len(book.lines()) == 2
+
+
 def test_a_line_without_words_to_learn_or_without_turkish_is_not_kept(book):
     assert not book.record("", "")
     assert not book.record("Oh, okay, yes.", "Ah, tamam, evet.")
