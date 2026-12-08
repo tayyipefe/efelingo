@@ -24,8 +24,10 @@ final class Lessons: ObservableObject {
     /// Grows at every change of the book, so the screens draw again.
     @Published private(set) var changes = 0
     @Published private(set) var lookup = Lookup.idle
-    /// Set by a touched evening reminder: the Öğren page opens "Kelime sına".
+    /// Set by a touched evening reminder or the home screen box: the Öğren page opens "Kelime sına".
     @Published var askQuiz = false
+    /// Set when the day's goal is met for the first time with the reminder off: the quiz asks about it once.
+    @Published var offerReminder = false
 
     private let settings = Settings()
     private let worker = DispatchQueue(label: "lessons-words")
@@ -58,17 +60,33 @@ final class Lessons: ObservableObject {
         want(book.undefined(60))
     }
 
-    /// An exercise answered: the word's box, the points and the day's goal; a goal met just now gives the words to
-    /// cheer with. The evening reminders are set again, as they carry the streak.
+    /// An exercise answered: the word's box, the points and the day's goal; a goal met just now and a new badge give
+    /// the words to cheer with. The evening reminders and the home screen box are set again, as they carry the streak.
+    /// The first goal met while the reminder is off asks once whether to turn it on.
     @discardableResult
     func answer(_ word: String, right: Bool) -> String? {
         let learned = book.answer(word, right: right)
         let before = progress.goalMetToday()
         progress.answered(right: right, learned: learned)
+        let goalMet = !before && progress.goalMetToday()
+        let fresh = Badges.fresh(badgeStats(), kept: progress.badges())
+        if !fresh.isEmpty { progress.keep(fresh.map(\.id)) }
         EveningReminder.update()
+        HomeBox.update(progress)
+        if goalMet && Reminder.offer(on: settings.remind, asked: settings.remindAsked) {
+            settings.remindAsked = true
+            DispatchQueue.main.async { [self] in offerReminder = true }
+        }
         changed()
-        guard !before && progress.goalMetToday() else { return nil }
-        return "Günlük hedef tamam! Seri: \(progress.today().streak) gün"
+        let said = [goalMet ? "Günlük hedef tamam! Seri: \(progress.today().streak) gün." : nil,
+                    fresh.isEmpty ? nil : LearnText.cheer(fresh)].compactMap { $0 }
+        return said.isEmpty ? nil : said.joined(separator: "  ")
+    }
+
+    /// What the badges are counted from: the longest streak, the learned words and the words met in the games.
+    func badgeStats() -> Badges.Stats {
+        let tally = book.tally()
+        return Badges.Stats(best: progress.today().best, learned: tally.learned, met: tally.words)
     }
 
     /// The day's goal of right answers: 5, 10 or 20.
@@ -77,6 +95,7 @@ final class Lessons: ObservableObject {
         set {
             progress.goal = newValue
             EveningReminder.update()
+            HomeBox.update(progress)
             changed()
         }
     }
@@ -146,6 +165,7 @@ final class Lessons: ObservableObject {
         book.clear()
         progress.clear()
         EveningReminder.update()
+        HomeBox.update(progress)
         changed()
     }
 

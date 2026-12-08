@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The "Öğren" page of the iPhone, as on the Android phone: the lines heard in the games with the Turkish of their
 // words, read word by word, a quiz in turns of exercises (cards, listening, matching) that asks the weak words more
-// often, the streak and the daily goal with an evening reminder, the most heard words and the file for Anki.
+// often, the streak and the daily goal with an evening reminder, the badges, the most heard words and the file for Anki.
 // Everything stays on this iPhone.
 import EfelingoCore
 import SwiftUI
@@ -96,6 +96,17 @@ struct LearnPage: View {
                     Hint(text: "Kelime sına'da günlük hedefi tutturdukça seri büyür; 7 günde bir, kaçan bir günü kurtaran seri koruyucu kazanırsın. Hatırlatma yalnız hedef tamam değilse gelir.")
                 }
 
+                Section {
+                    let stats = lessons.badgeStats()
+                    let kept = lessons.progress.badges()
+                    Text(LearnText.badges(stats, kept: kept)).font(Hand.font(16)).foregroundStyle(Ink.pencil)
+                    BadgeRows(shown: Set(Badges.shown(stats, kept: kept).map(\.id)))
+                } header: {
+                    Heading(text: "Rozetler")
+                } footer: {
+                    Hint(text: "Seri kutusunu ana ekrana eklemek için ana ekranda boş bir yere basılı tut, sol üstteki + ile Efelingo'yu seç. Kutu serini ve bugünkü hedefini gösterir; dokununca kelime sınavı açılır.")
+                }
+
                 if !frequent.isEmpty {
                     Section {
                         ForEach(frequent) { item in
@@ -141,12 +152,13 @@ struct LearnPage: View {
             .onChange(of: lessons.askQuiz) { ask in
                 if ask { lessons.askQuiz = false; quizzing = true }
             }
+            .onReceive(lessons.$changes) { _ in remind = Settings().remind }   // turned on from the quiz's question
             .sheet(isPresented: $reading) { ReadView() }
             .sheet(isPresented: $quizzing) { QuizView() }
             .sheet(item: $sharing) { file in
                 ShareSheet(items: [file.url]).presentationDetents([.medium, .large])
             }
-            .confirmationDialog("Defterdeki bütün cümleler, kelimeler, seri ve puanlar silinsin mi? Geri alınamaz.", isPresented: $confirmClear,
+            .confirmationDialog("Defterdeki bütün cümleler, kelimeler, seri, puanlar ve rozetler silinsin mi? Geri alınamaz.", isPresented: $confirmClear,
                                 titleVisibility: .visible) {
                 Button("Sil", role: .destructive) { lessons.clear() }
                 Button("Vazgeç", role: .cancel) {}
@@ -163,6 +175,41 @@ struct LearnPage: View {
                 Text("Hatırlatma için Ayarlar › Efelingo › Bildirimler'den izin ver.")
             }
         }
+    }
+}
+
+/// The badges, one line for each kind: earned ones filled in gold, the ones to come only a faint ring.
+private struct BadgeRows: View {
+    let shown: Set<String>
+    private static let gold = Color(hex: 0xe8bf5a)
+    private static let names: [(Badges.Kind, String)] = [(.streak, "Seri"), (.learned, "Öğrenilen"), (.met, "Oyunda")]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Self.names.indices, id: \.self) { row in
+                HStack(spacing: 6) {
+                    Text(Self.names[row].1).font(Hand.font(15)).foregroundStyle(Ink.pencil).frame(width: 74, alignment: .leading)
+                    ForEach(Badges.ALL.filter { $0.kind == Self.names[row].0 }, id: \.id) { badge in
+                        medal(badge, have: shown.contains(badge.id))
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(shown.count) rozet")
+    }
+
+    private func medal(_ badge: Badges.Badge, have: Bool) -> some View {
+        Text(badge.mark)
+            .font(Hand.font(badge.mark.count > 3 ? 11 : 14, bold: true))
+            .foregroundStyle(have ? Ink.blue : Ink.faint)
+            .minimumScaleFactor(0.6)
+            .lineLimit(1)
+            .frame(width: 38, height: 38)
+            .background(Circle().fill(have ? Self.gold : Color.clear))
+            .overlay(Circle().stroke(have ? Ink.pencil : Ink.faint.opacity(0.6), lineWidth: have ? 1.6 : 1))
     }
 }
 
@@ -339,6 +386,12 @@ struct QuizView: View {
                 guard !started else { return }
                 started = true
                 next()
+            }
+            .alert("Serin başladı", isPresented: $lessons.offerReminder) {
+                Button("Hatırlat") { EveningReminder.set(true) { _ in lessons.changed() } }
+                Button("Gerek yok", role: .cancel) {}
+            } message: {
+                Text("Serini korumak için her akşam 8'de hatırlatayım mı? O günün hedefini bitirdiysen hiçbir şey demem. Öğren sayfasından istediğin zaman kapatabilirsin.")
             }
         }
     }

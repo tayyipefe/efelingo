@@ -14,6 +14,7 @@ struct EfelingoApp: App {
         Bars.style()
         UNUserNotificationCenter.current().delegate = EveningReminder.opener
         EveningReminder.update()            // the evenings ahead, with today's streak
+        HomeBox.update(Lessons.shared.progress)
     }
 
     var body: some Scene {
@@ -69,6 +70,10 @@ struct RootView: View {
         }
         .onReceive(lessons.$askQuiz) { ask in
             if ask { tab = .learn }          // a touched evening reminder opens the quiz
+        }
+        .onOpenURL { url in
+            // efelingo://sina from the home screen box
+            if url.scheme == "efelingo" && url.host == "sina" { lessons.askQuiz = true }
         }
     }
 }

@@ -62,6 +62,7 @@ public final class LearnProgress {
     private var freezes = 0
     private var lastMet: Int64?
     private var goalNow = LearnProgress.GOALS[1]
+    private var kept: [String] = []
 
     public init(file: URL?, clock: @escaping () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) },
                 zone: TimeZone = .current) {
@@ -115,6 +116,27 @@ public final class LearnProgress {
 
     public func goalMetToday() -> Bool { locked { days[dayOf(clock())]?.met == true } }
 
+    /// The badges earned so far; once earned, a badge is not taken back.
+    public func badges() -> Set<String> { locked { Set(kept) } }
+
+    public func keep(_ ids: [String]) {
+        locked {
+            let new = ids.filter { !kept.contains($0) }
+            guard !new.isEmpty else { return }
+            kept += new
+            save()
+        }
+    }
+
+    /// What the home screen box needs, written by the app for the widget.
+    public func box() -> StreakBox {
+        locked {
+            let today = dayOf(clock())
+            return StreakBox(day: today, right: days[today]?.right ?? 0, goal: goalNow, streak: streak, best: best,
+                             freezes: freezes, lastMet: lastMet)
+        }
+    }
+
     /// The last seven days, today among them.
     public func week() -> Week {
         locked {
@@ -132,6 +154,7 @@ public final class LearnProgress {
             best = 0
             freezes = 0
             lastMet = nil
+            kept = []
             if let file { try? FileManager.default.removeItem(at: file) }
         }
     }
@@ -162,11 +185,13 @@ public final class LearnProgress {
         return today - last - 1 <= Int64(freezes) ? streak : 0
     }
 
+    private func dayOf(_ millis: Int64) -> Int64 { Self.day(of: millis, zone: zone) }
+
     /// The day of the calendar where the phone is, counted from 1 January 1970.
-    private func dayOf(_ millis: Int64) -> Int64 {
+    public static func day(of millis: Int64, zone: TimeZone) -> Int64 {
         let offset = Int64(zone.secondsFromGMT(for: Date(timeIntervalSince1970: Double(millis) / 1000))) * 1000
         let local = millis + offset
-        return local >= 0 ? local / Self.DAY : (local - Self.DAY + 1) / Self.DAY
+        return local >= 0 ? local / DAY : (local - DAY + 1) / DAY
     }
 
     // MARK: the file (kept only on the phone)
@@ -178,6 +203,8 @@ public final class LearnProgress {
         let freezes: Int
         let last: Int64?
         let days: [String: [Int]]
+        /// Missing in the files of 0.14 and before.
+        let badges: [String]?
     }
 
     private func load() {
@@ -195,13 +222,15 @@ public final class LearnProgress {
         freezes = saved.freezes
         lastMet = saved.last
         days = loaded
+        kept = saved.badges ?? []
     }
 
     private func save() {
         guard let file else { return }
         var saved: [String: [Int]] = [:]
         for (day, d) in days { saved[String(day)] = [d.answered, d.right, d.xp, d.learned, d.met ? 1 : 0] }
-        let all = Saved(goal: goalNow, streak: streak, best: best, freezes: freezes, last: lastMet, days: saved)
+        let all = Saved(goal: goalNow, streak: streak, best: best, freezes: freezes, last: lastMet, days: saved,
+                        badges: kept.isEmpty ? nil : kept)
         guard let data = try? JSONEncoder().encode(all) else { return }
         try? data.write(to: file, options: .atomic)
     }
@@ -236,6 +265,9 @@ public enum Reminder {
         if at <= time { at = calendar.date(byAdding: .day, value: 1, to: at) ?? at.addingTimeInterval(86_400) }
         return Int64((at.timeIntervalSince1970 * 1000).rounded())
     }
+
+    /// Asked once, when the day's goal is first met and the reminder is still off.
+    public static func offer(on: Bool, asked: Bool) -> Bool { !on && !asked }
 
     public static func text(_ today: LearnProgress.Today) -> String? {
         if today.right >= today.goal { return nil }
@@ -288,5 +320,22 @@ public enum LearnText {
 
     public static func week(_ w: LearnProgress.Week, newWords: Int) -> String {
         "Bu hafta: oyunda \(newWords) yeni kelime gördün, \(w.learned) kelime öğrendin, \(w.xp) puan topladın."
+    }
+
+    /// How many badges there are and the nearest one of each kind.
+    public static func badges(_ s: Badges.Stats, kept: Set<String>) -> String {
+        let have = Badges.shown(s, kept: kept).count
+        let head = have == 0 ? "Rozet yok." : "Rozet: \(have) / \(Badges.ALL.count)."
+        let next = Badges.next(s).map { "\($0.badge.name) (\($0.now) / \($0.badge.need)" + ($0.badge.kind == .streak ? " gün)" : ")") }
+        return next.isEmpty ? "\(head) Hepsi senin." : "\(head) Sıradaki: \(next.joined(separator: ", "))."
+    }
+
+    public static func cheer(_ fresh: [Badges.Badge]) -> String {
+        "Yeni rozet: " + fresh.map(\.done).joined(separator: ", ") + "!"
+    }
+
+    /// The three lines of the home screen box: the streak, what it is, and today.
+    public static func box(_ t: LearnProgress.Today) -> [String] {
+        ["\(t.streak)", t.streak == 0 ? "seri yok" : "günlük seri", t.right >= t.goal ? "Bugün tamam" : "Bugün \(t.right) / \(t.goal)"]
     }
 }

@@ -98,7 +98,16 @@ final class Settings {
     /// The evening reminder of the Öğren page, off until the person turns it on.
     var remind: Bool {
         get { defaults.bool(forKey: "remind") }
-        set { defaults.set(newValue, forKey: "remind") }
+        set {
+            defaults.set(newValue, forKey: "remind")
+            remindAsked = true
+        }
+    }
+
+    /// Whether the person was asked once about the evening reminder, or turned it on or off themself.
+    var remindAsked: Bool {
+        get { defaults.bool(forKey: "remind_asked") }
+        set { defaults.set(newValue, forKey: "remind_asked") }
     }
 
     /// Dublaj: "off", "device" (the iPhone's Turkish voice) or "gemini" (Google's voice), as on Android.

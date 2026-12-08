@@ -36,12 +36,21 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         NSLocalNetworkUsageDescription: "Efelingo, PS5'e ve televizyondaki Efelingo'ya ev ağı (Wi-Fi) üzerinden bağlanır."
         ITSAppUsesNonExemptEncryption: false
+        # efelingo://sina: the home screen box opens "Kelime sına"
+        CFBundleURLTypes:
+          - CFBundleURLName: com.efe.efelingo
+            CFBundleURLSchemes: [efelingo]
+    # the app group the app shares with its home screen box (EfelingoWidget); only a signed install has it
+    entitlements:
+      path: Support/Efelingo.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.efe.efelingo]
     settings:
       base:
         PRODUCT_NAME: Efelingo
         PRODUCT_BUNDLE_IDENTIFIER: com.efe.efelingo
-        MARKETING_VERSION: "0.14"
-        CURRENT_PROJECT_VERSION: "14"
+        MARKETING_VERSION: "0.15"
+        CURRENT_PROJECT_VERSION: "15"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"
@@ -53,6 +62,7 @@ targets:
         OTHER_LDFLAGS: ["-lCChiaki", "-lz", "-lresolv"]
     dependencies:
       - package: EfelingoCore
+      - target: EfelingoWidget
       - sdk: VideoToolbox.framework
       - sdk: CoreMedia.framework
       - sdk: CoreVideo.framework
@@ -65,3 +75,37 @@ targets:
       # Apple's own translation exists from iOS 18 on; an older iPhone starts without it (Gemini then).
       - sdk: Translation.framework
         weak: true
+  # The streak box of the home screen, as StreakWidget.kt on the Android phone; it reads the streak the app writes into
+  # the shared app group, and a touch opens the app's quiz.
+  EfelingoWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: EfelingoWidget
+    info:
+      path: Support/Widget-Info.plist
+      properties:
+        CFBundleDisplayName: Efelingo
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Support/EfelingoWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.efe.efelingo]
+    settings:
+      base:
+        PRODUCT_NAME: EfelingoWidget
+        PRODUCT_BUNDLE_IDENTIFIER: com.efe.efelingo.widget
+        MARKETING_VERSION: "0.15"
+        CURRENT_PROJECT_VERSION: "15"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
+    dependencies:
+      - package: EfelingoCore
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
