@@ -23,8 +23,44 @@ def test_the_speakers_name_is_not_said():
     assert dub.words("Kratos - Oğlum, dikkatli ol.", "KRATOS") == "Oğlum, dikkatli ol."
 
 
-def test_a_name_is_left_when_the_english_had_none():
-    assert dub.words("Dikkat: köprü yıkılıyor!", None) == "Dikkat: köprü yıkılıyor!"
+@pytest.mark.parametrize("turkish, said", [
+    ("CAL: İyi denemeydi.", "İyi denemeydi."),
+    ("Cal: İyi denemeydi.", "İyi denemeydi."),
+    ("CAL - İyi denemeydi.", "İyi denemeydi."),
+    ("BD-1: Bip bip, hadi.", "Bip bip, hadi."),
+    ("Dikkat: köprü yıkılıyor!", "köprü yıkılıyor!"),
+])
+def test_a_name_is_not_said_even_when_the_english_had_none(turkish, said):
+    assert dub.words(turkish, None) == said
+
+
+@pytest.mark.parametrize("turkish", ["CAL\nİyi denemeydi.", "CAL İyi denemeydi.", "İyi denemeydi.\nCAL"])
+def test_a_name_on_its_own_line_or_before_the_sentence_is_not_said(turkish):
+    assert dub.words(turkish, None) == "İyi denemeydi."
+
+
+def test_the_name_found_in_the_turkish_chooses_the_voice():
+    assert dub.line("CAL: İyi denemeydi.", None) == ("CAL", "İyi denemeydi.")
+    assert dub.line("KRATOS: Git.", "Kratos") == ("Kratos", "Git.")
+    assert dub.line("Haydi gidelim!", None) == (None, "Haydi gidelim!")
+
+
+def test_two_named_talkers_are_read_without_their_names():
+    assert dub.words("CAL: Hadi.\nMERRIN: Geliyorum.", None) == "Hadi. Geliyorum."
+
+
+def test_a_sentence_cut_over_two_lines_is_read_whole():
+    assert dub.words("Oğlum, bu yolculuk\nçok uzun olacak.", None) == "Oğlum, bu yolculuk çok uzun olacak."
+
+
+@pytest.mark.parametrize("turkish", ["Atla", "Devam et", "KRATOS", "3/10"])
+def test_what_is_not_a_sentence_is_not_said(turkish):
+    assert dub.words(turkish, None) is None
+
+
+@pytest.mark.parametrize("turkish", ["HAYIR!", "Evet.", "Saat 10:30 oldu, gidelim."])
+def test_short_lines_with_a_mark_of_a_sentence_are_said(turkish):
+    assert dub.words(turkish, None) == turkish
 
 
 def test_sound_notes_are_dropped():
@@ -41,10 +77,21 @@ def test_two_talkers_on_one_line_are_read_one_after_the_other():
     assert dub.words("- Nereye?\n- Eve.", None) == "Nereye? Eve."
 
 
-def test_buttons_are_read_as_words():
-    assert (dub.words("Açmak için ✕ tuşuna bas, kaçmak için ○.", None)
-            == "Açmak için çarpı tuşuna bas, kaçmak için daire.")
-    assert dub.words("△ ve □", None) == "üçgen ve kare"
+@pytest.mark.parametrize("turkish", ["Açmak için ✕ tuşuna bas, kaçmak için ○.", "△ ve □",
+                                     "Nişan almak için L2'ye bas."])
+def test_a_line_with_buttons_is_not_said(turkish):
+    assert dub.words(turkish, None) is None
+
+
+def test_only_the_line_with_a_button_is_left_out():
+    assert dub.words("İyi denemeydi.\n□ Atla", None) == "İyi denemeydi."
+    assert dub.words("R2-D2 nerede?", None) == "R2-D2 nerede?"
+
+
+def test_the_computer_says_no_name_in_the_characters_voice():
+    device = FakeDevice()
+    dub.Dubber(DATA, device=device).say("CAL: İyi denemeydi.", None)
+    assert device.said == [("İyi denemeydi.", dub.voice("CAL", dub.DEVICE_VOICES, True), 1.0)]
 
 
 # which voice ----------------------------------------------------------------------------

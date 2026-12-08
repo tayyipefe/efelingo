@@ -26,26 +26,102 @@ SAMPLE = "Merhaba! Ben Efelingo. Oyundaki konuşmaları Türkçe okuyacağım."
 log = get_logger()
 
 _NOTES = re.compile(r"\[[^\]]*]|\([^)]*\)|♪[^♪]*♪?")
-_DASHES = re.compile(r"(^|\n)\s*[-–—]+\s*")
+_DASH = re.compile(r"^[-–—]+\s*")
 _SPACES = re.compile(r"\s+")
-_LETTER = re.compile(r"[^\W\d_]")
-_BUTTONS = (("✕", "çarpı"), ("○", "daire"), ("△", "üçgen"), ("□", "kare"))
+_BUTTON = re.compile(r"[✕✖⨯○◯△□▢◻]|(?<![^\W_])[LR][1-3](?![^\W_]|-)")   # a hint of the game, not said
+_DASH_AFTER_NAME = re.compile(r" ?[-–—]+ ")
+_ENDS = re.compile(r"[.!?…][\"'”’)»]*$")
+_MARK = re.compile(r"[.!?…,;]")
+_NAME_SIGNS = "'’.-"
 _PITCHES = (1, 0.85, 1.15, 0.75, 1.25, 0.95, 1.08, 0.8, 1.2, 0.9)
 
 
 def words(turkish: str, speaker: str | None) -> str | None:
-    """The words to say: without the speaker's name the English carried, without sound notes in
-    brackets or parentheses, with the controller's buttons as words; None when no word is left."""
-    text = turkish.strip()
-    if speaker and speaker.strip():
-        name = re.compile(rf"^\s*{re.escape(speaker.strip())}\s*(?::|[-–—]+)\s*", re.IGNORECASE)
-        text = name.sub("", text, count=1)
-    text = _NOTES.sub(" ", text)
-    text = _DASHES.sub(r"\1", text)
-    for sign, word in _BUTTONS:
-        text = text.replace(sign, word)
-    text = _SPACES.sub(" ", text).strip()
-    return text if _LETTER.search(text) else None
+    """The words to say of a line; None when nothing in it is a sentence."""
+    said = line(turkish, speaker)
+    return said[1] if said else None
+
+
+def line(turkish: str, speaker: str | None) -> tuple[str | None, str] | None:
+    """(who, words): only the subtitle, without the speaker's name (or a name the Turkish itself
+    carries), without sound notes in brackets or parentheses, without lines that show the controller's
+    buttons and without what is not a sentence ("Atla", a name alone). As DubText.line on Android."""
+    given = speaker.strip() if speaker and speaker.strip() else None
+    pieces: list[str] = []
+    for raw in _NOTES.sub(" ", turkish).split("\n"):
+        text = _SPACES.sub(" ", raw).strip()
+        if not text or _BUTTON.search(text):
+            continue
+        dashed = bool(_DASH.search(text))
+        body = _DASH.sub("", text)
+        # a line that goes on with the sentence above it joins it ("Oğlum, bu yolculuk" / "çok uzun olacak.")
+        if not pieces or dashed or _name(body, given)[0] is not None or _ENDS.search(pieces[-1]):
+            pieces.append(body)
+        else:
+            pieces[-1] += " " + body
+    who, said = given, []
+    for piece in pieces:
+        name, rest = _name(piece, given)
+        who = who or name
+        rest = rest.strip()
+        if _sentence(rest):
+            said.append(rest)
+    return (who, " ".join(said)) if said else None
+
+
+def _name(piece: str, given: str | None) -> tuple[str | None, str]:
+    """The name at the start of a piece ("CAL:", "Cal:", "CAL -", "CAL İyi...") and what follows it."""
+    if given:
+        own = re.match(rf"^{re.escape(given)} ?(?::|[-–—]+) ?", piece, re.IGNORECASE)
+        if own:
+            return given, piece[own.end():]
+    colon = piece.find(":")
+    if colon > 0:
+        head, after = piece[:colon], piece[colon + 1:]
+        head = head[:-1] if head.endswith(" ") else head
+        if (not after or after.startswith(" ")) and _is_name(head, caps=False):
+            return head, after[1:]
+    found = None
+    for dash in _DASH_AFTER_NAME.finditer(piece):      # the longest name, as a greedy pattern would take
+        if _is_name(piece[:dash.start()], caps=True):
+            found = piece[:dash.start()], piece[dash.end():]
+    if found:
+        return found
+    parts = piece.split(" ")
+    for count in (3, 2, 1):
+        if len(parts) > count:
+            after = parts[count]
+            if (_is_name(" ".join(parts[:count]), caps=True) and len(after) >= 2 and after[0].isupper()
+                    and after[1].islower()):
+                return " ".join(parts[:count]), " ".join(parts[count:])
+    return None, piece
+
+
+def _is_name(text: str, caps: bool) -> bool:
+    """Up to three words of letters, digits and '’.-, capitalised; in capitals only when caps."""
+    names = text.split(" ")
+    if not 1 <= len(names) <= 3:
+        return False
+    for number, word in enumerate(names):
+        if not word or not all(c.isalnum() or c in _NAME_SIGNS for c in word):
+            return False
+        if number == 0 and not (word[0].isalpha() and word[0].isupper()):
+            return False
+        if number > 0 and not (word[0].isupper() or word[0].isdigit()):
+            return False
+        if caps and (not all(c.isupper() or c.isdigit() or c in _NAME_SIGNS for c in word) or len(word) > 21
+                     or number == 0 and len(word) < 2):
+            return False
+    return True
+
+
+def _sentence(text: str) -> bool:
+    """Letters and a mark of a sentence, or at least three words; a name or a title in capitals is not one."""
+    if not any(c.isalpha() for c in text):
+        return False
+    if not any(c.islower() for c in text) and not _ENDS.search(text):
+        return False
+    return bool(_MARK.search(text)) or len(text.split(" ")) >= 3
 
 
 def voice(speaker: str | None, count: int, many: bool) -> int:
@@ -376,15 +452,17 @@ class Dubber:
 
     def prepare(self, turkish: str, speaker: str | None) -> None:
         """Google's sound is asked as soon as the Turkish is there."""
-        said = words(turkish, speaker)
-        if self.google is not None and said:
-            self.google.prepare(said, self._google_voice(speaker))
+        found = line(turkish, speaker)
+        if self.google is not None and found:
+            self.google.prepare(found[1], self._google_voice(found[0]))
 
     def say(self, turkish: str, speaker: str | None) -> None:
-        """Says a line at once; the one being said stops."""
-        said = words(turkish, speaker)
-        if not said:
+        """Says a line at once; the one being said stops. Only the subtitle is said, in the voice of
+        whoever says it."""
+        found = line(turkish, speaker)
+        if not found:
             return
+        speaker, said = found
         own = voice(speaker, DEVICE_VOICES, self.many)
         if self.google is None:
             self.device.say(said, own, self.speed)
