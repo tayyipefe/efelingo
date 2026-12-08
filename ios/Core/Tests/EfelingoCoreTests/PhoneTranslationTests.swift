@@ -45,6 +45,52 @@ final class FreeTextTests: XCTestCase {
         let (engine, _) = engine(["I told you.": "Sana söyledim.", "Wait!": "Bekleyin!"])
         XCTAssertEqual(try engine.translate(["I told you. Wait!"]), ["Sana söyledim. Bekle!"])
     }
+
+    private func said(_ english: String, _ machine: String) throws -> String? {
+        try engine([english: machine]).0.translate([english])[0]
+    }
+
+    func testAnOrderTheMachineGaveAsAnInfinitiveBecomesAnOrder() throws {
+        XCTAssertEqual(try said("Do it now!", "Şimdi yapmak!"), "Şimdi yap!")
+        XCTAssertEqual(try said("Help me!", "Bana yardım etmek!"), "Bana yardım et!")
+        XCTAssertEqual(try said("Be careful.", "Dikkatli olmak."), "Dikkatli ol.")
+        XCTAssertEqual(try said("Cal, wait.", "Cal, beklemek."), "Cal, bekle.")
+        XCTAssertEqual(try said("Wait, what?", "Beklemek, ne?"), "Bekle, ne?")
+        XCTAssertEqual(try said("Please wait.", "Lütfen beklemek."), "Lütfen bekle.")
+        XCTAssertEqual(TurkishPostEdit.orders("WAIT!", "Beklemek!"), "Bekle!")
+    }
+
+    func testAForbiddingOrderBecomesAnOrderToo() throws {
+        XCTAssertEqual(try said("Don't go!", "Gitmemek!"), "Gitme!")
+        XCTAssertEqual(try said("Never give up.", "Asla pes etmemek."), "Asla pes etme.")
+    }
+
+    func testLetsBecomesLetUs() throws {
+        XCTAssertEqual(try said("Let's go!", "Gitmek!"), "Gidelim!")
+        XCTAssertEqual(try said("Let's do it.", "Hadi yapmak."), "Hadi yapalım.")
+        XCTAssertEqual(try said("Let's wait here.", "Burada beklemek."), "Burada bekleyelim.")
+        XCTAssertEqual(try said("Let's help them.", "Onlara yardım etmek."), "Onlara yardım edelim.")
+        XCTAssertEqual(try said("Come on, let's go!", "Hadi, gitmek!"), "Hadi, gidelim!")
+    }
+
+    func testAShortPromptBecomesAnOrder() throws {
+        XCTAssertEqual(try said("Meditate", "Meditasyon yapmak"), "Meditasyon yap")
+        XCTAssertEqual(try said("Continue", "Devam etmek"), "Devam et")
+        XCTAssertEqual(try said("Hold to skip", "Atlamak için basılı tutmak"), "Atlamak için basılı tut")
+    }
+
+    func testAnInfinitiveThatIsNoOrderStays() throws {
+        XCTAssertEqual(try said("My goal is to win.", "Amacım kazanmak."), "Amacım kazanmak.")
+        XCTAssertEqual(try said("I want to go.", "Gitmek istiyorum."), "Gitmek istiyorum.")
+        XCTAssertEqual(try said("To win", "Kazanmak"), "Kazanmak")
+        XCTAssertEqual(try said("Swimming", "Yüzmek"), "Yüzmek")
+        XCTAssertEqual(try said("Look, a river.", "Bak, bir ırmak."), "Bak, bir ırmak.")
+    }
+
+    func testOnlyTheInfinitiveEndingAPartOfTheOrderChanges() throws {
+        XCTAssertEqual(try said("Keep moving, we have to leave.", "Hareket etmeye devam etmek, ayrılmak zorundayız."),
+                       "Hareket etmeye devam et, ayrılmak zorundayız.")
+    }
 }
 
 final class GlossaryTests: XCTestCase {

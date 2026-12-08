@@ -34,7 +34,8 @@ public enum GameEnglish {
 }
 
 /// Safe fixes to the Turkish of the on-device machine: no space before punctuation, the source's "!", "?", "…" end is
-/// kept, quotes as in the source; when the line talks with "sen", known polite orders become "sen" orders.
+/// kept, quotes as in the source; an order the machine gave as an infinitive ("Beklemek!") becomes an order again;
+/// when the line talks with "sen", known polite orders become "sen" orders.
 public enum TurkishPostEdit {
     private static let spaceBeforePunctuation = Pattern("[ \\t\u{00A0}]+(?=[,.!?;:…])")
     private static let repeatedSpaces = Pattern("[ \\t\u{00A0}]{2,}")
@@ -46,7 +47,103 @@ public enum TurkishPostEdit {
         var text = quotes(source, translation)
         text = spaceBeforePunctuation.replace(text, with: "")
         text = repeatedSpaces.replace(text, with: " ").trimmed
+        text = orders(source, text)
         return ending(source, text)
+    }
+
+    /// Who an English sentence tells to do something: nobody, "you" ("Wait!") or "us" ("Let's go!").
+    enum Order { case nobody, you, us }
+
+    /// Verbs an English order starts with in games.
+    private static let orderVerbs: Set<String> = [
+        "go", "come", "run", "wait", "stop", "look", "listen", "watch", "get", "take", "give", "bring", "hold", "keep",
+        "follow", "move", "help", "stay", "find", "use", "open", "close", "shut", "press", "push", "pull", "hurry",
+        "climb", "jump", "fight", "kill", "attack", "defend", "protect", "leave", "let", "tell", "say", "try", "grab",
+        "hide", "duck", "shoot", "fire", "check", "see", "show", "make", "do", "put", "turn", "sit", "stand", "rest",
+        "eat", "drink", "think", "remember", "forget", "trust", "believe", "catch", "throw", "cut", "break", "save",
+        "search", "explore", "collect", "talk", "speak", "call", "ask", "answer", "be", "calm", "relax", "breathe",
+        "focus", "mind", "pick", "drop", "lead", "return", "head", "meet", "destroy", "escape", "retreat", "charge",
+        "cover", "aim", "reload", "wake", "sleep", "finish", "start", "begin", "continue", "hang", "clear", "step",
+        "back", "carry", "lift", "release", "enter", "exit", "kneel", "swim", "dive", "fly", "land", "ride", "drive",
+        "read", "write", "play", "pay", "buy", "sell", "choose", "prepare", "feed", "burn", "dig", "build", "fix",
+        "repair", "heal", "survive", "hit", "strike", "block", "dodge", "roll", "sprint", "crouch", "sneak", "quit",
+        "end", "forgive", "have", "learn", "fall", "knock", "light", "load", "mark", "send", "set", "sing", "spread",
+        "stick", "kick", "lock", "unlock",
+    ]
+    /// Said before an order ("Please wait", "Hey, run"); passed over.
+    private static let beforeOrder: Set<String> = [
+        "please", "just", "now", "quick", "quickly", "hey", "oh", "okay", "ok", "so", "then", "and", "alright", "well",
+        "guys", "everyone", "everybody", "kid", "boy",
+    ]
+    /// A short line starting with these says who does something or what something is: no order.
+    private static let notOrder: Set<String> = [
+        "i", "you", "he", "she", "it", "we", "they", "the", "a", "an", "my", "your", "his", "her", "its", "our", "their",
+        "this", "that", "these", "those", "to", "there", "here", "what", "who", "why", "how", "when", "where", "is",
+        "are", "was", "were", "not", "no", "yes", "i'm", "you're", "we're", "they're", "he's", "she's", "it's", "that's",
+        "there's", "i'll", "you'll", "we'll", "they'll", "i've", "you've", "we've", "all", "some", "any", "every", "one",
+    ]
+    private static let letsAnywhere = Pattern(#"(?<![\p{L}])let(?:'s| us)(?![\p{L}])"#)
+    private static let sentenceEnd = Pattern("[.!?…]")
+    private static let edges = Pattern(#"^[^\p{L}]+|[^\p{L}]+$"#)
+    private static let gaps = Pattern(#"\s+"#)
+
+    /// Is `source` an order, and to whom.
+    static func order(_ source: String) -> Order {
+        let plain = source.replacingOccurrences(of: "’", with: "'").trimmed
+        let raw = gaps.split(plain).filter { !$0.isEmpty }
+        let words = raw.map { edges.replace($0, with: "") }
+        var i = 0
+        // a called name ("Cal, wait") and words said before the order ("Please wait") are passed over
+        while i < words.count - 1 {
+            let word = words[i]
+            let lower = word.lowercased()
+            var token = Substring(raw[i])
+            while let last = token.last, "\"'”)".contains(last) { token.removeLast() }
+            let called = token.hasSuffix(",") &&
+                (word.first?.isUppercase ?? false) && !orderVerbs.contains(lower) && !notOrder.contains(lower)
+            if beforeOrder.contains(lower) || called { i += 1 } else { break }
+        }
+        guard i < words.count else { return .nobody }
+        let first = words[i].lowercased()
+        let next = i + 1 < words.count ? words[i + 1].lowercased() : nil
+        if first == "let's" || (first == "let" && next == "us") { return .us }
+        let you = first == "don't" || first == "dont" || first == "never" || (first == "do" && next == "not") ||
+            orderVerbs.contains(first) ||
+            // a short prompt with no end mark: "Meditate", "Hold to skip"
+            (words.count <= 4 && !sentenceEnd.containsMatch(in: source) && !notOrder.contains(first) &&
+                !first.hasSuffix("ing") && !first.isEmpty && first.allSatisfy(\.isLetter))
+        if !you { return .nobody }
+        return letsAnywhere.containsMatch(in: plain.lowercased()) ? .us : .you
+    }
+
+    /// An infinitive at the end of a part of the sentence: before punctuation or at the very end.
+    private static let infinitive = Pattern(#"(?<![\p{L}])(\p{L}+?)(m[ae]k)(?=\s*(?:[,.!?;:…"'”’)»]|$))"#, ignoreCase: true)
+    /// Words ending like an infinitive that are things.
+    private static let things: Set<String> = ["ekmek", "emek", "parmak", "ırmak", "çakmak", "kaymak", "tokmak", "damak", "yamak"]
+    private static let vowels: Set<Character> = ["a", "ı", "o", "u", "e", "i", "ö", "ü", "â", "î", "û"]
+    private static let backVowels: Set<Character> = ["a", "ı", "o", "u", "â", "û"]
+
+    /// In an order, the infinitives ending a part become the order: "Beklemek!" → "Bekle!", with "let's" "Bekleyelim!".
+    static func orders(_ source: String, _ translation: String) -> String {
+        let who = order(source)
+        if who == .nobody { return translation }
+        return infinitive.replace(translation, transform: { groups in
+            if things.contains(groups[0].lowercased(with: TurkishSuffix.turkish)) { return groups[0] }
+            return who == .you ? groups[1] : us(groups[1])
+        })
+    }
+
+    /// "Let us" of a verb stem: "git" → "gidelim", "yap" → "yapalım", "bekle" → "bekleyelim".
+    private static func us(_ stem: String) -> String {
+        let lower = stem.lowercased(with: TurkishSuffix.turkish)
+        var base = stem
+        // these few stems soften their last t before a vowel
+        if ["git", "et", "tat", "güt"].contains(lower), let last = stem.last {
+            base = String(stem.dropLast()) + (last.isUppercase ? "D" : "d")
+        }
+        let back = backVowels.contains(lower.last(where: { vowels.contains($0) }) ?? "e")
+        let suffix = (lower.last.map { vowels.contains($0) } == true ? "y" : "") + (back ? "alım" : "elim")
+        return base + (stem.count > 1 && !stem.contains(where: \.isLowercase) ? suffix.uppercased(with: TurkishSuffix.turkish) : suffix)
     }
 
     /// When the source ends in an exclamation, question or ellipsis and the translation in another end, the source's goes.
