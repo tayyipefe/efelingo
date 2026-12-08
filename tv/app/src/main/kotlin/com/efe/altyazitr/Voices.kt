@@ -223,18 +223,20 @@ class Dubber(context: Context, settings: Settings) {
     /** Asks Google for the sound as soon as the Turkish is there; the device's voice needs nothing ahead. */
     fun prepare(turkish: String, speaker: String?) {
         val google = google ?: return
-        val words = DubText.words(turkish, speaker) ?: return
-        google.prepare(words, googleVoice(speaker))
+        val line = DubText.line(turkish, speaker) ?: return
+        google.prepare(line.words, googleVoice(line.who))
     }
 
-    /** Says a line at once; the one being said stops. */
+    /** Says a line at once; the one being said stops. Only the subtitle is said, in the voice of whoever says it. */
     fun say(turkish: String, speaker: String?) {
-        val words = DubText.words(turkish, speaker) ?: return
-        val own = DubText.voice(speaker, DubText.DEVICE_VOICES, many)
+        val line = DubText.line(turkish, speaker) ?: return
+        val words = line.words
+        val who = line.who
+        val own = DubText.voice(who, DubText.DEVICE_VOICES, many)
         val google = google
         if (google == null) { device.say(words, own, speed); return }
         device.stop()
-        google.play(words, googleVoice(speaker), speed, failed = { problem ->
+        google.play(words, googleVoice(who), speed, failed = { problem ->
             googleSays = GeminiCheck.verdict(problem)
             Log.w(TAG, "dub google ${googleSays}")
             device.say(words, own, speed)

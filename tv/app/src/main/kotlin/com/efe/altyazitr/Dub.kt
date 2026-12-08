@@ -6,7 +6,10 @@ import org.json.JSONObject
 import java.util.Base64
 import java.util.Locale
 
-/** What the dubbing says of a Turkish line, and in which voice. */
+/** What is said of a line, and who says it (the name found in the English or in the Turkish). */
+data class DubLine(val who: String?, val words: String)
+
+/** What the dubbing says of a Turkish line, and in which voice. Only the subtitle is said: no names, no buttons. */
 object DubText {
     const val OFF = "off"
     const val DEVICE = "device"
@@ -15,26 +18,69 @@ object DubText {
     const val DEVICE_VOICES = 7
 
     private val NOTES = Regex("""\[[^\]]*]|\([^)]*\)|♪[^♪]*♪?""")
-    private val DASHES = Regex("""(^|\n)\s*[-–—]+\s*""")
+    private val DASH = Regex("""^[-–—]+\s*""")
     private val SPACES = Regex("""\s+""")
-    private val LETTER = Regex("""\p{L}""")
-    private val BUTTONS = mapOf("✕" to "çarpı", "○" to "daire", "△" to "üçgen", "□" to "kare")
+    /** A controller's button: a line with one is a hint of the game, not something said. */
+    private val BUTTON = Regex("""[✕✖⨯○◯△□▢◻]|(?<![\p{L}\d])[LR][1-3](?![\p{L}\d\-])""")
+    /** "Cal:", "BD-1:", "Dikkat:": up to three capitalised words before a colon. */
+    private val COLON_NAME = Regex("""^(\p{Lu}[\p{L}\d'’.\-]*(?: [\p{Lu}\d][\p{L}\d'’.\-]*){0,2}) ?:(?: (.*)|$)""", RegexOption.DOT_MATCHES_ALL)
+    /** "CAL - ...": a name in capitals before a dash. */
+    private val DASH_NAME = Regex("""^(\p{Lu}[\p{Lu}\d'’.\-]{1,20}(?: [\p{Lu}\d][\p{Lu}\d'’.\-]{0,20}){0,2}) ?[-–—]+ (.*)""", RegexOption.DOT_MATCHES_ALL)
+    /** "CAL İyi denemeydi.": a name in capitals right before the sentence (or on the line above it). */
+    private val CAPS_NAME = Regex("""^(\p{Lu}[\p{Lu}\d'’.\-]{1,20}(?: [\p{Lu}\d][\p{Lu}\d'’.\-]{0,20}){0,2}) (?=\p{Lu}\p{Ll})(.*)""", RegexOption.DOT_MATCHES_ALL)
+    private val ENDS = Regex("""[.!?…]["'”’)»]*$""")
+    private val MARK = Regex("""[.!?…,;]""")
     private val PITCHES = floatArrayOf(1f, 0.85f, 1.15f, 0.75f, 1.25f, 0.95f, 1.08f, 0.8f, 1.2f, 0.9f)
 
+    /** The words to say of a line; null when nothing in it is a sentence. */
+    fun words(turkish: String, speaker: String?): String? = line(turkish, speaker)?.words
+
     /**
-     * The words to say: without the [speaker]'s name the English carried, without sound notes in brackets or
-     * parentheses, with the controller's buttons as words; null when no word is left.
+     * Only the subtitle: without the [speaker]'s name (or a name the Turkish itself carries), without sound notes in
+     * brackets or parentheses, without lines that show the controller's buttons and without what is not a sentence
+     * (a name alone, "Atla", "Devam et"); null when nothing is left.
      */
-    fun words(turkish: String, speaker: String?): String? {
-        var text = turkish.trim()
-        if (!speaker.isNullOrBlank()) {
-            text = Regex("""^\s*${Regex.escape(speaker.trim())}\s*(?::|[-–—]+)\s*""", RegexOption.IGNORE_CASE).replace(text, "")
+    fun line(turkish: String, speaker: String?): DubLine? {
+        val given = speaker?.trim()?.takeIf { it.isNotEmpty() }
+        val pieces = mutableListOf<String>()
+        for (raw in NOTES.replace(turkish, " ").split('\n')) {
+            val line = SPACES.replace(raw, " ").trim()
+            if (line.isEmpty() || BUTTON.containsMatchIn(line)) continue
+            val dashed = DASH.containsMatchIn(line)
+            val body = DASH.replace(line, "")
+            // a line that goes on with the sentence above it joins it ("Oğlum, bu yolculuk" / "çok uzun olacak.")
+            if (pieces.isEmpty() || dashed || name(body, given).first != null || ENDS.containsMatchIn(pieces.last())) {
+                pieces += body
+            } else {
+                pieces[pieces.lastIndex] = pieces.last() + " " + body
+            }
         }
-        text = NOTES.replace(text, " ")
-        text = DASHES.replace(text, "$1")
-        for ((sign, word) in BUTTONS) text = text.replace(sign, word)
-        text = SPACES.replace(text, " ").trim()
-        return text.takeIf { LETTER.containsMatchIn(it) }
+        var who = given
+        val said = pieces.mapNotNull { piece ->
+            val (name, rest) = name(piece, given)
+            if (who == null) who = name
+            rest.trim().takeIf { sentence(it) }
+        }
+        return if (said.isEmpty()) null else DubLine(who, said.joinToString(" "))
+    }
+
+    /** The name at the start of a piece and what comes after it. */
+    private fun name(piece: String, given: String?): Pair<String?, String> {
+        if (given != null) {
+            val own = Regex("""^${Regex.escape(given)} ?(?::|[-–—]+) ?""", RegexOption.IGNORE_CASE).find(piece)
+            if (own != null) return given to piece.substring(own.range.last + 1)
+        }
+        COLON_NAME.find(piece)?.let { return it.groupValues[1] to it.groupValues[2] }
+        DASH_NAME.find(piece)?.let { return it.groupValues[1] to it.groupValues[2] }
+        CAPS_NAME.find(piece)?.let { return it.groupValues[1] to it.groupValues[2] }
+        return null to piece
+    }
+
+    /** A sentence has letters and a mark of one, or at least three words; a name or a title in capitals is not one. */
+    private fun sentence(text: String): Boolean {
+        if (text.none { it.isLetter() }) return false
+        if (text.none { it.isLowerCase() } && !ENDS.containsMatchIn(text)) return false
+        return MARK.containsMatchIn(text) || text.split(' ').size >= 3
     }
 
     /** Lines without a name have voice 0; a name keeps one of the others, the same every time. */

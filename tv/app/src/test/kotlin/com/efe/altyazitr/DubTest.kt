@@ -17,8 +17,42 @@ class DubTest {
         assertEquals("Oğlum, dikkatli ol.", DubText.words("Kratos - Oğlum, dikkatli ol.", "KRATOS"))
     }
 
-    @Test fun aNameIsLeftWhenTheEnglishHadNone() {
-        assertEquals("Dikkat: köprü yıkılıyor!", DubText.words("Dikkat: köprü yıkılıyor!", null))
+    @Test fun aNameIsNotSaidEvenWhenTheEnglishHadNone() {
+        assertEquals("İyi denemeydi.", DubText.words("CAL: İyi denemeydi.", null))
+        assertEquals("İyi denemeydi.", DubText.words("Cal: İyi denemeydi.", null))
+        assertEquals("İyi denemeydi.", DubText.words("CAL - İyi denemeydi.", null))
+        assertEquals("Bip bip, hadi.", DubText.words("BD-1: Bip bip, hadi.", null))
+        assertEquals("köprü yıkılıyor!", DubText.words("Dikkat: köprü yıkılıyor!", null))
+    }
+
+    @Test fun aNameOnItsOwnLineOrBeforeTheSentenceIsNotSaid() {
+        assertEquals("İyi denemeydi.", DubText.words("CAL\nİyi denemeydi.", null))
+        assertEquals("İyi denemeydi.", DubText.words("CAL İyi denemeydi.", null))
+        assertEquals("İyi denemeydi.", DubText.words("İyi denemeydi.\nCAL", null))
+    }
+
+    @Test fun theNameFoundInTheTurkishChoosesTheVoice() {
+        assertEquals(DubLine("CAL", "İyi denemeydi."), DubText.line("CAL: İyi denemeydi.", null))
+        assertEquals(DubLine("Kratos", "Git."), DubText.line("KRATOS: Git.", "Kratos"))
+        assertEquals(DubLine(null, "Haydi gidelim!"), DubText.line("Haydi gidelim!", null))
+    }
+
+    @Test fun twoNamedTalkersAreReadWithoutTheirNames() {
+        assertEquals("Hadi. Geliyorum.", DubText.words("CAL: Hadi.\nMERRIN: Geliyorum.", null))
+    }
+
+    @Test fun aSentenceCutOverTwoLinesIsReadWhole() {
+        assertEquals("Oğlum, bu yolculuk çok uzun olacak.", DubText.words("Oğlum, bu yolculuk\nçok uzun olacak.", null))
+    }
+
+    @Test fun whatIsNotASentenceIsNotSaid() {
+        assertNull(DubText.words("Atla", null))
+        assertNull(DubText.words("Devam et", null))
+        assertNull(DubText.words("KRATOS", null))
+        assertNull(DubText.words("3/10", null))
+        assertEquals("HAYIR!", DubText.words("HAYIR!", null))
+        assertEquals("Evet.", DubText.words("Evet.", null))
+        assertEquals("Saat 10:30 oldu, gidelim.", DubText.words("Saat 10:30 oldu, gidelim.", null))
     }
 
     @Test fun soundNotesAreDropped() {
@@ -37,9 +71,12 @@ class DubTest {
         assertEquals("Nereye? Eve.", DubText.words("- Nereye?\n- Eve.", null))
     }
 
-    @Test fun buttonsAreReadAsWords() {
-        assertEquals("Açmak için çarpı tuşuna bas, kaçmak için daire.", DubText.words("Açmak için ✕ tuşuna bas, kaçmak için ○.", null))
-        assertEquals("üçgen ve kare", DubText.words("△ ve □", null))
+    @Test fun aLineWithButtonsIsNotSaid() {
+        assertNull(DubText.words("Açmak için ✕ tuşuna bas, kaçmak için ○.", null))
+        assertNull(DubText.words("△ ve □", null))
+        assertNull(DubText.words("Nişan almak için L2'ye bas.", null))
+        assertEquals("İyi denemeydi.", DubText.words("İyi denemeydi.\n□ Atla", null))
+        assertEquals("R2-D2 nerede?", DubText.words("R2-D2 nerede?", null))
     }
 
     @Test fun aLineWithoutANameHasTheFirstVoice() {
