@@ -34,6 +34,9 @@
     "intro": {
       "type": "boolean"
     },
+    "remind": {
+      "type": "boolean"
+    },
     "window_title": {
       "type": "string"
     },

@@ -3,6 +3,7 @@ import ctypes
 import sys
 import threading
 import time
+from datetime import date
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, Signal
@@ -16,6 +17,8 @@ from .cache import TranslationCache
 from .full_overlay import FullOverlay
 from .hotkeys import Hotkeys
 from .intro import Intro
+from .learn_views import Speaker
+from .learning import Learning
 from .local_model import LocalTranslator
 from .log import get_logger, log_uncaught, note_end, note_start, record_crashes
 from .overlay import Spot, SubtitleOverlay
@@ -24,6 +27,7 @@ from .packs import SHIPPED, GamePack, PackLibrary, read_text_file
 from .patch_file import PatchError, read_patch
 from .place_editor import PlaceEditor
 from .private import PrivateWords
+from .progress import evening_reminder
 from .recall_card import RecallCard
 from .records import Records
 from .saves import Saves
@@ -43,6 +47,8 @@ SAMPLE_SPOT = Spot((0.25, 0.82, 0.5, 0.045), (30, 26, 22))
 SAMPLE_MS = 5000
 TV_QUIET = 600.0      # seconds without a question of the television
 STATUS_MS = 1500     # how often the open window shows the newest state
+REMINDER_MS = 60_000           # how often the evening reminder is checked
+REMINDER_SHOWN_MS = 10_000     # how long it stays in the corner
 LANGUAGES = (("both", "İkisi birden"), ("tr", "Yalnız Türkçe"),
              ("english_first", "Önce İngilizce"))
 log = get_logger()
@@ -70,8 +76,9 @@ class AltyaziApp(QObject):
         self._usage = Usage(APP_DIR / "usage.json")
         self.saves = Saves(APP_DIR / "kayitlar.json")
         self.records = Records()
+        self.learning = Learning(APP_DIR, self._argos.translate)
         self.window = SettingsWindow(self.settings, self.book, self.history, self.saves,
-                                     self.records)
+                                     self.records, self.learning, Speaker())
         self._state = "Başlıyor"
         self._editor: PlaceEditor | None = None
         self._intro: Intro | None = None
@@ -102,6 +109,13 @@ class AltyaziApp(QObject):
         self._status_timer = QTimer(self, interval=STATUS_MS)
         self._status_timer.timeout.connect(self._refresh_window)
         self._status_timer.start()
+        self._rung_day: int | None = None          # the evening the reminder was shown
+        self._reminder_shown = 0.0
+        self._reminder = QTimer(self, interval=REMINDER_MS)
+        self._reminder.timeout.connect(self.check_reminder)
+        self._reminder.start()
+        self.tray.messageClicked.connect(self._message_clicked)
+        self.window.learn.remind_changed.connect(self._remind_changed)
 
     def start(self) -> None:
         if not self.settings.gemini_key:
@@ -114,6 +128,7 @@ class AltyaziApp(QObject):
         try:
             self._argos.prepare()
             log.info("Çevrimdışı çeviri hazır")
+            self.learning.catch_up()
         except Exception:
             log.exception("Çevrimdışı çeviri hazırlanamadı")
 
@@ -222,6 +237,32 @@ class AltyaziApp(QObject):
 
     def _say(self, text: str, more: str = "") -> None:
         self.tray.showMessage(APP_NAME, text + more, make_icon(), 1500)
+
+    # the evening reminder of the Öğren page, while the program runs ----------------
+    def check_reminder(self, now: int | None = None) -> None:
+        if not self.settings.data.get("remind"):
+            return
+        now = int(time.time() * 1000) if now is None else now
+        text = evening_reminder(now, self.learning.progress.today(), self._rung_day)
+        if text:
+            self._rung_day = date.fromtimestamp(now / 1000).toordinal()
+            self._reminder_shown = time.monotonic()
+            self.tray.showMessage(APP_NAME, text + " Tıkla, kelime sına.", make_icon(), REMINDER_SHOWN_MS)
+
+    def learn_talk(self, key: str, english: str, turkish: str) -> None:
+        """Something said in the game goes to the lesson book of the Öğren page."""
+        self.learning.record(english, turkish, self.settings.profile["game"])
+
+    def _message_clicked(self) -> None:
+        if time.monotonic() - self._reminder_shown < REMINDER_SHOWN_MS / 1000 + 5:
+            self._reminder_shown = 0.0
+            self.open_settings()
+            self.window.open_quiz()
+
+    def _remind_changed(self, on: bool) -> None:
+        self._say("Hedefin tamam değilse akşam 8'de hatırlatırım" if on else "Hatırlatma kapalı")
+        if on:
+            self.check_reminder()
 
     def _refresh_window(self) -> None:
         if not self.window.isVisible() or self._service is None:
@@ -382,6 +423,7 @@ class AltyaziApp(QObject):
         worker.whole.connect(self.show_whole)
         worker.whole_told.connect(self.card.say)
         worker.talked.connect(self.history.add)
+        worker.talked.connect(self.learn_talk)
         worker.said.connect(self.tv.show)
         worker.screen.connect(self.tv.show_screen)
         worker.moved.connect(self.tv.follow)
