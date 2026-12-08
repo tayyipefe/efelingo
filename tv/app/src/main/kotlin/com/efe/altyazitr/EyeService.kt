@@ -92,6 +92,9 @@ class EyeService : Service() {
     private var overlaid = ""
     /** The Turkish last put into the lesson book. */
     private var studied = ""
+    /** Dublaj: the voice of the spoken lines, and the line it said last. */
+    @Volatile private var dubber: Dubber? = null
+    private var dubbed: Pair<Talk, String>? = null
     private var forTv = false               // reads for a television
     private var area = Box(0f, 0f, 1f, 1f)  // where the game stands on this screen
 
@@ -198,6 +201,7 @@ class EyeService : Service() {
         val local = DeviceEngine().also { device = it }
         pack = settings.pack()
         chooseEngines()
+        renewDub()
         tell(PREPARES)
         local.prepare { problem ->
             // what the television answered must not be written over
@@ -212,6 +216,13 @@ class EyeService : Service() {
     }
 
     /** The translator chosen on the Okuma page first, and this device's own after it when that one cannot answer. */
+    /** The voice chosen on the Dublaj page now; reading goes on. */
+    private fun renewDub() {
+        val old = dubber
+        dubber = if (settings.dub == DubText.OFF) null else Dubber(this, settings)
+        old?.close()
+    }
+
     private fun chooseEngines() {
         glossary = Glossary.of(pack)
         val laptop = settings.laptop.takeIf { it.contains(':') && settings.laptopToken.isNotEmpty() }
@@ -457,11 +468,13 @@ class EyeService : Service() {
     private fun ask(talk: Talk) {
         val version = talk.version
         val english = pack.fixSpeaker(talk.english)
-        splitSpeaker(english).first?.let(phone::noteSpeaker)      // the translator gives the phone only what is said
+        val speaker = splitSpeaker(english).first
+        speaker?.let(phone::noteSpeaker)      // the translator gives the phone only what is said
         val begun = now()
         pool.execute {
             val answer = runCatching { translator?.translate(english) }.getOrNull()
             conversation.answer(talk, answer?.text ?: "", version)
+            answer?.text?.let { dubber?.prepare(it, speaker) }
             Log.i(TAG, "KONUŞMA ${answer?.engine ?: "cevap yok"} | ${"%.2f".format(now() - begun)} sn | $english => ${answer?.text ?: "-"}")
         }
     }
@@ -480,6 +493,10 @@ class EyeService : Service() {
             }
         }
         if (talk != null) last = talk.english to text
+        if (talk != null && text.isNotEmpty() && dubbed?.let { it.first === talk && it.second == text } != true) {
+            dubbed = talk to text
+            dubber?.say(text, splitSpeaker(pack.fixSpeaker(talk.english)).first)
+        }
         if (talk != null && text.isNotEmpty() && text != studied) {
             studied = text
             // the notebook shows the new line's words with their meanings
@@ -877,6 +894,8 @@ class EyeService : Service() {
         pool.shutdownNow()
         sender.shutdownNow()
         device?.close()
+        dubber?.close()
+        dubber = null
         status = "Kapalı"
         ui.post { listener?.invoke(status) }
         super.onDestroy()
@@ -962,5 +981,8 @@ class EyeService : Service() {
 
         var listener: ((String) -> Unit)? = null
         val works get() = self != null
+
+        /** The Dublaj page changed: the voice changes while reading goes on. */
+        fun dubChanged() { self?.renewDub() }
     }
 }

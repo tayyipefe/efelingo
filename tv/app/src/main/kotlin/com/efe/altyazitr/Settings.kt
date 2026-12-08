@@ -33,6 +33,11 @@ class Settings(private val context: Context) {
     var dimOnStart: Boolean get() = prefs.getBoolean("dimOnStart", true); set(v) = prefs.edit().putBoolean("dimOnStart", v).apply()
     /** The evening reminder of the Öğren page; off until the player turns it on. */
     var remind: Boolean get() = prefs.getBoolean("remind", false); set(v) = prefs.edit().putBoolean("remind", v).apply()
+    /** Dublaj: off | device | gemini (DubText); the Turkish of spoken lines read aloud. */
+    var dub: String get() = text("dub", DubText.OFF); set(v) = put("dub", v)
+    var dubFast: Boolean get() = prefs.getBoolean("dubFast", false); set(v) = prefs.edit().putBoolean("dubFast", v).apply()
+    /** many: each character its own voice | one */
+    var dubVoices: String get() = text("dubVoices", "many"); set(v) = put("dubVoices", v)
     var size: Int get() = prefs.getInt("size", 100); set(v) = prefs.edit().putInt("size", v).apply()
     /** The colours of the Turkish in its dark box (see TalkColors); the notebook paper keeps its own pens. */
     var textColor: String get() = text("textColor", TalkColors.TEXT); set(v) = put("textColor", v)

@@ -134,6 +134,8 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         dictionary?.close()
         dictionary = null
+        tester?.second?.close()
+        tester = null
         super.onDestroy()
     }
 
@@ -583,6 +585,24 @@ class MainActivity : Activity() {
                 Row.Choice("İngilizcesi de", listOf("no" to "Görünmesin", "yes" to "Altına yazılsın"), { if (settings.english) "yes" else "no" }) { settings.english = it == "yes" },
                 Row.Drawing(17f) { c, area -> drawSample(c, area) },
                 Row.Action("Örnek altyazı") { sample() })),
+            Page("Dublaj", "Türkçe seslendirme", listOf(
+                Row.Info { dubIntro() },
+                Row.Choice("Dublaj", listOf(DubText.OFF to "Kapalı", DubText.DEVICE to "Cihazın sesi", DubText.GOOGLE to "Google sesi"),
+                    { settings.dub }) { chooseDub(it) },
+                Row.Info { dubNote() }.onlyWhen { settings.dub != DubText.OFF },
+                Row.Action("Gemini anahtarı", { GeminiCheck.label(settings.geminiKey.isNotEmpty(), settings.geminiCheck) }) { geminiKeyWindow(dubKeySaved) }
+                    .onlyWhen { settings.dub == DubText.GOOGLE },
+                Row.Action("Türkçe ses", { "ayarı aç" }) { open("com.android.settings.TTS_SETTINGS") }
+                    .onlyWhen { settings.dub == DubText.DEVICE && DeviceVoice.found in setOf("online", "missing", "broken") },
+                Row.Choice("Hız", listOf("normal" to "Normal", "fast" to "Hızlı"), { if (settings.dubFast) "fast" else "normal" }) {
+                    settings.dubFast = it == "fast"
+                    EyeService.dubChanged()
+                }.onlyWhen { settings.dub != DubText.OFF },
+                Row.Choice("Karakterler", listOf("many" to "Ayrı sesler", "one" to "Tek ses"), { settings.dubVoices }) {
+                    settings.dubVoices = it
+                    EyeService.dubChanged()
+                }.onlyWhen { settings.dub != DubText.OFF },
+                Row.Action("Sesi dene", { "örnek bir cümle" }) { trySample() }.onlyWhen { settings.dub != DubText.OFF })),
             Page("Okuma", "Okuma ve çeviri", listOfNotNull(
                 if (isTelevision || !NativeBridge.available || !canRecord) null
                 else Row.Choice("Görüntü", listOf("ps5" to "PS5'ten", "screen" to "Ekrandan oku"), { settings.source }) { settings.source = it; stopIfWorks() },
@@ -634,24 +654,86 @@ class MainActivity : Activity() {
         stopIfWorks()
     }
 
-    private fun geminiKeyWindow() {
-        if (settings.geminiKey.isEmpty()) { askGeminiKey(); return }
+    /** A key saved from the Okuma page makes Gemini the translator. */
+    private val translatorKeySaved: () -> Unit = {
+        settings.translator = "gemini"
+        stopIfWorks()
+    }
+
+    /** A key saved from the Dublaj page only changes the voice, and the translation if it is Gemini already. */
+    private val dubKeySaved: () -> Unit = {
+        settings.dub = DubText.GOOGLE
+        EyeService.dubChanged()
+        if (settings.translator == "gemini") stopIfWorks()
+    }
+
+    private fun geminiKeyWindow(saved: () -> Unit = translatorKeySaved) {
+        if (settings.geminiKey.isEmpty()) { askGeminiKey(saved); return }
         AlertDialog.Builder(this).setTitle("Gemini anahtarı")
             .setMessage("Anahtar: " + GeminiCheck.label(true, settings.geminiCheck))
-            .setPositiveButton("Değiştir") { _, _ -> askGeminiKey() }
+            .setPositiveButton("Değiştir") { _, _ -> askGeminiKey(saved) }
             .setNeutralButton("Yeniden dene") { _, _ -> tryGeminiKey() }
             .setNegativeButton("Sil") { _, _ ->
                 settings.geminiKey = ""
                 settings.geminiCheck = ""
                 settings.translator = "phone"
+                val voiced = settings.dub == DubText.GOOGLE
+                if (voiced) settings.dub = DubText.DEVICE
                 stopIfWorks()
+                EyeService.dubChanged()
                 book.invalidate()
-                toast("Gemini anahtarı silindi. Çeviriyi telefon yapar.")
+                toast("Gemini anahtarı silindi. Çeviriyi telefon yapar." + if (voiced) " Dublajı cihazın sesi okur." else "")
             }.show()
     }
 
+    // Dublaj ------------------------------------------------------------------------------
+    /** The voice of "Sesi dene", made again when the page's choices change. */
+    private var tester: Pair<String, Dubber>? = null
+
+    private fun tester(): Dubber {
+        val sign = "${settings.dub}|${settings.dubFast}|${settings.dubVoices}|${settings.geminiKey.hashCode()}"
+        tester?.let { (was, dubber) -> if (was == sign) return dubber; dubber.close() }
+        // the device's voice tells whether it has Turkish only after it started
+        book.postDelayed({ book.invalidate() }, 1500)
+        return Dubber(this, settings).also { tester = sign to it }
+    }
+
+    /** Google's voice is chosen only with a key: without one, the key window comes first. */
+    private fun chooseDub(choice: String) {
+        if (choice == DubText.GOOGLE && settings.geminiKey.isEmpty()) { askGeminiKey(dubKeySaved); return }
+        settings.dub = choice
+        EyeService.dubChanged()
+        if (choice == DubText.DEVICE) tester()
+    }
+
+    private fun trySample() {
+        tester().say("Merhaba! Ben Efelingo. Oyundaki konuşmaları Türkçe okuyacağım.", null)
+        book.postDelayed({ book.invalidate() }, 3000)
+    }
+
+    private fun dubIntro(): String =
+        if (settings.task == "screen") "Bu ekran Türkçeyi yalnız gösterir. Dublaj açıksa sesi oyunu okuyan telefon ya da laptop çıkarır."
+        else "Altyazının Türkçesi sesli okunur, konuşanın adı okunmaz. Yeni cümle gelince eskisi kesilir; ses oyunun gerisinde kalmaz."
+
+    private fun dubNote(): String {
+        if (settings.dub == DubText.DEVICE && DeviceVoice.found.isEmpty()) tester()
+        val first = if (settings.dub == DubText.GOOGLE) {
+            "Google'ın yapay zekâ sesi: daha doğal. Senin Gemini anahtarınla çalışır; Google'a yalnız Türkçe metin gider." +
+                Dubber.googleSays.takeIf { it.isNotEmpty() && it != "works" }
+                    ?.let { "\nSon durum: ${GeminiCheck.label(true, it)}. O cümleleri cihazın sesi okudu." }.orEmpty()
+        } else {
+            "Cihazın kendi Türkçe sesi: ücretsiz ve internetsiz, biraz robot gibi." + when (DeviceVoice.found) {
+                "online" -> "\nTürkçe ses bu cihaza inmemiş: internet varken okunur. İnternetsiz okusun diye \"Türkçe ses\"e bas, Türkçeyi indir."
+                "missing" -> "\nBu cihazda Türkçe ses yok. \"Türkçe ses\"e bas, Türkçeyi indir."
+                "broken" -> "\nBu cihazda metin okuma çalışmıyor. \"Türkçe ses\"e bas, bir ses motoru seç."
+                else -> ""
+            }
+        }
+        return "$first\nOyunun sesini biraz kıs ya da kulaklık tak."
+    }
+
     /** The window stays open while Google's key page is visited, so the key can be pasted on return. */
-    private fun askGeminiKey() {
+    private fun askGeminiKey(saved: () -> Unit = translatorKeySaved) {
         val field = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             hint = "Anahtarı buraya yapıştır"
@@ -671,8 +753,7 @@ class MainActivity : Activity() {
             if (key.isEmpty()) { toast("Önce anahtarı yapıştır"); return@setOnClickListener }
             window.dismiss()
             settings.geminiKey = key
-            settings.translator = "gemini"
-            stopIfWorks()
+            saved()
             tryGeminiKey()
         }
     }

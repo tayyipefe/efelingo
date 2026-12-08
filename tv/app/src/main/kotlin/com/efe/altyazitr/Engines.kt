@@ -63,7 +63,7 @@ private const val MODEL = "gemini-3.5-flash-lite"
 
 /** Google's Gemini with the player's own key. Only the text goes there, never a picture. */
 /** At most the first 4 KiB of an error answer: enough for its reason. */
-private fun errorStart(c: HttpURLConnection): String = runCatching {
+internal fun errorStart(c: HttpURLConnection): String = runCatching {
     c.errorStream?.use { input ->
         val buffer = ByteArray(4096)
         var filled = 0

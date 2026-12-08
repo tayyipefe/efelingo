@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package com.efe.altyazitr
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.util.Base64
+
+class DubTest {
+    @Test fun theSpeakersNameIsNotSaid() {
+        assertEquals("Oğlum, dikkatli ol.", DubText.words("KRATOS: Oğlum, dikkatli ol.", "KRATOS"))
+        assertEquals("Oğlum, dikkatli ol.", DubText.words("Kratos - Oğlum, dikkatli ol.", "KRATOS"))
+    }
+
+    @Test fun aNameIsLeftWhenTheEnglishHadNone() {
+        assertEquals("Dikkat: köprü yıkılıyor!", DubText.words("Dikkat: köprü yıkılıyor!", null))
+    }
+
+    @Test fun soundNotesAreDropped() {
+        assertEquals("Haydi gidelim!", DubText.words("[güler] Haydi gidelim!", null))
+        assertEquals("Sessiz ol.", DubText.words("(fısıldayarak) Sessiz ol.", null))
+    }
+
+    @Test fun aLineOfOnlySoundsSaysNothing() {
+        assertNull(DubText.words("[Patlama]", null))
+        assertNull(DubText.words("♪ müzik ♪", null))
+        assertNull(DubText.words("...", null))
+        assertNull(DubText.words("", null))
+    }
+
+    @Test fun twoTalkersOnOneLineAreReadOneAfterTheOther() {
+        assertEquals("Nereye? Eve.", DubText.words("- Nereye?\n- Eve.", null))
+    }
+
+    @Test fun buttonsAreReadAsWords() {
+        assertEquals("Açmak için çarpı tuşuna bas, kaçmak için daire.", DubText.words("Açmak için ✕ tuşuna bas, kaçmak için ○.", null))
+        assertEquals("üçgen ve kare", DubText.words("△ ve □", null))
+    }
+
+    @Test fun aLineWithoutANameHasTheFirstVoice() {
+        assertEquals(0, DubText.voice(null, 10, many = true))
+    }
+
+    @Test fun aCharacterKeepsOneVoiceAndNeverTheNarrators() {
+        val first = DubText.voice("KRATOS", 10, many = true)
+        assertEquals(first, DubText.voice("Kratos", 10, many = true))
+        assertEquals(first, DubText.voice("KRATOS", 10, many = true))
+        for (name in listOf("ATREUS", "MIMIR", "FREYA", "Brok", "Sindri", "Odin")) {
+            assertTrue(DubText.voice(name, 10, many = true) in 1 until 10)
+        }
+    }
+
+    @Test fun charactersGetDifferentVoices() {
+        val voices = listOf("ATREUS", "MIMIR", "FREYA", "BROK", "SINDRI", "ODIN").map { DubText.voice(it, 10, many = true) }.toSet()
+        assertTrue("$voices", voices.size >= 4)
+    }
+
+    @Test fun oneVoiceForAllWhenChosen() {
+        assertEquals(0, DubText.voice("KRATOS", 10, many = false))
+        assertEquals(0, DubText.voice("KRATOS", 1, many = true))
+    }
+
+    @Test fun eachVoiceNumberHasItsPitch() {
+        assertEquals(1f, DubText.pitch(0), 0f)
+        assertTrue(DubText.pitch(1) != DubText.pitch(2))
+        assertTrue((0..20).all { DubText.pitch(it) in 0.7f..1.3f })
+    }
+
+    @Test fun theRequestAsksForAudioWithTheVoice() {
+        val body = GeminiSpeech.body("Merhaba.", "Kore", "gemini-3.8-flash-lite-tts", keepOff = true)
+        assertEquals("gemini-3.8-flash-lite-tts", body.getString("model"))
+        val part = body.getJSONArray("input").getJSONObject(0)
+        assertEquals("user_input", part.getString("type"))
+        val text = part.getJSONArray("content").getJSONObject(0)
+        assertEquals("text", text.getString("type"))
+        assertEquals("Merhaba.", text.getString("text"))
+        assertEquals("audio", body.getJSONObject("response_format").getString("type"))
+        assertEquals("Kore", body.getJSONObject("generation_config").getJSONArray("speech_config").getJSONObject(0).getString("voice"))
+        assertEquals(false, body.getBoolean("store"))
+        assertTrue(!GeminiSpeech.body("Merhaba.", "Kore", "m", keepOff = false).has("store"))
+    }
+
+    @Test fun theAudioIsFoundInTheLastModelOutput() {
+        val sound = byteArrayOf(1, 2, 3, 4)
+        val answer = JSONObject().put("steps", JSONArray()
+            .put(JSONObject().put("type", "user_input").put("content", JSONArray().put(JSONObject().put("type", "text").put("text", "Merhaba."))))
+            .put(JSONObject().put("type", "model_output").put("content", JSONArray()
+                .put(JSONObject().put("type", "audio").put("data", Base64.getEncoder().encodeToString(sound))))))
+        assertArrayEquals(sound, GeminiSpeech.audio(answer))
+    }
+
+    @Test fun anInlineAnswerIsReadToo() {
+        val sound = byteArrayOf(9, 8, 7)
+        val answer = JSONObject().put("candidates", JSONArray().put(JSONObject().put("content", JSONObject().put("parts", JSONArray()
+            .put(JSONObject().put("inlineData", JSONObject().put("mimeType", "audio/L16;rate=24000").put("data", Base64.getEncoder().encodeToString(sound))))))))
+        assertArrayEquals(sound, GeminiSpeech.audio(answer))
+    }
+
+    @Test fun anAnswerWithoutAudioHasNone() {
+        assertNull(GeminiSpeech.audio(JSONObject().put("steps", JSONArray())))
+        assertNull(GeminiSpeech.audio(JSONObject()))
+    }
+
+    @Test fun aWaveGivesItsRateAndSamples() {
+        val samples = byteArrayOf(10, 0, 20, 0, 30, 0, 40, 0)
+        val pcm = GeminiSpeech.pcm(wave(22050, 1, samples, extra = true))
+        assertEquals(22050, pcm.rate)
+        assertEquals(1, pcm.channels)
+        assertArrayEquals(samples, pcm.bytes)
+    }
+
+    @Test fun soundWithoutAHeaderIsGooglesUsual() {
+        val pcm = GeminiSpeech.pcm(byteArrayOf(1, 0, 2, 0))
+        assertEquals(24000, pcm.rate)
+        assertEquals(1, pcm.channels)
+        assertArrayEquals(byteArrayOf(1, 0, 2, 0), pcm.bytes)
+    }
+
+    @Test fun aStreamedWaveWithoutItsLengthIsReadToTheEnd() {
+        val samples = byteArrayOf(5, 0, 6, 0)
+        val bytes = wave(24000, 1, samples, extra = false)
+        // a stream does not know its length: 0xFFFFFFFF stands in the data size
+        bytes[40] = -1; bytes[41] = -1; bytes[42] = -1; bytes[43] = -1
+        assertArrayEquals(samples, GeminiSpeech.pcm(bytes).bytes)
+    }
+
+    private fun wave(rate: Int, channels: Int, samples: ByteArray, extra: Boolean): ByteArray {
+        fun le32(v: Int) = byteArrayOf(v.toByte(), (v shr 8).toByte(), (v shr 16).toByte(), (v shr 24).toByte())
+        fun le16(v: Int) = byteArrayOf(v.toByte(), (v shr 8).toByte())
+        val out = ByteArrayOutputStream()
+        out.write("RIFF".toByteArray()); out.write(le32(0)); out.write("WAVE".toByteArray())
+        out.write("fmt ".toByteArray()); out.write(le32(16)); out.write(le16(1)); out.write(le16(channels))
+        out.write(le32(rate)); out.write(le32(rate * channels * 2)); out.write(le16(channels * 2)); out.write(le16(16))
+        if (extra) { out.write("LIST".toByteArray()); out.write(le32(3)); out.write(byteArrayOf(1, 2, 3, 0)) }
+        out.write("data".toByteArray()); out.write(le32(samples.size)); out.write(samples)
+        return out.toByteArray()
+    }
+}

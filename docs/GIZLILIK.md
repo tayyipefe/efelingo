@@ -11,6 +11,7 @@ kendisi kullanım istatistiği toplamaz ve kendine ait bir sunucusu yoktur.
 - PS5 görüntüsü telefonunda işlenir. Hiçbir yere gönderilmez ve kaydedilmez.
 - Çeviri varsayılan olarak telefonun kendisinde yapılır.
 - "Gemini" çeviricisini kendin seçersen, yalnızca altyazı yazıları senin Gemini anahtarınla Google'a gider.
+- Dublajda "Google sesi"ni seçersen, yalnızca konuşmaların Türkçe yazısı senin Gemini anahtarınla Google'a gider.
 - Bilgilerin yalnızca telefonunda durur. Uygulamayı silince hepsi silinir.
 
 ## Hangi bilgi, nereye gider
@@ -41,6 +42,17 @@ PS5'e bağlanmak için kullanılır.
   geliştirmek için kullanabilir. Gemini anahtarın yalnızca telefonunda saklanır.
 - **Laptop (isteğe bağlı):** Yazılar ev ağındaki kendi bilgisayarındaki Efelingo'ya gider.
 
+### Dublaj (Türkçe seslendirme)
+
+Dublaj varsayılan olarak kapalıdır.
+
+- **Cihazın sesi:** Türkçe yazı, cihazındaki metin okuma motoruyla sesli okunur. Türkçe ses cihaza indirilmişse
+  hiçbir şey cihazdan çıkmaz. İndirilmemişse cihazın metin okuma motoru (çoğu telefonda Google'ınki) yazıyı
+  okumak için kendi sunucusuna gönderebilir.
+- **Google sesi (isteğe bağlı):** Seçersen, konuşma altyazılarının Türkçe yazısı senin Gemini anahtarınla Google'ın
+  ses modeline gönderilir ve sesi geri gelir. Görüntü, karakter adları ya da başka bir şey gönderilmez. Google,
+  ücretsiz anahtarlarla gönderilen yazıları kendi kurallarına göre kullanabilir.
+
 ### Öğrenme defteri ve çeviri hafızası
 
 Öğrendiğin kelimeler, geçtikleri cümleler ve daha önce çevrilen ekranlar yalnızca telefonda saklanır.
@@ -54,7 +66,8 @@ bağlantısını kullanır; bunu yalnızca sen televizyonda izin verdikten sonra
 
 ## İzinler
 
-- **İnternet ve ağ:** PS5'e, televizyona ve laptopa bağlanmak; dil modellerini indirmek; seçersen Gemini'ye sormak.
+- **İnternet ve ağ:** PS5'e, televizyona ve laptopa bağlanmak; dil modellerini indirmek; seçersen Gemini'ye sormak
+  ve Google sesini almak.
 - **Ekran kaydı:** Google Play sürümünde yoktur; orada oyun yalnızca PS5'ten okunur. Başka sürümlerde yalnızca
   "Ekrandan oku" seçildiğinde ve sen izin verdiğinde, ekrandaki altyazıyı okumak için kullanılır. Görüntü kaydedilmez.
 - **Üstte gösterme:** Türkçe yazıyı oyunun üstünde göstermek için.
@@ -102,6 +115,9 @@ players learn English. It has no accounts, no ads, no analytics of its own and n
   Gemini, subtitle text plus the chosen game's names and terms is sent to Google's Gemini API; Google may use text
   sent with free keys under its own terms. The key stays on the phone. A "Laptop" option sends text only to the
   user's own computer on the home network.
+- **Dubbing (off by default):** "Cihazın sesi" reads the Turkish aloud with the device's own text-to-speech engine;
+  if its Turkish voice is not downloaded, that engine may send the text to its own server. "Google sesi" sends only
+  the Turkish text of spoken lines to Google's speech model with the user's own Gemini key, and gets the audio back.
 - **Permissions:** network, notifications and drawing over other apps. The Google Play build never records the
   screen; other builds record it only when the user picks "Ekrandan oku". To open Efelingo on the user's TV and let
   it draw over the game, the phone uses the TV's network debugging only after the user allows it on the TV.
