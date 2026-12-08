@@ -35,7 +35,8 @@ object GameEnglish {
 
 /**
  * Safe fixes to the Turkish of the on-device machine: no space before punctuation, the source's "!", "?", "…" end is
- * kept, quotes as in the source; when the line talks with "sen", known polite orders become "sen" orders.
+ * kept, quotes as in the source; an order the machine gave as an infinitive ("Beklemek!") becomes an order again;
+ * when the line talks with "sen", known polite orders become "sen" orders.
  */
 object TurkishPostEdit {
     private val turkish = Locale("tr", "TR")
@@ -48,7 +49,96 @@ object TurkishPostEdit {
         var text = quotes(source, translation)
         text = spaceBeforePunctuation.replace(text, "")
         text = repeatedSpaces.replace(text, " ").trim()
+        text = orders(source, text)
         return ending(source, text)
+    }
+
+    /** Who an English sentence tells to do something: nobody, "you" ("Wait!") or "us" ("Let's go!"). */
+    internal enum class Order { NONE, YOU, US }
+
+    /** Verbs an English order starts with in games. */
+    private val orderVerbs = setOf(
+        "go", "come", "run", "wait", "stop", "look", "listen", "watch", "get", "take", "give", "bring", "hold", "keep",
+        "follow", "move", "help", "stay", "find", "use", "open", "close", "shut", "press", "push", "pull", "hurry",
+        "climb", "jump", "fight", "kill", "attack", "defend", "protect", "leave", "let", "tell", "say", "try", "grab",
+        "hide", "duck", "shoot", "fire", "check", "see", "show", "make", "do", "put", "turn", "sit", "stand", "rest",
+        "eat", "drink", "think", "remember", "forget", "trust", "believe", "catch", "throw", "cut", "break", "save",
+        "search", "explore", "collect", "talk", "speak", "call", "ask", "answer", "be", "calm", "relax", "breathe",
+        "focus", "mind", "pick", "drop", "lead", "return", "head", "meet", "destroy", "escape", "retreat", "charge",
+        "cover", "aim", "reload", "wake", "sleep", "finish", "start", "begin", "continue", "hang", "clear", "step",
+        "back", "carry", "lift", "release", "enter", "exit", "kneel", "swim", "dive", "fly", "land", "ride", "drive",
+        "read", "write", "play", "pay", "buy", "sell", "choose", "prepare", "feed", "burn", "dig", "build", "fix",
+        "repair", "heal", "survive", "hit", "strike", "block", "dodge", "roll", "sprint", "crouch", "sneak", "quit",
+        "end", "forgive", "have", "learn", "fall", "knock", "light", "load", "mark", "send", "set", "sing", "spread",
+        "stick", "kick", "lock", "unlock",
+    )
+    /** Said before an order ("Please wait", "Hey, run"); passed over. */
+    private val beforeOrder = setOf(
+        "please", "just", "now", "quick", "quickly", "hey", "oh", "okay", "ok", "so", "then", "and", "alright", "well",
+        "guys", "everyone", "everybody", "kid", "boy",
+    )
+    /** A short line starting with these says who does something or what something is: no order. */
+    private val notOrder = setOf(
+        "i", "you", "he", "she", "it", "we", "they", "the", "a", "an", "my", "your", "his", "her", "its", "our", "their",
+        "this", "that", "these", "those", "to", "there", "here", "what", "who", "why", "how", "when", "where", "is",
+        "are", "was", "were", "not", "no", "yes", "i'm", "you're", "we're", "they're", "he's", "she's", "it's", "that's",
+        "there's", "i'll", "you'll", "we'll", "they'll", "i've", "you've", "we've", "all", "some", "any", "every", "one",
+    )
+    private val letsAnywhere = Regex("(?<![\\p{L}])let(?:'s| us)(?![\\p{L}])")
+    private val sentenceEnd = Regex("[.!?…]")
+    private val lettersOnly = Regex("^[^\\p{L}]+|[^\\p{L}]+$")
+
+    /** Is [source] an order, and to whom. */
+    internal fun order(source: String): Order {
+        val raw = source.replace('’', '\'').trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val words = raw.map { lettersOnly.replace(it, "") }
+        var i = 0
+        // a called name ("Cal, wait") and words said before the order ("Please wait") are passed over
+        while (i < words.size - 1) {
+            val word = words[i]
+            val lower = word.lowercase(Locale.ROOT)
+            val called = raw[i].trimEnd('"', '\'', '”', ')').endsWith(",") && word.firstOrNull()?.isUpperCase() == true &&
+                lower !in orderVerbs && lower !in notOrder
+            if (lower in beforeOrder || called) i++ else break
+        }
+        val first = words.getOrNull(i)?.lowercase(Locale.ROOT) ?: return Order.NONE
+        val next = words.getOrNull(i + 1)?.lowercase(Locale.ROOT)
+        if (first == "let's" || (first == "let" && next == "us")) return Order.US
+        val you = first == "don't" || first == "dont" || first == "never" || (first == "do" && next == "not") ||
+            first in orderVerbs ||
+            // a short prompt with no end mark: "Meditate", "Hold to skip"
+            (words.size <= 4 && !sentenceEnd.containsMatchIn(source) && first !in notOrder && !first.endsWith("ing") &&
+                first.all { it.isLetter() })
+        if (!you) return Order.NONE
+        return if (letsAnywhere.containsMatchIn(source.replace('’', '\'').lowercase(Locale.ROOT))) Order.US else Order.YOU
+    }
+
+    /** An infinitive at the end of a part of the sentence: before punctuation or at the very end. */
+    private val infinitive = Regex("(?<![\\p{L}])(\\p{L}+?)(m[ae]k)(?=\\s*(?:[,.!?;:…\"'”’)»]|$))", RegexOption.IGNORE_CASE)
+    /** Words ending like an infinitive that are things. */
+    private val things = setOf("ekmek", "emek", "parmak", "ırmak", "çakmak", "kaymak", "tokmak", "damak", "yamak")
+    private val vowels = "aıoueiöüâîû"
+
+    /** In an order, the infinitives ending a part become the order: "Beklemek!" → "Bekle!", with "let's" "Bekleyelim!". */
+    internal fun orders(source: String, translation: String): String {
+        val order = order(source)
+        if (order == Order.NONE) return translation
+        return infinitive.replace(translation) { match ->
+            val stem = match.groupValues[1]
+            if (match.value.lowercase(turkish) in things) match.value
+            else if (order == Order.YOU) stem
+            else us(stem)
+        }
+    }
+
+    /** "Let us" of a verb stem: "git" → "gidelim", "yap" → "yapalım", "bekle" → "bekleyelim". */
+    private fun us(stem: String): String {
+        val lower = stem.lowercase(turkish)
+        // these few stems soften their last t before a vowel
+        val base = if (lower in setOf("git", "et", "tat", "güt")) stem.dropLast(1) + (if (stem.last().isUpperCase()) "D" else "d") else stem
+        val back = (lower.lastOrNull { it in vowels } ?: 'e') in "aıouâû"
+        val suffix = (if (lower.last() in vowels) "y" else "") + if (back) "alım" else "elim"
+        return base + if (stem.length > 1 && stem.none { it.isLowerCase() }) suffix.uppercase(turkish) else suffix
     }
 
     /** When the source ends in an exclamation, question or ellipsis and the translation in another end, the source's goes. */
