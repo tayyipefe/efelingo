@@ -31,6 +31,9 @@ object Reminder {
         else "Bugün $left kelime bil, serin başlasın."
     }
 
+    /** Asked once, when the day's goal is first met and the reminder is still off. */
+    fun offer(on: Boolean, asked: Boolean): Boolean = !on && !asked
+
     /** How late Android may ring it to save the battery; a repeating alarm could slip up to 18 hours. */
     const val WINDOW = 60 * 60_000L
 
@@ -47,6 +50,7 @@ object Reminder {
 /** Rings in the evening: tells the streak when today's goal is not met yet. */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
+        StreakWidget.update(context)
         if (!Settings(context).remind) return
         Reminder.schedule(context, true)
         val text = Reminder.text(Progress.of(context).today()) ?: return
@@ -62,5 +66,13 @@ class ReminderReceiver : BroadcastReceiver() {
             .setAutoCancel(true)
             .build()
         runCatching { manager.notify(3, note) }
+    }
+}
+
+/** The phone started again, its time changed or Efelingo was updated: Android forgot the alarm, so it is set again. */
+class RestartReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        if (Settings(context).remind) Reminder.schedule(context, true)
+        StreakWidget.update(context)
     }
 }

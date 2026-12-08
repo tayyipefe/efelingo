@@ -33,6 +33,8 @@ class Settings(private val context: Context) {
     var dimOnStart: Boolean get() = prefs.getBoolean("dimOnStart", true); set(v) = prefs.edit().putBoolean("dimOnStart", v).apply()
     /** The evening reminder of the Öğren page; off until the player turns it on. */
     var remind: Boolean get() = prefs.getBoolean("remind", false); set(v) = prefs.edit().putBoolean("remind", v).apply()
+    /** Whether the player was asked once, at the first goal met, if the evening reminder may come. */
+    var remindAsked: Boolean get() = prefs.getBoolean("remind_asked", false); set(v) = prefs.edit().putBoolean("remind_asked", v).apply()
     /** Dublaj: off | device | gemini (DubText); the Turkish of spoken lines read aloud. */
     var dub: String get() = text("dub", DubText.OFF); set(v) = put("dub", v)
     /** normal | fast | faster; "Hızlı" chosen in 2.0 or 2.1 (dubFast) stays fast. */

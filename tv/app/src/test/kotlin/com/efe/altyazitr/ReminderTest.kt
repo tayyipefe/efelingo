@@ -27,6 +27,12 @@ class ReminderTest {
         assertTrue(text, "8 kelime" in text)
     }
 
+    @Test fun theReminderIsOfferedOnceWhenItIsOff() {
+        assertTrue(Reminder.offer(on = false, asked = false))
+        assertTrue(!Reminder.offer(on = false, asked = true))
+        assertTrue(!Reminder.offer(on = true, asked = false))
+    }
+
     @Test fun withoutAStreakItInvitesToStartOne() {
         val text = Reminder.text(Progress.Today(right = 0, goal = 5, streak = 0, best = 0, freezes = 0, xp = 0))!!
         assertTrue(text, "5 kelime" in text)

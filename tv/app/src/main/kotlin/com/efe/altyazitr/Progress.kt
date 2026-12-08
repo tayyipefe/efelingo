@@ -29,8 +29,16 @@ class Progress(
     private var freezes = 0
     private var lastMet: Long? = null
     private var goalNow = GOALS[1]
+    private val kept = LinkedHashSet<String>()
 
     init { load() }
+
+    /** The badges earned so far; once earned, a badge is not taken back. */
+    @Synchronized fun badges(): Set<String> = kept.toSet()
+
+    @Synchronized fun keep(ids: List<String>) {
+        if (kept.addAll(ids)) save()
+    }
 
     /** Right answers a day asks for: 5, 10 or 20; any other number is not taken. */
     var goal: Int
@@ -74,6 +82,7 @@ class Progress(
         best = 0
         freezes = 0
         lastMet = null
+        kept.clear()
         file?.delete()
     }
 
@@ -109,6 +118,7 @@ class Progress(
             best = all.optInt("best")
             freezes = all.optInt("freezes")
             lastMet = if (all.has("last")) all.getLong("last") else null
+            all.optJSONArray("badges")?.let { list -> for (n in 0 until list.length()) kept += list.getString(n) }
             val saved = all.optJSONObject("days") ?: JSONObject()
             for (key in saved.keys()) {
                 val a = saved.getJSONArray(key)
@@ -116,7 +126,7 @@ class Progress(
             }
         }.onFailure {
             // a broken file is started again rather than stopping the app
-            days.clear(); streak = 0; best = 0; freezes = 0; lastMet = null
+            days.clear(); streak = 0; best = 0; freezes = 0; lastMet = null; kept.clear()
         }
     }
 
@@ -124,6 +134,7 @@ class Progress(
         val target = file ?: return
         val all = JSONObject().put("goal", goalNow).put("streak", streak).put("best", best).put("freezes", freezes)
         lastMet?.let { all.put("last", it) }
+        if (kept.isNotEmpty()) all.put("badges", JSONArray(kept.toList()))
         all.put("days", JSONObject().apply {
             for ((day, d) in days) put(day.toString(), JSONArray(listOf(d.answered, d.right, d.xp, d.learned, if (d.met) 1 else 0)))
         })

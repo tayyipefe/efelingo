@@ -30,6 +30,8 @@ class LessonView(
     private val progress: Progress,
     quizFirst: Boolean,
     private val done: () -> Unit,
+    /** The day's goal was met just now. */
+    private val goalMet: () -> Unit = {},
 ) : View(context) {
     private var quizzing = quizFirst
     private var index = book.lines().size - 1
@@ -58,7 +60,7 @@ class LessonView(
     private var flash = -1
     private var matchStart = 0L
     private var matchSeconds = -1
-    /** Said in green when the daily goal was just met. */
+    /** Said in green when the daily goal was just met or a badge was earned. */
     private var cheer = ""
 
     private var voice: TextToSpeech? = null
@@ -462,15 +464,24 @@ class LessonView(
         invalidate()
     }
 
-    /** Points and the day's goal; a goal met just now is cheered. */
+    /** Points and the day's goal; a goal met just now and a new badge are cheered. */
     private fun score(learned: Boolean, good: Boolean) {
         val before = progress.goalMetToday()
         progress.answered(good, learned)
-        if (!before && progress.goalMetToday()) {
-            val said = "Günlük hedef tamam! Seri: ${progress.today().streak} gün"
+        val goal = !before && progress.goalMetToday()
+        val tally = book.tally()
+        val fresh = Badges.fresh(Badges.Stats(progress.today().best, tally.learned, tally.words), progress.badges())
+        if (fresh.isNotEmpty()) progress.keep(fresh.map { it.id })
+        val said = listOfNotNull(
+            if (goal) "Günlük hedef tamam! Seri: ${progress.today().streak} gün." else null,
+            if (fresh.isNotEmpty()) LearnText.cheer(fresh) else null,
+        ).joinToString("  ")
+        if (said.isNotEmpty()) {
             cheer = said
             postDelayed({ if (cheer == said) { cheer = ""; invalidate() } }, 5000)
         }
+        StreakWidget.update(context)
+        if (goal) goalMet()
     }
 
     private fun choose(n: Int) {

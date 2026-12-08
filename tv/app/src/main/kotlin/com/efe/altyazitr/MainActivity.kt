@@ -383,7 +383,7 @@ class MainActivity : Activity() {
 
     private fun openLesson(quizFirst: Boolean) {
         if (lesson != null || isTelevision) return
-        lesson = LessonView(this, LessonBook.of(this), words(), Progress.of(this), quizFirst, ::closeLesson).also {
+        lesson = LessonView(this, LessonBook.of(this), words(), Progress.of(this), quizFirst, ::closeLesson, ::offerReminder).also {
             root.addView(it, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             it.requestFocus()
         }
@@ -424,16 +424,69 @@ class MainActivity : Activity() {
     /** The evening reminder; Android 13 and later ask whether Efelingo may show it. */
     private fun remind(on: Boolean) {
         settings.remind = on
+        settings.remindAsked = true
         Reminder.schedule(this, on)
         if (on && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), ASK_REMIND)
         toast(if (on) "Hedefin tamam değilse akşam 8'de hatırlatırım" else "Hatırlatma kapalı")
     }
 
+    /** Asked once, the first time the day's goal is met while the evening reminder is off. */
+    private fun offerReminder() {
+        if (!Reminder.offer(settings.remind, settings.remindAsked)) return
+        settings.remindAsked = true
+        AlertDialog.Builder(this)
+            .setTitle("Serin başladı")
+            .setMessage("Serini korumak için her akşam 8'de hatırlatayım mı? O günün hedefini bitirdiysen hiçbir şey demem. Öğren sayfasından istediğin zaman kapatabilirsin.")
+            .setPositiveButton("Hatırlat") { _, _ -> remind(true); book.invalidate() }
+            .setNegativeButton("Gerek yok", null).show()
+    }
+
     private fun clearLessons() {
-        AlertDialog.Builder(this).setMessage("Öğren defterindeki bütün cümleler, kelimeler, seri ve puanlar silinsin mi? Geri alınamaz.")
-            .setPositiveButton("Sil") { _, _ -> LessonBook.of(this).clear(); Progress.of(this).clear(); toast("Defter silindi"); book.invalidate() }
+        AlertDialog.Builder(this).setMessage("Öğren defterindeki bütün cümleler, kelimeler, seri, puanlar ve rozetler silinsin mi? Geri alınamaz.")
+            .setPositiveButton("Sil") { _, _ ->
+                LessonBook.of(this).clear(); Progress.of(this).clear(); StreakWidget.update(this); toast("Defter silindi"); book.invalidate()
+            }
             .setNegativeButton("Vazgeç", null).show()
+    }
+
+    /** Phones whose home screen lets an app put a box on it; others add it by holding the home screen. */
+    private fun canPinStreak(): Boolean = !isTelevision &&
+        runCatching { getSystemService(android.appwidget.AppWidgetManager::class.java)?.isRequestPinAppWidgetSupported == true }.getOrDefault(false)
+
+    private fun pinStreak() {
+        val manager = getSystemService(android.appwidget.AppWidgetManager::class.java) ?: return
+        val asked = runCatching { manager.requestPinAppWidget(android.content.ComponentName(this, StreakWidget::class.java), null, null) }.getOrDefault(false)
+        if (!asked) toast("Ana ekranda boş bir yere basılı tut › Widget'lar › Efelingo")
+    }
+
+    private fun badgeStats(): Badges.Stats =
+        LessonBook.of(this).tally().let { Badges.Stats(Progress.of(this).today().best, it.learned, it.words) }
+
+    /** The badges, one line for each kind: earned ones in gold, the ones to come in pencil. */
+    private fun drawBadges(c: android.graphics.Canvas, area: android.graphics.RectF) {
+        val u = area.height() / BADGE_ROWS
+        val stats = badgeStats()
+        val shown = Badges.shown(stats, Progress.of(this).badges()).map { it.id }.toSet()
+        c.drawColor(Sketch.PAPER)
+        val names = mapOf(Badges.Kind.STREAK to "Seri", Badges.Kind.LEARNED to "Öğrenilen", Badges.Kind.MET to "Oyunda")
+        Badges.Kind.values().forEachIndexed { row, kind ->
+            val mid = area.top + (row * 10 + 5.5f) * u
+            val label = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { typeface = Sketch.hand; textSize = 2.8f * u; color = Sketch.PENCIL }
+            Sketch.write(c, names.getValue(kind), area.left + 2 * u, mid + u, label)
+            Badges.ALL.filter { it.kind == kind }.forEachIndexed { n, badge ->
+                val have = badge.id in shown
+                val x = area.left + 22 * u + n * 11 * u
+                val ring = android.graphics.RectF(x - 4.2f * u, mid - 4.2f * u, x + 4.2f * u, mid + 4.2f * u)
+                if (have) c.drawOval(ring, Sketch.fill(Sketch.GOLD))
+                c.drawPath(Sketch.ring(ring, n + row * 7), Sketch.pen(if (have) Sketch.PENCIL else Sketch.FAINT, (if (have) 0.35f else 0.2f) * u))
+                val mark = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    typeface = Sketch.title; textSize = (if (badge.mark.length > 3) 2.4f else 3.2f) * u
+                    color = if (have) Sketch.BLUE else Sketch.FAINT
+                }
+                Sketch.write(c, badge.mark, x - Sketch.measure(mark, badge.mark) / 2, mid + 1.1f * u, mark)
+            }
+        }
     }
 
     /** The words with a meaning go to a file the person picks; nothing leaves the phone otherwise. */
@@ -562,8 +615,14 @@ class MainActivity : Activity() {
                 Row.Info { LearnText.today(Progress.of(this).today()) },
                 Row.Choice("Günlük hedef", Progress.GOALS.map { "$it" to "$it kelime" }, { "${Progress.of(this).goal}" }) {
                     Progress.of(this).goal = it.toInt()
+                    StreakWidget.update(this)
                 },
                 Row.Info { LearnText.week(Progress.of(this).week(), LessonBook.of(this).newWords(System.currentTimeMillis() - 7 * 86_400_000L)) },
+                Row.Info { LearnText.badges(badgeStats(), Progress.of(this).badges()) },
+                Row.Drawing(BADGE_ROWS) { c, area -> drawBadges(c, area) },
+                Row.Action("Ana ekrana ekle", { "seri kutusu" }) { pinStreak() }.onlyWhen { canPinStreak() },
+                Row.Info { "Seri kutusu ana ekranda serini ve bugünkü hedefini gösterir; dokununca kelime sınavı açılır." }
+                    .onlyWhen { canPinStreak() },
                 Row.Choice("Hatırlatma", listOf("off" to "Kapalı", "on" to "Akşam 8'de"), { if (settings.remind) "on" else "off" }) { remind(it == "on") },
                 Row.Info { frequentWords() },
                 Row.Action("Anki'ye aktar", { "${LessonBook.of(this).known()} kelime, dosyaya" }) { exportAnki() }.onlyWhen { LessonBook.of(this).known() > 0 },
@@ -1047,6 +1106,8 @@ class MainActivity : Activity() {
         const val ASK_PSN = 3
         const val ASK_ANKI = 4
         const val ASK_REMIND = 5
+        /** How tall the badges' drawing is, in the notebook's units: three lines of badges. */
+        const val BADGE_ROWS = 31f
         const val GEMINI_KEY_PAGE = "https://aistudio.google.com/apikey"
         val FIXED = setOf(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_UP,
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_POWER)

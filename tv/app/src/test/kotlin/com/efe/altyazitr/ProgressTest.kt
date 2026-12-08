@@ -118,9 +118,17 @@ class ProgressTest {
         val p = progress()
         p.goal = 5
         p.rightAnswers(5)
+        p.keep(listOf("streak-3"))
         p.clear()
         assertEquals(0, p.today().streak)
         assertEquals(0, p.today().xp)
+        assertEquals(emptySet<String>(), p.badges())
+    }
+
+    @Test fun earnedBadgesAreKeptInTheFile() {
+        val file = File.createTempFile("progress", ".json").apply { delete(); deleteOnExit() }
+        progress(file).keep(listOf("streak-3", "learned-10"))
+        assertEquals(setOf("streak-3", "learned-10"), progress(file).badges())
     }
 
     @Test fun aBrokenFileStartsAgainInsteadOfStoppingTheApp() {
