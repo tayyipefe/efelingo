@@ -4,6 +4,7 @@ from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QButtonGroup, QStackedWidget, QVBoxLayout, QWidget
 
 from . import ink, paper_book, slips
+from .cache import TranslationCache
 from .learn_views import Speaker
 from .learning import Learning
 from .left_page import LeftPage
@@ -39,7 +40,8 @@ class SettingsWindow(QWidget):
     intro_requested = Signal()
 
     def __init__(self, settings: Settings, book: Notebook, history: History, saves: Saves,
-                 records: Records | None = None, learning: Learning | None = None, speaker: Speaker | None = None):
+                 records: Records | None = None, learning: Learning | None = None, speaker: Speaker | None = None,
+                 memory: TranslationCache | None = None):
         super().__init__()
         self.settings, self.book, self.history = settings, book, history
         self.setWindowTitle(APP_NAME)
@@ -60,7 +62,7 @@ class SettingsWindow(QWidget):
         self.notebook = NotebookPage(settings, book, history)
         self.learning = learning or Learning(None, lambda text: "")
         self.learn = LearnPage(settings, self.learning, speaker or Speaker())
-        self.translation = TranslationPage(settings)
+        self.translation = TranslationPage(settings, memory)
         self.tv = TvPage(settings)
         self.saves = SavesPage(settings, saves)
         self.check = CheckPage(records or Records())
@@ -195,6 +197,8 @@ class SettingsWindow(QWidget):
             self.notebook.reload()
         if self._pages.currentWidget().isAncestorOf(self.learn):
             self.learn.refresh()
+        if self._pages.currentWidget().isAncestorOf(self.translation):
+            self.translation.show_memory()
         self.check.reload()
 
     def open_quiz(self) -> None:

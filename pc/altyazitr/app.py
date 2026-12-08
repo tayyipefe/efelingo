@@ -78,7 +78,7 @@ class AltyaziApp(QObject):
         self.records = Records()
         self.learning = Learning(APP_DIR, self._argos.translate)
         self.window = SettingsWindow(self.settings, self.book, self.history, self.saves,
-                                     self.records, self.learning, Speaker())
+                                     self.records, self.learning, Speaker(), self._cache)
         self._state = "Başlıyor"
         self._editor: PlaceEditor | None = None
         self._intro: Intro | None = None
@@ -152,7 +152,7 @@ class AltyaziApp(QObject):
             action.triggered.connect(lambda _=False, k=key: self.choose_language(k))
             languages.addAction(action)
             self._language_actions[key] = action
-        for text, what in (("Ekranın tamamını çevir (Ctrl+Alt+F)", self.translate_screen),
+        for text, what in (("Ekranı çevir (Ctrl+Alt+F)", self.translate_screen),
                            ("Son sözü göster (Ctrl+Alt+R)", self.recall),
                            ("Son konuşmayı deftere kaydet (Ctrl+Alt+K)", self.keep_sentence)):
             action = QAction(text, menu)

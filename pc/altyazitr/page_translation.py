@@ -2,6 +2,8 @@
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QFormLayout, QLabel, QPlainTextEdit
 
+from . import slips
+from .cache import TranslationCache
 from .ink import Blank, Button, Check, Choice, Lines
 from .settings import Settings
 from .window_page import Page
@@ -15,8 +17,11 @@ def _lines(field: QPlainTextEdit) -> list[str]:
 class TranslationPage(Page):
     key_requested = Signal()
 
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings, memory: TranslationCache | None = None):
         super().__init__(settings)
+        self._memory = memory
+        self.memory, self.forget = note(""), Button("Hafızayı sil")
+        self.forget.clicked.connect(self.forget_all)
         self.engine = Choice([("Gemini, bitince Qwen", "gemini"), ("Yalnız Qwen", "local"),
                               ("Yalnız Argos", "offline")])
         self.engine.changed.connect(lambda v: self._set_global("engine", v))
@@ -54,6 +59,10 @@ class TranslationPage(Page):
         form.addRow(part("Bu oyunda"))
         form.addRow("Konuşma tonu", self.tone)
         form.addRow("Çevrilmeyecek adlar", self.names)
+        if memory is not None:
+            form.addRow(part("Hafıza"))
+            form.addRow(self.memory)
+            form.addRow(self._row(self.forget))
         self.scroll(form)
         self.reload()
 
@@ -70,3 +79,23 @@ class TranslationPage(Page):
     def refresh(self) -> None:
         self.pictures.setEnabled(self.settings.data["engine"] != "offline")
         self.key_state.setText("Kayıtlı" if self.settings.gemini_key else "Girilmedi")
+        self.show_memory()
+
+    # Hafıza: what was translated once comes at once the next time -----------------------------
+    def show_memory(self) -> None:
+        if self._memory is None:
+            self.memory.hide()
+            self.forget.hide()
+            return
+        count = self._memory.count()
+        self.memory.setText("Hafıza boş. Çevrilen her yazı bu bilgisayarda saklanır, bir daha anında gelir."
+                            if count == 0 else
+                            f"Hafızada {count} çeviri var. Hepsi bu bilgisayarda; aynısı bir daha anında gelir.")
+        self.forget.setVisible(count > 0)
+
+    def forget_all(self) -> None:
+        if self._memory is not None and slips.ask_yes(
+                self, "Hafızadaki bütün çeviriler silinsin mi? Öğren defteri ve oyun paketleri kalır. "
+                      "Geri alınamaz."):
+            self._memory.clear()
+            self.show_memory()

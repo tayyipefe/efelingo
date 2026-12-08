@@ -10,13 +10,12 @@ from collections import Counter, defaultdict
 from difflib import SequenceMatcher, get_close_matches
 from pathlib import Path
 
-from .cache import TranslationCache
+from .cache import SHELF, TranslationCache
 from .language import english_share
 from .log import get_logger
 from .patch_texts import PatchTexts, behind_label
 
 SHIPPED = Path(__file__).resolve().parent.parent / "packs"
-SHELF = "#paket"             # learned lines, kept in the translation cache
 CANDIDATES = 12
 MARGIN = 0.05                # a second line that fits nearly as well makes it a guess
 MIN_PART = 18                # letters of a part that may stand for a longer line
