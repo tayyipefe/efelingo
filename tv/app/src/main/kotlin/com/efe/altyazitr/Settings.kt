@@ -31,6 +31,8 @@ class Settings(private val context: Context) {
     var english: Boolean get() = prefs.getBoolean("english", false); set(v) = prefs.edit().putBoolean("english", v).apply()
     /** In "Okuyucu" the phone's screen turns black when the PS5's picture first comes. */
     var dimOnStart: Boolean get() = prefs.getBoolean("dimOnStart", true); set(v) = prefs.edit().putBoolean("dimOnStart", v).apply()
+    /** The evening reminder of the Öğren page; off until the player turns it on. */
+    var remind: Boolean get() = prefs.getBoolean("remind", false); set(v) = prefs.edit().putBoolean("remind", v).apply()
     var size: Int get() = prefs.getInt("size", 100); set(v) = prefs.edit().putInt("size", v).apply()
     /** The colours of the Turkish in its dark box (see TalkColors); the notebook paper keeps its own pens. */
     var textColor: String get() = text("textColor", TalkColors.TEXT); set(v) = put("textColor", v)

@@ -54,6 +54,10 @@
             android:exported="false"
             android:screenOrientation="sensorLandscape" />
 
+        <!-- the evening reminder of the Öğren page, only when the player turned it on -->
+        <receiver
+            android:name=".ReminderReceiver"
+            android:exported="false" />
         <service
             android:name=".EyeService"
             android:exported="false"

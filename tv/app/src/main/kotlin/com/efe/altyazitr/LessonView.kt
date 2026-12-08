@@ -18,13 +18,16 @@ import kotlin.random.Random
 
 /**
  * The Öğren page on the whole screen. "Oku" shows the game's lines one by one, each English word with its Turkish
- * meaning under it, and reads them aloud; "Sına" asks the words, as flash cards with four answers.
+ * meaning under it, and reads them aloud; "Sına" asks the words in turns of exercises (see [Drill]): flash cards with
+ * four answers, a word heard but not shown, and five words to match with their meanings. Right answers give points
+ * and count toward the daily goal and the streak ([Progress]).
  */
 @SuppressLint("ViewConstructor")
 class LessonView(
     context: Context,
     private val book: LessonBook,
     private val dictionary: Dictionary,
+    private val progress: Progress,
     quizFirst: Boolean,
     private val done: () -> Unit,
 ) : View(context) {
@@ -41,6 +44,22 @@ class LessonView(
     private var wrong = 0
     private val recent = ArrayDeque<String>()
     private val random = Random(System.nanoTime())
+
+    /** The kind of the exercise shown, and how many were shown in this sitting. */
+    private var kind = Drill.Kind.CARD
+    private var drills = 0
+    /** Matching: the words and meanings, their order on each side, and how the matching goes. */
+    private var match: List<Pair<String, String>>? = null
+    private var leftSide: List<Int> = emptyList()
+    private var rightSide: List<Int> = emptyList()
+    private val matched = HashSet<Int>()
+    private val missed = HashSet<Int>()
+    private var selected = -1
+    private var flash = -1
+    private var matchStart = 0L
+    private var matchSeconds = -1
+    /** Said in green when the daily goal was just met. */
+    private var cheer = ""
 
     private var voice: TextToSpeech? = null
     private var voiceOk = false
@@ -193,24 +212,39 @@ class LessonView(
         val now = quiz
         val score = ink(2.6f, Sketch.FAINT)
         val tally = book.tally()
-        Sketch.write(c, "Bu sefer $right doğru, $wrong yanlış.   Öğrenilen kelime: ${tally.learned} / ${tally.words}", area.left, area.top + 2.4f * u, score)
+        if (cheer.isNotEmpty()) Sketch.write(c, cheer, area.left, area.top + 2.4f * u, ink(2.8f, Sketch.GREEN, true))
+        else Sketch.write(c, "Bu sefer $right doğru, $wrong yanlış.   Öğrenilen kelime: ${tally.learned} / ${tally.words}", area.left, area.top + 2.4f * u, score)
+        drawGoal(c, area)
+        match?.let { drawMatch(c, area, it); return }
         if (now == null) {
             center(c, "Sınav için en az 4 kelimenin anlamı gerekli.", area.centerY() - 4 * u, ink(4f, Sketch.BLUE, true))
             center(c, dictionaryNote() ?: "Oyun oynadıkça kelimeler gelir; anlamları telefonda bulunur.", area.centerY() + 3 * u, ink(2.9f, Sketch.FAINT), area.width())
             return
         }
-        center(c, "Bu kelime ne demek?", area.top + 7.5f * u, ink(3f, Sketch.FAINT))
+        val hidden = kind == Drill.Kind.LISTEN && chosen < 0
+        center(c, if (kind == Drill.Kind.LISTEN) "Dinle: bu kelime ne demek?" else "Bu kelime ne demek?", area.top + 7.5f * u, ink(3f, Sketch.FAINT))
         val big = ink(8.5f, Sketch.BLUE, true)
         val wordY = area.top + 17.5f * u
-        val wordW = Sketch.measure(big, now.word)
-        Sketch.write(c, now.word, area.centerX() - wordW / 2, wordY, big)
-        val ear = RectF(area.centerX() + wordW / 2 + 3 * u, wordY - 6 * u, area.centerX() + wordW / 2 + 10 * u, wordY + u)
-        speaker(c, ear)
-        spots += ear to { say(now.word) }
+        if (hidden) {
+            // only the voice: a big button that says the word again
+            val ear = RectF(area.centerX() - 16 * u, wordY - 7 * u, area.centerX() + 16 * u, wordY + 2 * u)
+            c.drawRoundRect(ear, 1.4f * u, 1.4f * u, Sketch.fill(Color.parseColor("#dfe4f2")))
+            c.drawPath(Sketch.box(ear, 23, 0.25f * u), Sketch.pen(Sketch.PENCIL, 0.35f * u))
+            speaker(c, RectF(ear.left + 5 * u, ear.top, ear.left + 13 * u, ear.bottom))
+            val p = ink(4f, Sketch.BLUE, true)
+            Sketch.write(c, "Dinle", ear.left + 14 * u, ear.centerY() - (p.ascent() + p.descent()) / 2, p)
+            spots += ear to { say(now.word) }
+        } else {
+            val wordW = Sketch.measure(big, now.word)
+            Sketch.write(c, now.word, area.centerX() - wordW / 2, wordY, big)
+            val ear = RectF(area.centerX() + wordW / 2 + 3 * u, wordY - 6 * u, area.centerX() + wordW / 2 + 10 * u, wordY + u)
+            speaker(c, ear)
+            spots += ear to { say(now.word) }
+        }
 
-        // the line it came from, the word marked in it
+        // the line it came from, the word marked in it; not while the word is only heard, it would tell it
         val p = ink(3f, Sketch.PENCIL)
-        val line = TalkPainter.wrap(now.line.english, p, area.width() - 10 * u).take(2)
+        val line = if (hidden) emptyList() else TalkPainter.wrap(now.line.english, p, area.width() - 10 * u).take(2)
         var y = area.top + 25.5f * u
         for (part in line) {
             val x = area.centerX() - Sketch.measure(p, part) / 2
@@ -252,6 +286,66 @@ class LessonView(
             val verdict = if (good) "Doğru!" else "Doğrusu: ${now.options[now.answer]}"
             val p2 = ink(4f, if (good) Sketch.GREEN else Sketch.RED, true)
             Sketch.write(c, verdict, area.left + 12 * u, area.top + 71.5f * u, p2)
+            val next = RectF(area.right - 40 * u, area.top + 65 * u, area.right - 12 * u, area.top + 73.5f * u)
+            button(c, next, "Sıradaki", Sketch.MARKER, 3) { nextQuiz() }
+        }
+    }
+
+    /** The streak and today's goal at the top right, with a bar that fills toward the goal. */
+    private fun drawGoal(c: Canvas, area: RectF) {
+        val today = progress.today()
+        val p = ink(2.6f, Sketch.FAINT)
+        val text = (if (today.streak > 0) "Seri: ${today.streak} gün   " else "") + "Bugün: ${today.right} / ${today.goal}"
+        val bar = RectF(area.right - 24 * u, area.top + 0.6f * u, area.right, area.top + 2.6f * u)
+        Sketch.write(c, text, bar.left - 2 * u - Sketch.measure(p, text), area.top + 2.4f * u, p)
+        val full = minOf(1f, today.right.toFloat() / today.goal)
+        if (full > 0) c.drawRoundRect(RectF(bar.left, bar.top, bar.left + bar.width() * full, bar.bottom), u, u,
+            Sketch.fill(if (full >= 1f) Color.parseColor("#7fcf8c") else Sketch.MARKER))
+        c.drawPath(Sketch.box(bar, 5, 0.15f * u), Sketch.pen(Sketch.PENCIL, 0.25f * u))
+    }
+
+    /** Five English words on the left, their meanings mixed on the right: a word, then its meaning. */
+    private fun drawMatch(c: Canvas, area: RectF, pairs: List<Pair<String, String>>) {
+        center(c, "Eşleştir: kelimeye, sonra Türkçesine dokun.", area.top + 7.5f * u, ink(3f, Sketch.FAINT))
+        val running = matchSeconds < 0
+        val seconds = if (running) ((System.currentTimeMillis() - matchStart) / 1000).toInt() else matchSeconds
+        val clock = ink(3f, Sketch.PENCIL)
+        Sketch.write(c, "$seconds sn", area.right - 12 * u - Sketch.measure(clock, "$seconds sn"), area.top + 7.5f * u, clock)
+        if (running) postInvalidateDelayed(1000)
+
+        val gap = 2.2f * u
+        val h = 8.6f * u
+        val half = (area.width() - 24 * u - 4 * u) / 2
+        fun cell(r: RectF, text: String, fill: Int, line: Int, seed: Int, bold: Boolean) {
+            c.drawRoundRect(r, 1.4f * u, 1.4f * u, Sketch.fill(fill))
+            c.drawPath(Sketch.box(r, seed, 0.25f * u), Sketch.pen(line, 0.35f * u))
+            val t = ink(3.8f, if (bold) Sketch.BLUE else Sketch.PENCIL, bold)
+            var shown = text
+            while (Sketch.measure(t, shown) > r.width() - 4 * u && shown.length > 3) shown = shown.dropLast(2) + "…"
+            Sketch.write(c, shown, r.centerX() - Sketch.measure(t, shown) / 2, r.centerY() - (t.ascent() + t.descent()) / 2, t)
+        }
+        val green = Color.parseColor("#c9efcf")
+        leftSide.forEachIndexed { row, n ->
+            val top = area.top + 11 * u + row * (h + gap)
+            val r = RectF(area.left + 12 * u, top, area.left + 12 * u + half, top + h)
+            val done = n in matched
+            cell(r, pairs[n].first, when { done -> green; n == selected -> Color.parseColor("#e6ecfb"); else -> Sketch.PAPER },
+                if (n == selected) Sketch.RED else Sketch.PENCIL, row + 31, bold = true)
+            if (!done) spots += r to { selected = n; say(pairs[n].first); invalidate() }
+        }
+        rightSide.forEachIndexed { row, n ->
+            val top = area.top + 11 * u + row * (h + gap)
+            val r = RectF(area.right - 12 * u - half, top, area.right - 12 * u, top + h)
+            val done = n in matched
+            cell(r, pairs[n].second, when { done -> green; n == flash -> Color.parseColor("#ffd2cc"); else -> Sketch.PAPER },
+                Sketch.PENCIL, row + 41, bold = false)
+            if (!done) spots += r to { pickMeaning(n) }
+        }
+
+        if (!running) {
+            val first = pairs.size - missed.size
+            val p2 = ink(4f, Sketch.GREEN, true)
+            Sketch.write(c, "Bitti! $seconds saniye, $first / ${pairs.size} ilk seferde.", area.left + 12 * u, area.top + 71.5f * u, p2)
             val next = RectF(area.right - 40 * u, area.top + 65 * u, area.right - 12 * u, area.top + 73.5f * u)
             button(c, next, "Sıradaki", Sketch.MARKER, 3) { nextQuiz() }
         }
@@ -319,10 +413,64 @@ class LessonView(
 
     private fun nextQuiz() {
         dictionary.want(book.undefined(30))
-        quiz = book.quiz(random, recent.toSet())
+        val pairs = book.pairs(random)
+        kind = Drill.kind(drills++, voiceOk, pairs != null)
+        match = null
+        // the card answered before must not move on by itself over the matching that follows it
+        quiz = null
         chosen = -1
-        quiz?.let { recent.addLast(it.word); while (recent.size > 3) recent.removeFirst() }
+        if (kind == Drill.Kind.MATCH && pairs != null) { startMatch(pairs); return }
+        quiz = book.quiz(random, recent.toSet())
+        quiz?.let { asked ->
+            recent.addLast(asked.word); while (recent.size > 3) recent.removeFirst()
+            if (kind == Drill.Kind.LISTEN) postDelayed({ if (quiz === asked && chosen < 0) say(asked.word) }, 350)
+        }
         invalidate()
+    }
+
+    private fun startMatch(pairs: List<Pair<String, String>>) {
+        match = pairs
+        leftSide = pairs.indices.shuffled(random)
+        rightSide = pairs.indices.shuffled(random)
+        matched.clear()
+        missed.clear()
+        selected = -1
+        flash = -1
+        matchStart = System.currentTimeMillis()
+        matchSeconds = -1
+        invalidate()
+    }
+
+    /** A meaning was touched: right for the chosen word, it is matched; wrong, that word counts as missed. */
+    private fun pickMeaning(n: Int) {
+        val pairs = match ?: return
+        if (selected < 0) { note = "Önce soldan bir kelime seç."; invalidate(); return }
+        note = ""
+        if (n == selected) {
+            matched += n
+            val firstTry = n !in missed
+            if (firstTry) right++
+            score(book.answer(pairs[n].first, firstTry), firstTry)
+            selected = -1
+            if (matched.size == pairs.size) matchSeconds = ((System.currentTimeMillis() - matchStart) / 1000).toInt()
+        } else {
+            missed += selected
+            wrong++
+            flash = n
+            postDelayed({ if (flash == n) { flash = -1; invalidate() } }, 600)
+        }
+        invalidate()
+    }
+
+    /** Points and the day's goal; a goal met just now is cheered. */
+    private fun score(learned: Boolean, good: Boolean) {
+        val before = progress.goalMetToday()
+        progress.answered(good, learned)
+        if (!before && progress.goalMetToday()) {
+            val said = "Günlük hedef tamam! Seri: ${progress.today().streak} gün"
+            cheer = said
+            postDelayed({ if (cheer == said) { cheer = ""; invalidate() } }, 5000)
+        }
     }
 
     private fun choose(n: Int) {
@@ -331,7 +479,7 @@ class LessonView(
         chosen = n
         val good = n == now.answer
         if (good) right++ else wrong++
-        book.answer(now.word, good)
+        score(book.answer(now.word, good), good)
         say(now.word)
         if (good) postDelayed({ if (quiz === now) nextQuiz() }, 1400)
         invalidate()
@@ -346,7 +494,7 @@ class LessonView(
 
     /** New meanings came from the dictionary. */
     fun refresh() {
-        if (quizzing && quiz == null) nextQuiz() else invalidate()
+        if (quizzing && quiz == null && match == null) nextQuiz() else invalidate()
     }
 
     override fun onDetachedFromWindow() {
@@ -378,6 +526,7 @@ class LessonView(
         if (code !in KEYS) return false
         if (event.action != KeyEvent.ACTION_DOWN) return true
         when {
+            quizzing && match != null -> if (matchSeconds >= 0 && code in setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER)) nextQuiz()
             quizzing && chosen >= 0 && code in setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER) -> nextQuiz()
             quizzing && chosen < 0 && code in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_4 -> choose(code - KeyEvent.KEYCODE_1)
             !quizzing && code == KeyEvent.KEYCODE_DPAD_LEFT -> showLine(index - 1)

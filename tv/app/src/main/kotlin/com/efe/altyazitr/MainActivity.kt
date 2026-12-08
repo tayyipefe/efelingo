@@ -82,9 +82,11 @@ class MainActivity : Activity() {
         setContentView(root)
         book.requestFocus()
         if (saved == null) playFilm()
+        if (!isTelevision && settings.remind) Reminder.schedule(this, true)     // set again: Android forgets it after a restart
         when (intent.getStringExtra("open")) {
             "start" -> book.post { if (!playing()) toggle() }
             "demo" -> startActivity(Intent(this, DemoActivity::class.java))
+            "quiz" -> book.post { openLesson(quizFirst = true) }
         }
         intent.getIntExtra("page", -1).takeIf { it >= 0 }?.let { film?.let(root::removeView); film = null; book.openPage(it) }
     }
@@ -96,6 +98,7 @@ class MainActivity : Activity() {
         if (intent.action == Intent.ACTION_MAIN || intent.getStringExtra("open") == "film") playFilm()
         // the phone opened Efelingo here while it waited in the background: BAŞLAT is pressed as on a first opening
         if (intent.getStringExtra("open") == "start") book.post { if (!playing()) toggle() }
+        if (intent.getStringExtra("open") == "quiz") book.post { openLesson(quizFirst = true) }
     }
 
     private fun playFilm() {
@@ -378,7 +381,7 @@ class MainActivity : Activity() {
 
     private fun openLesson(quizFirst: Boolean) {
         if (lesson != null || isTelevision) return
-        lesson = LessonView(this, LessonBook.of(this), words(), quizFirst, ::closeLesson).also {
+        lesson = LessonView(this, LessonBook.of(this), words(), Progress.of(this), quizFirst, ::closeLesson).also {
             root.addView(it, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             it.requestFocus()
         }
@@ -416,9 +419,18 @@ class MainActivity : Activity() {
         return "En çok geçenler: " + top.joinToString(", ") { (word, _) -> book.meaning(word)?.let { "$word ($it)" } ?: word }
     }
 
+    /** The evening reminder; Android 13 and later ask whether Efelingo may show it. */
+    private fun remind(on: Boolean) {
+        settings.remind = on
+        Reminder.schedule(this, on)
+        if (on && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), ASK_REMIND)
+        toast(if (on) "Hedefin tamam değilse akşam 8'de hatırlatırım" else "Hatırlatma kapalı")
+    }
+
     private fun clearLessons() {
-        AlertDialog.Builder(this).setMessage("Öğren defterindeki bütün cümleler ve kelimeler silinsin mi? Geri alınamaz.")
-            .setPositiveButton("Sil") { _, _ -> LessonBook.of(this).clear(); toast("Defter silindi"); book.invalidate() }
+        AlertDialog.Builder(this).setMessage("Öğren defterindeki bütün cümleler, kelimeler, seri ve puanlar silinsin mi? Geri alınamaz.")
+            .setPositiveButton("Sil") { _, _ -> LessonBook.of(this).clear(); Progress.of(this).clear(); toast("Defter silindi"); book.invalidate() }
             .setNegativeButton("Vazgeç", null).show()
     }
 
@@ -545,6 +557,12 @@ class MainActivity : Activity() {
                 Row.Info { "Oyunda geçen her cümle bu telefondaki bir deftere yazılır, hiçbiri telefondan çıkmaz. Kelimelerin Türkçesi de telefonda bulunur." },
                 Row.Action("Kelime kelime oku", { LessonBook.of(this).tally().let { "${it.lines} cümle, ${it.words} kelime" } }) { openLesson(quizFirst = false) },
                 Row.Action("Kelime sına", { "${LessonBook.of(this).tally().learned} kelime öğrenildi" }) { openLesson(quizFirst = true) },
+                Row.Info { LearnText.today(Progress.of(this).today()) },
+                Row.Choice("Günlük hedef", Progress.GOALS.map { "$it" to "$it kelime" }, { "${Progress.of(this).goal}" }) {
+                    Progress.of(this).goal = it.toInt()
+                },
+                Row.Info { LearnText.week(Progress.of(this).week(), LessonBook.of(this).newWords(System.currentTimeMillis() - 7 * 86_400_000L)) },
+                Row.Choice("Hatırlatma", listOf("off" to "Kapalı", "on" to "Akşam 8'de"), { if (settings.remind) "on" else "off" }) { remind(it == "on") },
                 Row.Info { frequentWords() },
                 Row.Action("Anki'ye aktar", { "${LessonBook.of(this).known()} kelime, dosyaya" }) { exportAnki() }.onlyWhen { LessonBook.of(this).known() > 0 },
                 Row.Info { "Anlamı bulunan kelimeler geçtikleri cümleyle bir dosyaya yazılır; Anki'de İçe aktar ile açılır." }.onlyWhen { LessonBook.of(this).known() > 0 },
@@ -947,6 +965,7 @@ class MainActivity : Activity() {
         const val ASK_NOTE = 2
         const val ASK_PSN = 3
         const val ASK_ANKI = 4
+        const val ASK_REMIND = 5
         const val GEMINI_KEY_PAGE = "https://aistudio.google.com/apikey"
         val FIXED = setOf(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_UP,
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_POWER)

@@ -31,20 +31,24 @@ object Reminder {
         else "Bugün $left kelime bil, serin başlasın."
     }
 
-    /** Sets the daily reminder, or takes it away; Android may ring it a little later to save the battery. */
+    /** How late Android may ring it to save the battery; a repeating alarm could slip up to 18 hours. */
+    const val WINDOW = 60 * 60_000L
+
+    /** Sets the next evening's reminder, or takes it away; each ring sets the one after it. */
     fun schedule(context: Context, on: Boolean) {
         val alarms = context.getSystemService(AlarmManager::class.java) ?: return
         val ring = PendingIntent.getBroadcast(context, 7, Intent(context, ReminderReceiver::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         alarms.cancel(ring)
-        if (on) alarms.setInexactRepeating(AlarmManager.RTC, nextAt(System.currentTimeMillis(), ZoneId.systemDefault()),
-            AlarmManager.INTERVAL_DAY, ring)
+        if (on) alarms.setWindow(AlarmManager.RTC, nextAt(System.currentTimeMillis(), ZoneId.systemDefault()), WINDOW, ring)
     }
 }
 
 /** Rings in the evening: tells the streak when today's goal is not met yet. */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
+        if (!Settings(context).remind) return
+        Reminder.schedule(context, true)
         val text = Reminder.text(Progress.of(context).today()) ?: return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.createNotificationChannel(NotificationChannel("learn", "İngilizce hatırlatması", NotificationManager.IMPORTANCE_DEFAULT))
