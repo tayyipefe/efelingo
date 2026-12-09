@@ -353,6 +353,16 @@ struct ReadView: View {
         }
     }
 
+    /// This line first, then the ones a swipe away.
+    private static func near(_ lines: [LessonBook.Line], _ at: Int) -> [LessonBook.Line] {
+        var found: [LessonBook.Line] = []
+        for step in [0, 1, -1, 2, -2, 3] {
+            let index: Int = at + step
+            if lines.indices.contains(index) { found.append(lines[index]) }
+        }
+        return found
+    }
+
     private func page(_ lines: [LessonBook.Line], at: Int) -> some View {
         let line = lines[at]
         return VStack(alignment: .leading, spacing: 18) {
@@ -380,9 +390,7 @@ struct ReadView: View {
         })
         .task(id: line.english) {
             touched = nil
-            // this line first, then the ones a swipe away
-            let near = [at, at + 1, at - 1, at + 2, at - 2, at + 3].filter { lines.indices.contains($0) }.map { lines[$0] }
-            lessons.study(near)
+            lessons.study(Self.near(lines, at))
         }
     }
 }
