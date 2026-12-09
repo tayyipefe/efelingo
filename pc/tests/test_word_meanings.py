@@ -159,3 +159,17 @@ def test_without_a_teacher_the_lines_words_are_looked_up_on_the_computer():
     assert meanings.source() == "computer"
     meanings.study(book.lines())
     assert book.meaning("ship") == "gemi"
+
+
+def test_a_name_made_private_while_its_line_waits_keeps_the_line_from_the_teacher():
+    book, teacher = LessonBook(None), FakeTeacher()
+    book.record("Tell Cere the ship is ready.", "Cere'ye gemi hazır de.")
+    private, later = [], []
+    meanings = Meanings(book, lambda text: "Gemi.", lambda: None, teacher=lambda: teacher,
+                        private=lambda: PrivateWords(list(private)), run=later.append, sleep=lambda s: None)
+    meanings.want(["ship"])
+    private.append("Cere")              # made private before the teacher's turn came
+    while later:
+        later.pop(0)()
+    assert teacher.asked == []
+    assert book.meaning("ship") == "gemi"

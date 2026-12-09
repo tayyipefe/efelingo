@@ -116,6 +116,14 @@ class Meanings:
                 if teacher is None:         # turned off meanwhile
                     self.look_up_later(_once(k for line in batch for k in LessonBook.keys(line)))
                     continue
+                # a name may have been made private while the line waited: checked again just before it goes
+                private = self._private()
+                kept = [line for line in batch if private.found_in(line)]
+                if kept:
+                    self.look_up_later(_once(k for line in kept for k in LessonBook.keys(line)))
+                    batch = [line for line in batch if not private.found_in(line)]
+                    if not batch:
+                        continue
                 lessons = [Lesson(line, LessonBook.keys(line)) for line in batch]
                 self._lessons.asked()
                 try:
