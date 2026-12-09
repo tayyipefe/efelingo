@@ -33,4 +33,31 @@ object LearnText {
         if (t.streak == 0) "seri yok" else "günlük seri",
         if (t.right >= t.goal) "Bugün tamam" else "Bugün ${t.right} / ${t.goal}",
     )
+    /**
+     * What a touched word is: the teacher's base form, kind, meaning in its line and note; or the phone's meaning,
+     * said to be one looked up without its line.
+     */
+    fun sense(key: String, sense: LessonBook.Sense?, meaning: String?): String {
+        if (sense != null) {
+            if (sense.meaning.isEmpty()) return "$key: Türkçesi yok (ad ya da oyuna özgü bir söz)"
+            val head = if (sense.base.isNotEmpty() && sense.base != key) "$key → ${sense.base}" else key
+            val kind = if (sense.kind.isNotEmpty()) " (${sense.kind})" else ""
+            return "$head$kind: ${sense.meaning}" + if (sense.note.isNotEmpty()) ". ${sense.note}" else ""
+        }
+        return if (meaning == null) "$key: anlamı henüz yok" else "$key: $meaning (telefonun sözlüğünden, cümleye bakmadan)"
+    }
+    /** What the chosen source of meanings does; the teacher's says what leaves the phone. */
+    fun meanings(teacher: Boolean): String =
+        if (teacher) "Öğretmen (Gemini) her cümleyi okur: kelimenin o cümledeki anlamını, temel hâlini (went → go) ve türünü " +
+            "(isim, fiil…) yazar, cümlenin Türkçesini de düzeltir. Bunun için cümlelerin yazısı Google'a gider; resim gitmez."
+        else "Telefon kelimeye tek başına bakar, cümleye bakmaz; anlam yanlış olabilir (command: emretmek mi, komuta mı?). " +
+            "Doğru anlam için Gemini öğretmeni seç."
+
+    /** The reader's corner note on where its meanings come from now; null when the teacher has read them. */
+    fun source(teacher: Boolean, away: Boolean, teaching: Boolean): String? = when {
+        !teacher -> "Anlamlar telefondan; yanlış olabilir"
+        away -> "Gemini'ye ulaşılamadı; şimdilik telefonun anlamları"
+        teaching -> "Öğretmen cümlelere bakıyor…"
+        else -> null
+    }
 }

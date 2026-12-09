@@ -65,7 +65,7 @@ class MainActivity : Activity() {
     /** The Öğren page's full screen, while it is open. */
     private var lesson: LessonView? = null
     private var picker: GamePicker? = null
-    /** Turkish meanings of the game's words, from the translator on the phone; made when first needed. */
+    /** Turkish meanings of the game's words, from the teacher or the translator on the phone; made when first needed. */
     private var dictionary: Dictionary? = null
     /** Android 13+: the back gesture lights the darkened screen or closes the Görünüm screen (an OnBackInvokedCallback, kept untyped for older phones). */
     private var backCatcher: Any? = null
@@ -379,7 +379,26 @@ class MainActivity : Activity() {
     }
 
     // Öğren: the game's lines word by word, and the words asked as flash cards ----------------
-    private fun words(): Dictionary = dictionary ?: Dictionary(LessonBook.of(this)) { lesson?.refresh(); book.invalidate() }.also { dictionary = it }
+    private fun words(): Dictionary = dictionary ?: Dictionary(LessonBook.of(this), ::teacher, { EyeService.works && lesson == null }) {
+        lesson?.refresh()
+        book.invalidate()
+    }.also { dictionary = it }
+
+    /** The English teacher, when it is chosen for the meanings and there is a Gemini key. */
+    private fun teacher(): GeminiTeacher? =
+        if (teacherOn()) GeminiTeacher(settings.geminiKey, settings.game) else null
+
+    private fun teacherOn() = settings.meanings == "gemini" && settings.geminiKey.isNotEmpty()
+
+    /** The teacher is chosen only with a key: without one, the key window comes first and Vazgeç keeps the phone. */
+    private fun chooseMeanings(choice: String) {
+        if (choice == "gemini" && settings.geminiKey.isEmpty()) {
+            askGeminiKey { settings.meanings = "gemini"; book.invalidate() }
+            return
+        }
+        settings.meanings = choice
+        book.invalidate()
+    }
 
     private fun openLesson(quizFirst: Boolean) {
         if (lesson != null || isTelevision) return
@@ -403,13 +422,15 @@ class MainActivity : Activity() {
     private fun lastTalk(): Pair<String, String>? =
         EyeService.last ?: if (isTelevision) null else LessonBook.of(this).lines().lastOrNull()?.let { it.english to it.turkish }
 
-    /** The words to learn of the last line, the less common first, with their meanings; missing ones are looked up. */
+    /** The words to learn of the last line, the less common first, with their meanings in it; missing ones are looked up. */
     private fun lastWords(english: String): List<Pair<String, String?>> {
         if (isTelevision) return emptyList()
         val keys = (LessonBook.fresh(english) + LessonBook.keys(english)).distinct().take(4)
         val book = LessonBook.of(this)
-        if (book.missing(keys).isNotEmpty()) words().want(keys)
-        return keys.map { it to book.meaning(it) }
+        val line = book.lineOf(english)
+        if (line != null && !line.checked) words().study(listOf(line))
+        else if (book.missing(keys).isNotEmpty()) words().want(keys)
+        return keys.map { it to (line?.let { l -> book.meaningIn(l, it) } ?: book.meaning(it)) }
     }
 
     /** The words heard most that are not the most common ones, with their meanings. */
@@ -609,7 +630,11 @@ class MainActivity : Activity() {
                 Row.Action("Deneme sahnesi", { "oyunsuz dene: önce BAŞLAT" }) { startActivity(Intent(this, DemoActivity::class.java)) }.onlyWhen { canRecord },
                 if (!isTelevision) null else Row.Action("Örnek altyazı") { sample() })),
             if (isTelevision) null else Page("Öğren", "Oyundan İngilizce", listOf(
-                Row.Info { "Oyunda geçen her cümle bu telefondaki bir deftere yazılır, hiçbiri telefondan çıkmaz. Kelimelerin Türkçesi de telefonda bulunur." },
+                Row.Info { "Oyunda geçen her cümle bu telefondaki bir deftere yazılır; her kelimenin Türkçesi altında durur." },
+                Row.Choice("Kelime anlamları", listOf("gemini" to "Gemini öğretmen", "phone" to "Telefon"), { if (teacherOn()) "gemini" else "phone" }) {
+                    chooseMeanings(it)
+                },
+                Row.Info { LearnText.meanings(teacherOn()) },
                 Row.Action("Kelime kelime oku", { LessonBook.of(this).tally().let { "${it.lines} cümle, ${it.words} kelime" } }) { openLesson(quizFirst = false) },
                 Row.Action("Kelime sına", { "${LessonBook.of(this).tally().learned} kelime öğrenildi" }) { openLesson(quizFirst = true) },
                 Row.Info { LearnText.today(Progress.of(this).today()) },

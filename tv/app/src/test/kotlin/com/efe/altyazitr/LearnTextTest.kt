@@ -2,6 +2,7 @@
 package com.efe.altyazitr
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The lines of the Öğren page about today and the week. */
@@ -41,4 +42,33 @@ class LearnTextTest {
     @Test fun theWeekTellsNewAndLearnedWordsAndPoints() =
         assertEquals("Bu hafta: oyunda 34 yeni kelime gördün, 6 kelime öğrendin, 420 puan topladın.",
             LearnText.week(Progress.Week(right = 42, xp = 420, learned = 6, days = 3), newWords = 34))
+    @Test fun aTaughtWordTellsItsBaseKindMeaningAndNote() =
+        assertEquals("went → go (fiil): gitmek. go fiilinin geçmiş zamanı",
+            LearnText.sense("went", LessonBook.Sense("gitmek", "go", "fiil", "go fiilinin geçmiş zamanı"), "gitmek"))
+
+    @Test fun aWordThatIsItsOwnBaseTellsOnlyItsKindAndMeaning() =
+        assertEquals("command (isim): komuta", LearnText.sense("command", LessonBook.Sense("komuta", "command", "isim"), "emretmek"))
+
+    @Test fun aWordFromThePhoneSaysWhereItsMeaningCameFrom() =
+        assertEquals("command: komut (telefonun sözlüğünden, cümleye bakmadan)", LearnText.sense("command", null, "komut"))
+
+    @Test fun aWordWithoutMeaningSaysSo() {
+        assertEquals("pilot: anlamı henüz yok", LearnText.sense("pilot", null, null))
+        assertEquals("cal: Türkçesi yok (ad ya da oyuna özgü bir söz)", LearnText.sense("cal", LessonBook.Sense("", "", ""), null))
+    }
+    @Test fun theTeacherSaysWhatItDoesAndWhatLeavesThePhone() {
+        val on = LearnText.meanings(true)
+        assertTrue("o cümledeki anlamını" in on)
+        assertTrue("Google'a gider" in on)
+        val off = LearnText.meanings(false)
+        assertTrue("yanlış olabilir" in off)
+        assertTrue("Gemini öğretmen" in off)
+    }
+
+    @Test fun theReaderSaysWhereItsMeaningsComeFrom() {
+        assertEquals("Anlamlar telefondan; yanlış olabilir", LearnText.source(teacher = false, away = false, teaching = false))
+        assertEquals("Öğretmen cümlelere bakıyor…", LearnText.source(teacher = true, away = false, teaching = true))
+        assertEquals("Gemini'ye ulaşılamadı; şimdilik telefonun anlamları", LearnText.source(teacher = true, away = true, teaching = false))
+        assertEquals(null, LearnText.source(teacher = true, away = false, teaching = false))
+    }
 }

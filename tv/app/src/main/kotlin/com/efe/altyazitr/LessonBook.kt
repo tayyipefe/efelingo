@@ -9,18 +9,30 @@ import java.util.Locale
 import kotlin.random.Random
 
 /**
- * The game's lines and their words, kept only on this phone to learn English from: each word has its Turkish meaning
- * (from the translator on the phone) and a box that says how well it is known, as on flash cards.
+ * The game's lines and their words, kept on this phone to learn English from: each word has its Turkish meaning and a
+ * box that says how well it is known, as on flash cards. The meaning comes from the translator on the phone, a word on
+ * its own, or from the English teacher (Gemini, see [Teacher]), who reads the whole line: a line it checked has a
+ * right Turkish and each word's meaning in that line ([Sense]), and those meanings are "sure".
  */
 class LessonBook(private val file: File?, private val clock: () -> Long = System::currentTimeMillis) {
-    data class Line(val english: String, val turkish: String, val game: String, val at: Long)
+    /** What a word means in one line: its Turkish there, its dictionary form, its kind (isim, fiil…) and a short note. */
+    data class Sense(val meaning: String, val base: String = "", val kind: String = "", val note: String = "")
+    data class Line(
+        val english: String, val turkish: String, val game: String, val at: Long,
+        /** The teacher read this line: its Turkish and [senses] are its. */
+        val checked: Boolean = false,
+        val senses: Map<String, Sense> = emptyMap(),
+    )
     data class Token(val text: String, val key: String?)
     data class Quiz(val word: String, val line: Line, val options: List<String>, val answer: Int)
     data class Tally(val lines: Int, val words: Int, val learned: Int)
     /** A word for Anki: its Turkish, and the last line of the game it came in with that line's Turkish. */
-    data class Card(val word: String, val meaning: String, val english: String, val turkish: String)
+    data class Card(val word: String, val meaning: String, val english: String, val turkish: String, val base: String = "", val kind: String = "")
 
-    private class Word(var seen: Int = 0, var box: Int = 0, var due: Long = 0, var asked: Int = 0, var meaning: String? = null)
+    /** [sure]: the meaning is the teacher's, which the phone's does not take the place of. */
+    private class Word(
+        var seen: Int = 0, var box: Int = 0, var due: Long = 0, var asked: Int = 0, var meaning: String? = null, var sure: Boolean = false,
+    )
 
     private val lines = ArrayList<Line>()
     private val words = LinkedHashMap<String, Word>()
@@ -41,7 +53,8 @@ class LessonBook(private val file: File?, private val clock: () -> Long = System
         if (key in heard) {
             // the same line again: its newer Turkish (the answer to the whole line, or a better one) is kept
             val at = lines.indexOfLast { squeeze(it.english) == key }
-            if (at < 0 || squeeze(lines[at].turkish) == squeeze(tr)) return false
+            // the teacher's Turkish is kept: it read the whole line
+            if (at < 0 || lines[at].checked || squeeze(lines[at].turkish) == squeeze(tr)) return false
             lines[at] = lines[at].copy(turkish = tr)
             save()
             return true
@@ -76,17 +89,74 @@ class LessonBook(private val file: File?, private val clock: () -> Long = System
     /** The Turkish meaning of a word, when the translator gave one. */
     @Synchronized fun meaning(key: String): String? = words[key]?.meaning?.takeIf { it.isNotEmpty() }
 
-    /** The translator's answer for one word; an answer that is the word itself (a name, a made-up word) means none. */
+    /** What a word means in this line: the teacher's meaning there, else the word's own. */
+    @Synchronized fun meaningIn(line: Line, key: String): String? =
+        line.senses[key]?.meaning?.takeIf { it.isNotEmpty() } ?: meaning(key)
+
+    /** The teacher's word on a word of this line, when it read the line. */
+    @Synchronized fun sense(line: Line, key: String): Sense? = line.senses[key]
+
+    /**
+     * The phone's translator's answer for one word; an answer that is the word itself (a name, a made-up word) means
+     * none. A meaning the teacher gave stays.
+     */
     @Synchronized fun define(key: String, answer: String) {
         val word = words[key] ?: return
-        val meaning = answer.trim().trim('.', '!', '?', ',', ';', ':', '"', '\'').lowercase(TURKISH)
+        if (word.sure) return
+        val meaning = plain(answer)
         word.meaning = if (meaning.lowercase(Locale.ROOT) == key || meaning.isBlank()) "" else meaning
         save()
+    }
+
+    /**
+     * The teacher's answer for a line: its Turkish (a blank one keeps the old) and what its words mean in it. A word
+     * without a sure meaning takes the one it has here; false when the book has no such line.
+     */
+    @Synchronized fun teach(english: String, turkish: String, senses: Map<String, Sense>): Boolean {
+        val key = squeeze(splitSpeaker(english.trim()).second)
+        val own = keys(english).toSet()
+        val kept = senses.filterKeys { it in own }.mapValues { (_, s) -> s.copy(meaning = plain(s.meaning)) }
+        var found = false
+        for (i in lines.indices) {
+            val line = lines[i]
+            if (squeeze(line.english) != key) continue
+            lines[i] = line.copy(turkish = turkish.trim().ifEmpty { line.turkish }, checked = true, senses = kept)
+            found = true
+        }
+        if (!found) return false
+        for ((word, sense) in kept) {
+            val known = words[word] ?: continue
+            if (known.sure && !known.meaning.isNullOrEmpty()) continue
+            known.meaning = sense.meaning
+            known.sure = true
+        }
+        save()
+        return true
+    }
+
+    /** Lines the teacher did not read yet, the newest first. */
+    @Synchronized fun unchecked(count: Int): List<Line> = lines.asReversed().filter { !it.checked }.take(count)
+
+    /** For each of these words its last line the teacher did not read, each line once, in the book's order. */
+    @Synchronized fun linesOf(keys: List<String>): List<Line> {
+        val wanted = keys.toSet()
+        val last = LinkedHashMap<String, Line>()
+        for (line in lines) if (!line.checked) for (key in keys(line.english)) if (key in wanted) last[key] = line
+        return lines.filter { line -> last.values.any { it === line } }
+    }
+
+    /** The kept line with this English, whatever its marks. */
+    @Synchronized fun lineOf(english: String): Line? {
+        val key = squeeze(splitSpeaker(english.trim()).second)
+        return lines.lastOrNull { squeeze(it.english) == key }
     }
 
     /** Words still without a meaning, the most seen first. */
     @Synchronized fun undefined(count: Int): List<String> =
         words.entries.filter { it.value.meaning == null }.sortedByDescending { it.value.seen }.take(count).map { it.key }
+
+    /** Of these words, the ones in the book without the teacher's meaning. */
+    @Synchronized fun unsure(keys: List<String>): List<String> = keys.filter { words[it]?.sure == false }
 
     /** Of these words, the ones in the book the translator was not asked about yet. */
     @Synchronized fun missing(keys: List<String>): List<String> = keys.filter { key -> words[key]?.let { it.meaning == null } == true }
@@ -111,7 +181,7 @@ class LessonBook(private val file: File?, private val clock: () -> Long = System
      */
     @Synchronized fun pairs(random: Random, count: Int = 5): List<Pair<String, String>>? {
         val now = clock()
-        val known = words.entries.filter { !it.value.meaning.isNullOrEmpty() }
+        val known = asked().entries
         val order = known.sortedWith(compareBy(
             { if (it.value.asked > 0 && it.value.due <= now) 0 else if (it.value.asked == 0) 1 else 2 },
             { it.value.box }, { -it.value.seen }, { it.value.due }))
@@ -140,10 +210,9 @@ class LessonBook(private val file: File?, private val clock: () -> Long = System
      * Null while fewer than four words have a meaning.
      */
     @Synchronized fun quiz(random: Random, avoid: Set<String> = emptySet()): Quiz? {
-        val known = words.filter { meaning(it.key) != null }
+        val known = asked()
         if (known.size < 4) return null
-        val lineOf = HashMap<String, Line>()
-        for (line in lines) for (key in keys(line.english)) lineOf[key] = line
+        val lineOf = lastLines()
         val now = clock()
         val all = known.filterKeys { it in lineOf }.entries
         val asking = all.filter { it.key !in avoid }.ifEmpty { all }
@@ -151,11 +220,15 @@ class LessonBook(private val file: File?, private val clock: () -> Long = System
             ?: asking.filter { it.value.asked == 0 }.maxByOrNull { it.value.seen }
             ?: asking.minByOrNull { it.value.due }
             ?: return null
-        val right = meaning(pick.key)!!
-        val others = known.values.mapNotNull { it.meaning }.filter { it != right }.distinct().shuffled(random).take(3)
+        val line = lineOf.getValue(pick.key)
+        val right = meaningIn(line, pick.key)!!
+        // the word's other meanings would be right as well
+        val own = setOf(right, pick.value.meaning)
+        val others = known.filterKeys { it != pick.key }.values.mapNotNull { it.meaning }.filter { it !in own }.distinct()
+            .shuffled(random).take(3)
         if (others.size < 3) return null
         val options = (others + right).shuffled(random)
-        return Quiz(pick.key, lineOf.getValue(pick.key), options, options.indexOf(right))
+        return Quiz(pick.key, line, options, options.indexOf(right))
     }
 
     /** The words heard most, with how many lines had them. */
@@ -165,15 +238,32 @@ class LessonBook(private val file: File?, private val clock: () -> Long = System
     /** How many words have a meaning: the cards Anki would get. */
     @Synchronized fun known(): Int = words.values.count { !it.meaning.isNullOrEmpty() }
 
-    /** Every word the translator gave a meaning for, in the order first heard. */
+    /** Every word the translator gave a meaning for, in the order first heard, with its meaning in the line shown. */
     @Synchronized fun cards(): List<Card> {
-        val last = HashMap<String, Line>()
-        for (line in lines) for (key in keys(line.english)) last[key] = line
+        val last = lastLines()
         return words.entries.mapNotNull { (key, word) ->
-            val meaning = word.meaning?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-            val line = last[key]
-            Card(key, meaning, line?.english ?: "", line?.turkish ?: "")
+            if (word.meaning.isNullOrEmpty()) return@mapNotNull null
+            val line = last[key] ?: return@mapNotNull Card(key, word.meaning!!, "", "")
+            val sense = line.senses[key]
+            Card(key, meaningIn(line, key)!!, line.english, line.turkish, sense?.base?.takeIf { it != key } ?: "", sense?.kind ?: "")
         }
+    }
+
+    /**
+     * The words to ask, those with a meaning: only the sure ones once four are sure, so that the phone's guesses are
+     * not asked beside the teacher's.
+     */
+    private fun asked(): Map<String, Word> {
+        val known = words.filter { !it.value.meaning.isNullOrEmpty() }
+        val sure = known.filter { it.value.sure }
+        return if (sure.size >= 4) sure else known
+    }
+
+    /** Each word's last line, a line the teacher read before one it did not. */
+    private fun lastLines(): Map<String, Line> {
+        val last = HashMap<String, Line>()
+        for (line in lines) for (key in keys(line.english)) if (line.checked || last[key]?.checked != true) last[key] = line
+        return last
     }
 
     /** Lines, words, and words in the fourth box or later: answered right three times in a row. */
@@ -199,14 +289,21 @@ class LessonBook(private val file: File?, private val clock: () -> Long = System
             val saved = all.optJSONArray("lines") ?: JSONArray()
             for (i in 0 until saved.length()) {
                 val o = saved.getJSONObject(i)
-                val line = Line(o.getString("e"), o.getString("t"), o.optString("g"), o.optLong("at"))
+                val senses = LinkedHashMap<String, Sense>()
+                o.optJSONObject("s")?.let { s ->
+                    for (key in s.keys()) s.getJSONObject(key).let { w ->
+                        senses[key] = Sense(w.optString("m"), w.optString("b"), w.optString("k"), w.optString("n"))
+                    }
+                }
+                val line = Line(o.getString("e"), o.getString("t"), o.optString("g"), o.optLong("at"), o.optBoolean("c"), senses)
                 lines += line
                 heard += squeeze(line.english)
             }
             val known = all.optJSONObject("words") ?: JSONObject()
             for (key in known.keys()) {
                 val o = known.getJSONObject(key)
-                words[key] = Word(o.optInt("n"), o.optInt("b"), o.optLong("d"), o.optInt("a"), if (o.has("m")) o.getString("m") else null)
+                words[key] = Word(o.optInt("n"), o.optInt("b"), o.optLong("d"), o.optInt("a"), if (o.has("m")) o.getString("m") else null,
+                    o.optBoolean("u"))
             }
         }.onFailure {
             // a broken file is started again rather than stopping the app
@@ -218,11 +315,17 @@ class LessonBook(private val file: File?, private val clock: () -> Long = System
         val target = file ?: return
         val all = JSONObject()
         all.put("lines", JSONArray().apply {
-            for (line in lines) put(JSONObject().put("e", line.english).put("t", line.turkish).put("g", line.game).put("at", line.at))
+            for (line in lines) put(JSONObject().put("e", line.english).put("t", line.turkish).put("g", line.game).put("at", line.at).apply {
+                if (line.checked) put("c", true)
+                if (line.senses.isNotEmpty()) put("s", JSONObject().apply {
+                    for ((key, s) in line.senses) put(key, JSONObject().put("m", s.meaning).put("b", s.base).put("k", s.kind).put("n", s.note))
+                })
+            })
         })
         all.put("words", JSONObject().apply {
             for ((key, w) in words) put(key, JSONObject().put("n", w.seen).put("b", w.box).put("d", w.due).put("a", w.asked).apply {
                 w.meaning?.let { put("m", it) }
+                if (w.sure) put("u", true)
             })
         })
         runCatching {
@@ -243,6 +346,9 @@ class LessonBook(private val file: File?, private val clock: () -> Long = System
         /** How long a word waits in each box before it is asked again: now, 10 minutes, 1, 3, 7 and 21 days. */
         val WAITS = listOf(0L, 10 * 60_000L, 86_400_000L, 3 * 86_400_000L, 7 * 86_400_000L, 21 * 86_400_000L)
         private val TURKISH = Locale.forLanguageTag("tr")
+
+        /** A meaning as the book keeps it: small letters, no marks around it. */
+        internal fun plain(text: String) = text.trim().trim('.', '!', '?', ',', ';', ':', '"', '\'').trim().lowercase(TURKISH)
 
         private val WORD = Regex("""[A-Za-z]+(?:'[A-Za-z]+)*""")
         private val SENTENCE_END = Regex("""[.!?…]["'”’)]*\s*$""")

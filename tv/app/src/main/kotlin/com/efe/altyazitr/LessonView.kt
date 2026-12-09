@@ -136,13 +136,13 @@ class LessonView(
         val line = lines[index]
         val top = ink(2.6f, Sketch.FAINT)
         Sketch.write(c, "Cümle ${index + 1} / ${lines.size}" + (if (line.game.isNotEmpty()) "   ${line.game}" else ""), area.left, area.top + 2.4f * u, top)
-        dictionaryNote()?.let { Sketch.write(c, it, area.right - Sketch.measure(top, it), area.top + 2.4f * u, top) }
+        (dictionaryNote() ?: sourceNote())?.let { Sketch.write(c, it, area.right - Sketch.measure(top, it), area.top + 2.4f * u, top) }
 
         // the ‹ and › strips at the sides
         if (index > 0) arrow(c, RectF(paper.left + 1.5f * u, paper.top + 20 * u, paper.left + 13 * u, paper.bottom - 20 * u), -1)
         if (index < lines.size - 1) arrow(c, RectF(paper.right - 13 * u, paper.top + 20 * u, paper.right - 1.5f * u, paper.bottom - 20 * u), 1)
 
-        drawWords(c, RectF(area.left, area.top + 7 * u, area.right, area.top + 52 * u), line.english)
+        drawWords(c, RectF(area.left, area.top + 7 * u, area.right, area.top + 52 * u), line)
 
         val label = ink(2.6f, Sketch.FAINT)
         Sketch.write(c, "Türkçesi", area.left, area.top + 57 * u, label)
@@ -156,18 +156,22 @@ class LessonView(
 
         val speak = RectF(area.left, area.bottom - 10 * u, area.left + 26 * u, area.bottom - 2 * u)
         button(c, speak, "Sesli oku", Color.parseColor("#dfe4f2"), 5) { say(line.english) }
-        val hint = ink(2.6f, Sketch.FAINT)
-        Sketch.write(c, "Bir kelimeye dokun: sesini duyarsın.  Yana kaydır: öteki cümle.", speak.right + 3 * u,
-            speak.centerY() - (hint.ascent() + hint.descent()) / 2, hint)
+        // a touched word tells what it is: its base, kind and meaning in this line
+        val told = picked?.let { key -> LearnText.sense(key, book.sense(line, key), book.meaningIn(line, key)) }
+        val hint = ink(if (told != null) 2.9f else 2.6f, if (told != null) Sketch.PENCIL else Sketch.FAINT, told != null)
+        val parts = TalkPainter.wrap(told ?: "Bir kelimeye dokun: sesini duyarsın, ne olduğunu görürsün.  Yana kaydır: öteki cümle.",
+            hint, area.right - speak.right - 3 * u).take(2)
+        var hy = speak.centerY() - (hint.ascent() + hint.descent()) / 2 - (parts.size - 1) * hint.fontSpacing / 2
+        for (part in parts) { Sketch.write(c, part, speak.right + 3 * u, hy, hint); hy += hint.fontSpacing }
     }
 
-    /** The English word by word, the meaning of each word to learn under it; long lines get smaller letters. */
-    private fun drawWords(c: Canvas, r: RectF, english: String) {
-        val tokens = LessonBook.tokens(english)
+    /** The English word by word, the meaning of each word to learn in this line under it; long lines get smaller letters. */
+    private fun drawWords(c: Canvas, r: RectF, line: LessonBook.Line) {
+        val tokens = LessonBook.tokens(line.english)
         var size = 5.4f
         var rows: List<List<Placed>>
         while (true) {
-            rows = layout(tokens, size, r.width())
+            rows = layout(tokens, size, r.width(), line)
             if (rows.size * size * 2.5f * u <= r.height() || size < 3f) break
             size *= 0.9f
         }
@@ -181,7 +185,7 @@ class LessonView(
                     Sketch.mark(c, RectF(x - 0.4f * u, y - size * 0.8f * u, x + w.wide + 0.4f * u, y + size * 0.2f * u), 7)
                 Sketch.write(c, w.token.text, x, y, en)
                 w.token.key?.let { key ->
-                    val meaning = book.meaning(key)
+                    val meaning = book.meaningIn(line, key)
                     val tr = ink(size * 0.55f, if (meaning != null) Sketch.PENCIL else Sketch.FAINT)
                     Sketch.write(c, meaning ?: "…", x, y + size * 0.95f * u, tr)
                     spots += RectF(x - u, y - size * u, x + w.wide + u, y + size * 1.2f * u) to { picked = key; say(w.token.text); invalidate() }
@@ -193,14 +197,14 @@ class LessonView(
 
     private class Placed(val token: LessonBook.Token, val x: Float, val wide: Float)
 
-    private fun layout(tokens: List<LessonBook.Token>, size: Float, wide: Float): List<List<Placed>> {
+    private fun layout(tokens: List<LessonBook.Token>, size: Float, wide: Float, line: LessonBook.Line): List<List<Placed>> {
         val rows = mutableListOf<MutableList<Placed>>()
         var row = mutableListOf<Placed>()
         var x = 0f
         val gap = size * 0.55f * u
         for (token in tokens) {
             val en = Sketch.measure(ink(size, Sketch.BLUE, true), token.text)
-            val tr = token.key?.let { book.meaning(it) }?.let { Sketch.measure(ink(size * 0.55f, Sketch.PENCIL), it) } ?: 0f
+            val tr = token.key?.let { book.meaningIn(line, it) }?.let { Sketch.measure(ink(size * 0.55f, Sketch.PENCIL), it) } ?: 0f
             val w = maxOf(en, tr)
             if (x > 0 && x + w > wide) { rows += row; row = mutableListOf(); x = 0f }
             row += Placed(token, x, w)
@@ -288,6 +292,13 @@ class LessonView(
             val verdict = if (good) "Doğru!" else "Doğrusu: ${now.options[now.answer]}"
             val p2 = ink(4f, if (good) Sketch.GREEN else Sketch.RED, true)
             Sketch.write(c, verdict, area.left + 12 * u, area.top + 71.5f * u, p2)
+            // the teacher's word on it: its base, kind and note
+            book.sense(now.line, now.word)?.let { sense ->
+                val p3 = ink(2.8f, Sketch.PENCIL)
+                var said = LearnText.sense(now.word, sense, null)
+                while (Sketch.measure(p3, said) > area.width() - 54 * u && said.length > 3) said = said.dropLast(2) + "…"
+                Sketch.write(c, said, area.left + 12 * u, area.top + 66.6f * u, p3)
+            }
             val next = RectF(area.right - 40 * u, area.top + 65 * u, area.right - 12 * u, area.top + 73.5f * u)
             button(c, next, "Sıradaki", Sketch.MARKER, 3) { nextQuiz() }
         }
@@ -398,8 +409,13 @@ class LessonView(
 
     private fun dictionaryNote(): String? = when (dictionary.state) {
         Dictionary.State.PREPARING -> "Sözlük hazırlanıyor…"
-        Dictionary.State.FAILED -> "Sözlük açılamadı; internete bağlanınca anlamlar gelir."
+        Dictionary.State.FAILED -> if (dictionary.source == Dictionary.Source.TEACHER) null
+            else "Sözlük açılamadı; internete bağlanınca anlamlar gelir."
         else -> null
+    }
+
+    private fun sourceNote(): String? = dictionary.source.let {
+        LearnText.source(it != Dictionary.Source.PHONE, it == Dictionary.Source.TEACHER_AWAY, dictionary.teaching)
     }
 
     // changing ------------------------------------------------------------------------------
@@ -408,13 +424,15 @@ class LessonView(
         if (lines.isEmpty()) { invalidate(); return }
         index = n.coerceIn(0, lines.size - 1)
         picked = null
-        dictionary.want(LessonBook.keys(lines[index].english))
-        if (index + 1 < lines.size) dictionary.want(LessonBook.keys(lines[index + 1].english))
+        // this line first, then the ones a swipe away
+        dictionary.study(listOfNotNull(lines[index], lines.getOrNull(index + 1), lines.getOrNull(index - 1),
+            lines.getOrNull(index + 2), lines.getOrNull(index - 2), lines.getOrNull(index + 3)))
         invalidate()
     }
 
     private fun nextQuiz() {
         dictionary.want(book.undefined(30))
+        dictionary.study(book.unchecked(TeachQueue.BATCH))
         val pairs = book.pairs(random)
         kind = Drill.kind(drills++, voiceOk, pairs != null)
         match = null

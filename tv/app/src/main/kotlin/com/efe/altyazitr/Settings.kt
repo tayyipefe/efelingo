@@ -59,6 +59,8 @@ class Settings(private val context: Context) {
     var geminiCheck: String get() = text("geminiCheck", ""); set(v) = put("geminiCheck", v)
     /** phone: this device translates as CouchSubs does | gemini | laptop; this device steps in when they cannot. */
     var translator: String get() = text("translator", "phone"); set(v) = put("translator", v)
+    /** Where Öğren's word meanings come from: "gemini" (the teacher, reads the line) or "phone"; at first as the translator. */
+    var meanings: String get() = text("meanings", if (translator == "gemini") "gemini" else "phone"); set(v) = put("meanings", v)
     var laptop: String get() = text("laptop", ""); set(v) = put("laptop", v)          // address:port
     var laptopToken: String get() = text("laptopToken", ""); set(v) = put("laptopToken", v)
     var laptopName: String get() = text("laptopName", ""); set(v) = put("laptopName", v)
