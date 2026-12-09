@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """The game's lines and their words, kept only on this computer to learn English from, as LessonBook.kt on the
-Android phone and LessonBook.swift on the iPhone: each word has its Turkish meaning (from the translator) and a box
-that says how well it is known, as on flash cards. The file Anki reads is made here too."""
+Android phone and LessonBook.swift on the iPhone: each word has its Turkish meaning and a box that says how well it is
+known, as on flash cards. A meaning comes from the translator inside this computer, word by word, or from the English
+teacher (Gemini, see teacher.py), who reads the whole line: a line it checked has a right Turkish and each word's
+meaning in that line (Sense), and those meanings are "sure". The file Anki reads is made here too."""
 import json
 import random as randoms
 import re
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable
 
@@ -17,11 +19,22 @@ from .text_logic import split_speaker
 
 
 @dataclass(frozen=True)
+class Sense:
+    """The teacher's word on a word in a line: what it means there, its dictionary form, its kind and a short note."""
+    meaning: str
+    base: str = ""
+    kind: str = ""
+    note: str = ""
+
+
+@dataclass(frozen=True)
 class Line:
     english: str
     turkish: str
     game: str
     at: int
+    checked: bool = False                       # the teacher read it: its Turkish and senses are the teacher's
+    senses: dict[str, Sense] = field(default_factory=dict, hash=False)
 
 
 @dataclass(frozen=True)
@@ -45,6 +58,8 @@ class Card:
     meaning: str
     english: str
     turkish: str
+    base: str = ""          # its dictionary form, when it is another word
+    kind: str = ""
 
 
 @dataclass(frozen=True)
@@ -55,11 +70,12 @@ class Tally:
 
 
 class _Word:
-    __slots__ = ("seen", "box", "due", "asked", "meaning")
+    __slots__ = ("seen", "box", "due", "asked", "meaning", "sure")
 
     def __init__(self):
         self.seen, self.box, self.due, self.asked = 0, 0, 0, 0
         self.meaning: str | None = None   # None: not asked of the translator yet; "": it gave no meaning
+        self.sure = False                 # the meaning is the teacher's, which the translator's does not replace
 
 
 def _now() -> int:
@@ -84,6 +100,11 @@ hadn't let's that's there's what's who's here's then than also s t ll re ve d
 def _turkish_lower(text: str) -> str:
     """Lower case as in Turkish: I is ı and İ is i."""
     return text.replace("I", "ı").replace("İ", "i").lower()
+
+
+def plain(text: str) -> str:
+    """A meaning as the book keeps it: small letters, no marks around it."""
+    return _turkish_lower(text.strip().strip(_MARKS).strip())
 
 
 class LessonBook:
@@ -118,8 +139,8 @@ class LessonBook:
                 # the same line again: its newer Turkish (the answer to the whole line, or a better one) is kept
                 at = next((n for n in range(len(self._lines) - 1, -1, -1)
                            if squeeze(self._lines[n].english) == key), None)
-                if at is None or squeeze(self._lines[at].turkish) == squeeze(tr):
-                    return False
+                if at is None or self._lines[at].checked or squeeze(self._lines[at].turkish) == squeeze(tr):
+                    return False        # the teacher's Turkish of a line stays
                 old = self._lines[at]
                 self._lines[at] = Line(old.english, tr, old.game, old.at)
                 self._save()
@@ -166,16 +187,75 @@ class LessonBook:
         word = self._words.get(key)
         return word.meaning if word is not None and word.meaning else None
 
+    def meaning_in(self, line: Line, key: str) -> str | None:
+        """What a word means in this line: the teacher's meaning there, else the word's own."""
+        sense = line.senses.get(key)
+        return sense.meaning if sense is not None and sense.meaning else self.meaning(key)
+
+    @staticmethod
+    def sense(line: Line, key: str) -> Sense | None:
+        """The teacher's word on a word of this line, when it read the line."""
+        return line.senses.get(key)
+
     def define(self, key: str, answer: str) -> None:
         """The translator's answer for one word; an answer that is the word itself (a name, a made-up word) means
-        none."""
+        none. A meaning the teacher gave stays."""
         with self._lock:
             word = self._words.get(key)
-            if word is None:
+            if word is None or word.sure:
                 return
-            meaning = _turkish_lower(answer.strip().strip(_MARKS))
+            meaning = plain(answer)
             word.meaning = "" if meaning.lower() == key or not meaning.strip() else meaning
             self._save()
+
+    def teach(self, english: str, turkish: str, senses: dict[str, Sense]) -> bool:
+        """The teacher's answer for a line: its Turkish (a blank one keeps the old) and what its words mean in it. A
+        word without a sure meaning takes the one it has here; False when the book has no such line."""
+        with self._lock:
+            key = squeeze(split_speaker(english.strip())[1])
+            own = set(self.keys(english))
+            kept = {k: replace(s, meaning=plain(s.meaning)) for k, s in senses.items() if k in own}
+            found = False
+            for n, line in enumerate(self._lines):
+                if squeeze(line.english) == key:
+                    self._lines[n] = replace(line, turkish=turkish.strip() or line.turkish, checked=True, senses=kept)
+                    found = True
+            if not found:
+                return False
+            for k, sense in kept.items():
+                word = self._words.get(k)
+                if word is None or (word.sure and word.meaning):
+                    continue
+                word.meaning, word.sure = sense.meaning, True
+            self._save()
+            return True
+
+    def unchecked(self, count: int) -> list[Line]:
+        """Lines the teacher did not read yet, the newest first."""
+        with self._lock:
+            return [line for line in reversed(self._lines) if not line.checked][:count]
+
+    def lines_of(self, keys: list[str]) -> list[Line]:
+        """For each of these words its last line the teacher did not read, each line once, in the book's order."""
+        with self._lock:
+            wanted, last = set(keys), {}
+            for n, line in enumerate(self._lines):
+                if not line.checked:
+                    for k in self.keys(line.english):
+                        if k in wanted:
+                            last[k] = n
+            return [self._lines[n] for n in sorted(set(last.values()))]
+
+    def line_of(self, english: str) -> Line | None:
+        """The kept line with this English, whatever its marks."""
+        with self._lock:
+            key = squeeze(split_speaker(english.strip())[1])
+            return next((l for l in reversed(self._lines) if squeeze(l.english) == key), None)
+
+    def unsure(self, keys: list[str]) -> list[str]:
+        """Of these words, the ones in the book without the teacher's meaning."""
+        with self._lock:
+            return [k for k in keys if k in self._words and not self._words[k].sure]
 
     def undefined(self, count: int) -> list[str]:
         """Words still without a meaning, the most seen first."""
@@ -218,13 +298,10 @@ class LessonBook:
         then the most seen new word, else the one due soonest; the words in `avoid` (just asked) only when there is
         no other. None while fewer than four words have a meaning."""
         with self._lock:
-            known = [k for k in self._words if self._meaning_of(k)]
+            known = self._asked()
             if len(known) < 4:
                 return None
-            line_of: dict[str, Line] = {}
-            for line in self._lines:
-                for key in self.keys(line.english):
-                    line_of[key] = line
+            line_of = self._last_lines()
             now, w = self._clock(), self._words
             every = [k for k in known if k in line_of]
             asking = [k for k in every if k not in avoid] or every
@@ -238,14 +315,16 @@ class LessonBook:
                 pick = min(asking, key=lambda k: w[k].due)
             else:
                 return None
-            right = self._meaning_of(pick)
-            others = list(dict.fromkeys(m for m in (self._meaning_of(k) for k in known) if m != right))
+            line = line_of[pick]
+            right = self.meaning_in(line, pick)
+            own = {right, self._meaning_of(pick)}      # the word's other meanings would be right as well
+            others = list(dict.fromkeys(m for m in (self._meaning_of(k) for k in known if k != pick) if m not in own))
             random.shuffle(others)
             if len(others) < 3:
                 return None
             options = others[:3] + [right]
             random.shuffle(options)
-            return Quiz(pick, line_of[pick], options, options.index(right))
+            return Quiz(pick, line, options, options.index(right))
 
     def pairs(self, random: randoms.Random, count: int = 5) -> list[tuple[str, str]] | None:
         """Five words to match with their meanings, all meanings different: the words answered wrong or due again
@@ -259,7 +338,7 @@ class LessonBook:
                 return turn, w[k].box, -w[k].seen, w[k].due
 
             picked: dict[str, str] = {}          # meaning to word, so no meaning comes twice
-            for key in sorted((k for k in w if self._meaning_of(k)), key=rank):
+            for key in sorted(self._asked(), key=rank):
                 if len(picked) == count:
                     break
                 picked.setdefault(self._meaning_of(key), key)
@@ -295,15 +374,37 @@ class LessonBook:
             return sum(1 for k in self._words if self._meaning_of(k))
 
     def cards(self) -> list[Card]:
-        """Every word the translator gave a meaning for, in the order first heard."""
+        """Every word with a meaning, in the order first heard, with its meaning in the line shown."""
         with self._lock:
-            last: dict[str, Line] = {}
-            for line in self._lines:
-                for key in self.keys(line.english):
+            last = self._last_lines()
+            cards = []
+            for k in self._words:
+                if not self._meaning_of(k):
+                    continue
+                line = last.get(k)
+                if line is None:
+                    cards.append(Card(k, self._meaning_of(k), "", ""))
+                    continue
+                sense = line.senses.get(k)
+                cards.append(Card(k, self.meaning_in(line, k), line.english, line.turkish,
+                                  sense.base if sense and sense.base != k else "", sense.kind if sense else ""))
+            return cards
+
+    def _asked(self) -> list[str]:
+        """The words to ask, those with a meaning: only the sure ones once four are sure, so that the translator's
+        guesses are not asked beside the teacher's."""
+        known = [k for k in self._words if self._meaning_of(k)]
+        sure = [k for k in known if self._words[k].sure]
+        return sure if len(sure) >= 4 else known
+
+    def _last_lines(self) -> dict[str, Line]:
+        """Each word's last line, a line the teacher read before one it did not."""
+        last: dict[str, Line] = {}
+        for line in self._lines:
+            for key in self.keys(line.english):
+                if line.checked or key not in last or not last[key].checked:
                     last[key] = line
-            return [Card(k, self._meaning_of(k), last[k].english if k in last else "",
-                         last[k].turkish if k in last else "")
-                    for k in self._words if self._meaning_of(k)]
+        return last
 
     def tally(self) -> Tally:
         """Lines, words, and words in the fourth box or later: answered right three times in a row."""
@@ -336,25 +437,40 @@ class LessonBook:
             return
         try:
             saved = json.loads(self._path.read_text(encoding="utf-8"))
-            lines = [Line(str(one["e"]), str(one["t"]), str(one.get("g", "")), int(one["at"]))
+            lines = [Line(str(one["e"]), str(one["t"]), str(one.get("g", "")), int(one["at"]), bool(one.get("c")),
+                          {str(k): Sense(str(s.get("m", "")), str(s.get("b", "")), str(s.get("k", "")),
+                                         str(s.get("n", ""))) for k, s in (one.get("s") or {}).items()})
                      for one in saved["lines"]]
-            words = {str(one["k"]): (int(one["n"]), int(one["b"]), int(one["d"]), int(one["a"]), one.get("m"))
-                     for one in saved["words"]}
+            words = {str(one["k"]): (int(one["n"]), int(one["b"]), int(one["d"]), int(one["a"]), one.get("m"),
+                                     bool(one.get("u"))) for one in saved["words"]}
         except (OSError, ValueError, KeyError, TypeError):
             return          # a broken file is started again rather than stopping the program
         self._lines = lines
         self._heard = {squeeze(line.english) for line in lines}
-        for key, (seen, box, due, asked, meaning) in words.items():
+        for key, (seen, box, due, asked, meaning, sure) in words.items():
             word = self._word(key)
             word.seen, word.box, word.due, word.asked = seen, box, due, asked
             word.meaning = meaning if isinstance(meaning, str) else None
+            word.sure = sure and word.meaning is not None
 
     def _save(self) -> None:
         if self._path is None:
             return
-        saved = {"lines": [{"e": l.english, "t": l.turkish, "g": l.game, "at": l.at} for l in self._lines],
-                 "words": [{"k": k, "n": w.seen, "b": w.box, "d": w.due, "a": w.asked, "m": w.meaning}
-                           for k, w in self._words.items()]}
+        def line(l: Line) -> dict:
+            one = {"e": l.english, "t": l.turkish, "g": l.game, "at": l.at}
+            if l.checked:
+                one["c"] = True
+            if l.senses:
+                one["s"] = {k: {"m": s.meaning, "b": s.base, "k": s.kind, "n": s.note} for k, s in l.senses.items()}
+            return one
+
+        def word(k: str, w: _Word) -> dict:
+            one = {"k": k, "n": w.seen, "b": w.box, "d": w.due, "a": w.asked, "m": w.meaning}
+            if w.sure:
+                one["u"] = True
+            return one
+
+        saved = {"lines": [line(l) for l in self._lines], "words": [word(k, w) for k, w in self._words.items()]}
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
             temp = self._path.with_suffix(".tmp")

@@ -17,6 +17,7 @@ from .lessons import LessonBook, Quiz
 from .log import get_logger
 from .progress import LISTEN, MATCH, Today, drill_kind
 from .sketch import BLUE, FAINT, MARKER, PENCIL, RED
+from .teacher import TeachQueue, sense_text, source_text
 from .window_parts import note
 
 GREEN = QColor("#2f9e44")
@@ -165,6 +166,7 @@ class _Spoken(QLabel):
 class WordsLine(QWidget):
     """The words of a line in rows, the Turkish of each under it; a click on a word says it aloud."""
     spoken = Signal(str)
+    picked = Signal(int)        # the number of the word clicked
     GAP = 12
 
     def __init__(self):
@@ -218,9 +220,10 @@ class WordsLine(QWidget):
                               place.height() - big.height()), Qt.AlignCenter, meaning)
 
     def mousePressEvent(self, event):
-        for place, (text, _) in zip(self._places(self.width())[0], self.words):
+        for number, (place, (text, _)) in enumerate(zip(self._places(self.width())[0], self.words)):
             if place.contains(event.position()):
                 self.spoken.emit(text)
+                self.picked.emit(number)
                 return
 
 
@@ -230,13 +233,18 @@ class ReadView(QWidget):
     def __init__(self, learning: Learning, speaker: Speaker):
         super().__init__()
         self._learning, self._speaker, self.index = learning, speaker, None   # None: the last line
+        self._keys: list[str | None] = []          # the word to learn of each word shown
+        self._touched: str | None = None
         self.count, self.close_button = _label(color=FAINT), Button("Kapat")
+        self.source = _label(size=13, color=FAINT)
         self.words, self.turkish = WordsLine(), _label(size=20, bold=True)
+        self.touched = _label(size=17, bold=True, color=BLUE)
         self.empty = note("Oyun oynarken altyazılar buraya cümle cümle yazılır; her kelimenin Türkçesi altında "
                           "durur.")
         self.back, self.aloud, self.forward = Button("‹ Önceki"), Button("Sesli oku"), Button("Sonraki ›")
         self.close_button.clicked.connect(self.closed)
         self.words.spoken.connect(speaker.say)
+        self.words.picked.connect(self._pick)
         self.back.clicked.connect(lambda: self.step(-1))
         self.forward.clicked.connect(lambda: self.step(1))
         self.aloud.clicked.connect(lambda: self._line() and speaker.say(self._line().english))
@@ -248,15 +256,18 @@ class ReadView(QWidget):
         top.addWidget(self.count, 1)
         top.addWidget(self.close_button)
         column.addLayout(top)
+        column.addWidget(self.source)
         column.addWidget(self.empty)
         column.addWidget(self.words)
         column.addWidget(self.turkish)
+        column.addWidget(self.touched)
         row = QHBoxLayout()
         for button in (self.back, self.aloud, self.forward):
             row.addWidget(button)
         row.addStretch(1)
         column.addLayout(row)
-        column.addWidget(note("Kelimeye tıklayınca sesli okunur. Klavyede ← ve → ile de geçebilirsin."))
+        column.addWidget(note("Kelimeye tıklayınca sesli okunur ve ne olduğu yazılır. Klavyede ← ve → ile de "
+                              "geçebilirsin."))
         column.addStretch(1)
         outside = QVBoxLayout(self)
         outside.setContentsMargins(0, 0, 0, 0)
@@ -265,6 +276,7 @@ class ReadView(QWidget):
 
     def open(self) -> None:
         self.index = None
+        self._touched = None
         self.refresh()
         self.setFocus()
 
@@ -279,6 +291,12 @@ class ReadView(QWidget):
         if lines:
             at = len(lines) - 1 if self.index is None else min(self.index, len(lines) - 1)
             self.index = max(0, min(len(lines) - 1, at + by))
+            self._touched = None
+            self.refresh()
+
+    def _pick(self, number: int) -> None:
+        if 0 <= number < len(self._keys):
+            self._touched = self._keys[number]
             self.refresh()
 
     def refresh(self) -> None:
@@ -287,17 +305,28 @@ class ReadView(QWidget):
         for widget in (self.words, self.turkish, self.back, self.aloud, self.forward):
             widget.setVisible(line is not None)
         self.empty.setVisible(line is None)
+        meanings = self._learning.meanings
+        source = meanings.source()
+        said = source_text(source != "computer", source == "away", meanings.teaching)
+        self.source.setText(said or "")
+        self.source.setVisible(line is not None and said is not None)
+        self.touched.setVisible(line is not None and self._touched is not None)
         if line is None:
             self.count.setText("")
             return
         at = len(lines) - 1 if self.index is None else min(self.index, len(lines) - 1)
         self.count.setText(f"Cümle {at + 1} / {len(lines)}" + (f"   {line.game}" if line.game else ""))
-        self.words.show_words([(t.text, (book.meaning(t.key) or "") if t.key else "")
-                               for t in LessonBook.tokens(line.english)])
+        tokens = LessonBook.tokens(line.english)
+        self._keys = [t.key for t in tokens]
+        self.words.show_words([(t.text, (book.meaning_in(line, t.key) or "") if t.key else "") for t in tokens])
         self.turkish.setText(line.turkish)
+        if self._touched is not None:
+            self.touched.setText(sense_text(self._touched, book.sense(line, self._touched),
+                                            book.meaning_in(line, self._touched)))
         self.back.setEnabled(at > 0)
         self.forward.setEnabled(at < len(lines) - 1)
-        self._learning.meanings.want(LessonBook.keys(line.english))
+        # this line first, then the ones a step away
+        meanings.study([lines[n] for n in (at, at + 1, at - 1, at + 2, at - 2, at + 3) if 0 <= n < len(lines)])
 
     def keyPressEvent(self, event):
         if event.key() in (Qt.Key_Left, Qt.Key_Right):
@@ -384,6 +413,7 @@ class QuizView(QWidget):
         for number, cell in enumerate(self.options):
             cell.clicked.connect(lambda _=False, n=number: self.choose(n))
         self.result, self.turkish = _label(size=19, bold=True), _label(size=15, color=FAINT)
+        self.sense = _label(size=15, bold=True, color=BLUE)       # the teacher's word on it
         self.card_next = Button("Sıradaki", main=True)
         self.card_next.clicked.connect(self.next)
         column.addWidget(self.heading)
@@ -400,6 +430,7 @@ class QuizView(QWidget):
         column.addLayout(grid)
         column.addWidget(self.result)
         column.addWidget(self.turkish)
+        column.addWidget(self.sense)
         next_row = QHBoxLayout()
         next_row.addWidget(self.card_next)
         next_row.addStretch(1)
@@ -449,6 +480,7 @@ class QuizView(QWidget):
     def next(self) -> None:
         book = self._learning.book
         self._learning.meanings.want(book.undefined(30))
+        self._learning.meanings.study(book.unchecked(TeachQueue.BATCH))
         found = book.pairs(self._random)
         self.kind = drill_kind(self.drills, self._speaker.can_speak, found is not None)
         self.drills += 1
@@ -563,11 +595,14 @@ class QuizView(QWidget):
         answered = picked is not None
         for widget in (self.result, self.turkish, self.card_next):
             widget.setVisible(answered)
+        sense = self._learning.book.sense(quiz.line, quiz.word)
+        self.sense.setVisible(answered and sense is not None)
         if answered:
             good = picked == quiz.answer
             self.result.setText("Doğru!" if good else f"Doğrusu: {quiz.options[quiz.answer]}")
             ink_label(self.result, 19, True, GREEN if good else RED)
             self.turkish.setText(quiz.line.turkish)
+            self.sense.setText(sense_text(quiz.word, sense, None) if sense else "")
 
     def _show_match(self) -> None:
         for row, n in enumerate(self.left_side):

@@ -36,6 +36,7 @@ from .settings import APP_DIR, APP_NAME, GENERAL, Settings
 from .settings_window import SettingsWindow
 from .single_instance import SingleInstance
 from .talks import History, Notebook
+from .teacher import GeminiTeacher
 from .text_logic import split_speaker
 from .translation import ArgosTranslator, GeminiTranslator, TranslationService, build_prompt
 from .tv_control import TvControl
@@ -79,7 +80,9 @@ class AltyaziApp(QObject):
         self._usage = Usage(APP_DIR / "usage.json")
         self.saves = Saves(APP_DIR / "kayitlar.json")
         self.records = Records()
-        self.learning = Learning(APP_DIR, self._argos.translate)
+        self._teacher_lock, self._taught_by = threading.Lock(), None
+        self.learning = Learning(APP_DIR, self._argos.translate, teacher=self._teacher, busy=self._reading,
+                                 private=lambda: PrivateWords(self.settings.data["private"]))
         self.window = SettingsWindow(self.settings, self.book, self.history, self.saves,
                                      self.records, self.learning, Speaker(), self._cache)
         self._state = "Başlıyor"
@@ -383,6 +386,28 @@ class AltyaziApp(QObject):
         self._refresh_window()
         self.window.raise_()
         self.window.activateWindow()
+
+    # the English teacher of the Öğren page ----------------------------------------
+    def _teacher(self) -> GeminiTeacher | None:
+        """The teacher, when it is chosen for the meanings and there is a key; asked from its own thread too."""
+        if not self.settings.teacher_on:
+            return None
+        profile = self.settings.profile
+        game = "" if profile["game"] == GENERAL["game"] else (self._pack.game or profile["game"])
+        wanted = (self.settings.gemini_key, self.settings.data["gemini_model"], game)
+        with self._teacher_lock:
+            if self._taught_by is None or self._taught_by[0] != wanted:
+                try:
+                    self._taught_by = (wanted, GeminiTeacher(*wanted))
+                except Exception:
+                    log.exception("Gemini öğretmen başlatılamadı")
+                    return None
+            return self._taught_by[1]
+
+    def _reading(self) -> bool:
+        """The game is being read and the Öğren page is closed: the teacher waits longer between its questions."""
+        worker = self._worker
+        return worker is not None and not worker.paused and not self.learning.open
 
     # engine and worker ---------------------------------------------------------
     def _make_service(self) -> TranslationService:

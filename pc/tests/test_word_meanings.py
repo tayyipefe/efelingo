@@ -72,3 +72,90 @@ def test_words_already_known_or_waiting_are_not_asked_twice():
     meanings = Meanings(book, lambda text: "x", lambda: None)
     assert meanings.waiting(["ship", "leaving"]) == ["leaving"]
     assert meanings.waiting(["leaving"]) == []
+
+
+# with the English teacher (Gemini) ------------------------------------------------------------
+from altyazitr.lessons import Sense  # noqa: E402
+from altyazitr.private import PrivateWords  # noqa: E402
+from altyazitr.teacher import Study, TeacherRefused  # noqa: E402
+
+
+class FakeTeacher:
+    def __init__(self, fail: Exception | None = None):
+        self.asked, self.fail = [], fail
+
+    def teach(self, lessons):
+        self.asked.append([l.english for l in lessons])
+        if self.fail:
+            raise self.fail
+        return [Study("Gemi bizsiz gidiyor.", {"ship": Sense("gemi", "ship", "isim"),
+                                               "leaving": Sense("gitmek", "leave", "fiil", "-ing hâli: süren iş")})
+                if "ship" in l.keys else None for l in lessons]
+
+
+def taught(book, teacher, private=(), translate=lambda text: "x"):
+    told = []
+    meanings = Meanings(book, translate, lambda: told.append(True), teacher=lambda: teacher,
+                        private=lambda: PrivateWords(list(private)), run=lambda work: work(), sleep=lambda s: None)
+    return meanings, told
+
+
+def test_with_the_teacher_a_words_line_goes_to_it_and_its_answer_is_kept():
+    book, teacher = book_with_ship(), FakeTeacher()
+    asked = []
+    meanings, told = taught(book, teacher, translate=lambda text: asked.append(text) or "x")
+    assert meanings.source() == "teacher"
+    meanings.want(["ship", "leaving"])
+    assert teacher.asked == [["The ship is leaving."]]
+    line = book.lines()[0]
+    assert line.checked and line.turkish == "Gemi bizsiz gidiyor."
+    assert book.sense(line, "leaving") == Sense("gitmek", "leave", "fiil", "-ing hâli: süren iş")
+    assert asked == []                  # the computer was not asked
+    assert told and not meanings.teaching
+
+
+def test_a_line_the_teacher_read_is_not_asked_again():
+    book, teacher = book_with_ship(), FakeTeacher()
+    meanings, _ = taught(book, teacher)
+    meanings.want(["ship"])
+    meanings.want(["ship", "leaving"])
+    meanings.study(book.lines())
+    assert len(teacher.asked) == 1
+
+
+def test_when_the_teacher_fails_the_computer_looks_the_words_up_and_the_teacher_rests():
+    book, teacher = book_with_ship(), FakeTeacher(TeacherRefused(429))
+    meanings, _ = taught(book, teacher, translate=lambda text: {"ship.": "Gemi.", "leaving.": "Ayrılma."}[text])
+    meanings.want(["ship", "leaving"])
+    assert book.meaning("ship") == "gemi"
+    assert not book.lines()[0].checked
+    assert meanings.source() == "away"
+    meanings.want(["ship"])
+    assert len(teacher.asked) == 1      # while it rests it is not asked
+
+
+def test_a_line_with_a_private_name_never_goes_to_the_teacher():
+    book, teacher = LessonBook(None), FakeTeacher()
+    book.record("Tell Cere the ship is ready.", "Cere'ye gemi hazır de.")
+    meanings, _ = taught(book, teacher, private=["Cere"], translate=lambda text: "Gemi.")
+    meanings.want(["ship", "ready"])
+    meanings.study(book.lines())
+    assert teacher.asked == []
+    assert book.meaning("ship") == "gemi"
+
+
+def test_a_line_the_teacher_did_not_understand_is_looked_up_on_the_computer():
+    book, teacher = LessonBook(None), FakeTeacher()
+    book.record("Trust the force.", "Güce güven.")
+    meanings, _ = taught(book, teacher, translate=lambda text: {"trust.": "Güven.", "force.": "Kuvvet."}[text])
+    meanings.study(book.lines())
+    assert teacher.asked == [["Trust the force."]]
+    assert book.meaning("force") == "kuvvet"
+
+
+def test_without_a_teacher_the_lines_words_are_looked_up_on_the_computer():
+    book = book_with_ship()
+    meanings, _ = taught(book, None, translate=lambda text: "Gemi.")
+    assert meanings.source() == "computer"
+    meanings.study(book.lines())
+    assert book.meaning("ship") == "gemi"

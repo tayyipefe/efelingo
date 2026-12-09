@@ -67,6 +67,7 @@ DEFAULTS = {
     "intro": True,              # the opening film
     "remind": False,            # the evening reminder of the Öğren page
     "remind_asked": False,      # asked once about it, or it was turned on or off
+    "meanings": "",             # Öğren's word meanings: gemini (the teacher) | computer; "" follows the engine
     "dub": "off",               # off | device | gemini: the Turkish read aloud (Dublaj)
     "dub_speed": "normal",      # normal | fast (Hızlı, 1.25) | faster (Çok hızlı, 1.5)
     "dub_voices": "many",       # many: each character its own voice | one
@@ -140,6 +141,18 @@ class Settings:
     @property
     def gemini_key(self) -> str:
         return self.data["gemini_key"]
+
+    @property
+    def meanings(self) -> str:
+        """Where Öğren's word meanings come from: "gemini" (the teacher reads the line) or "computer"."""
+        chosen = self.data.get("meanings")
+        if chosen in ("gemini", "computer"):
+            return chosen
+        return "gemini" if self.data["engine"] == "gemini" else "computer"
+
+    @property
+    def teacher_on(self) -> bool:
+        return self.meanings == "gemini" and bool(self.gemini_key)
 
     @property
     def profile(self) -> dict:

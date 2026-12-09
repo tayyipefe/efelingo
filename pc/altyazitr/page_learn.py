@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """The Öğren page, as on the Android phone and the iPhone: the lines heard in games word by word, the words asked in
 turns, the streak and the day's goal, the evening reminder (asked about once, the first time the goal is met), the
-badges and the words for Anki."""
+badges, the words for Anki, and where the words' meanings come from (the English teacher or this computer)."""
 import time
 from pathlib import Path
 
@@ -18,6 +18,7 @@ from .lessons import anki_file
 from .log import get_logger
 from .progress import GOALS, reminder_offer, today_text, week_text
 from .settings import Settings
+from .teacher import meanings_text
 from .window_page import Page
 from .window_parts import NOTE, note, part
 
@@ -69,6 +70,8 @@ class BadgeRows(QWidget):
 
 class LearnPage(QWidget):
     remind_changed = Signal(bool)
+    meanings_changed = Signal()
+    key_requested = Signal()        # the teacher was chosen without a Gemini key
 
     def __init__(self, settings: Settings, learning: Learning, speaker: Speaker):
         super().__init__()
@@ -81,6 +84,9 @@ class LearnPage(QWidget):
         self.badge_rows = BadgeRows()
         self.goal = Choice([(f"{g} kelime", str(g)) for g in GOALS])
         self.remind = Choice([("Kapalı", "off"), ("Akşam 8'de", "on")])
+        self.intro = note("")
+        self.meaning_choice = Choice([("Gemini öğretmen", "gemini"), ("Bilgisayar", "computer")])
+        self.meanings_note = note("")
         self.anki, self.anki_count = Button("Anki'ye aktar"), QLabel()
         self.anki_note = note("Anlamı bulunan kelimeler geçtikleri cümleyle bir dosyaya yazılır; Anki'de İçe aktar "
                               "ile açılır.")
@@ -98,6 +104,7 @@ class LearnPage(QWidget):
         self.quiz.closed.connect(self.show_home)
         self.goal.changed.connect(self._goal_chosen)
         self.remind.changed.connect(self._remind_chosen)
+        self.meaning_choice.changed.connect(self._meanings_chosen)
         self.anki.clicked.connect(self.export_anki)
         self.wipe.clicked.connect(self.clear)
         self._later = QTimer(self, singleShot=True, interval=300)
@@ -111,10 +118,12 @@ class LearnPage(QWidget):
             label.setStyleSheet(f"color: {NOTE.name()}; font-size: 13px;")
         column = QVBoxLayout()
         column.setSpacing(8)
-        column.addWidget(note("Oyunda geçen her cümle bu bilgisayardaki bir deftere yazılır, hiçbiri bilgisayardan "
-                              "çıkmaz. Kelimelerin Türkçesi de bu bilgisayarda bulunur."))
+        column.addWidget(self.intro)
         column.addLayout(Page._row(self.reading, self.lines_count))
         column.addLayout(Page._row(self.asking, self.learned_count))
+        column.addWidget(part("Kelime anlamları"))
+        column.addWidget(self.meaning_choice)
+        column.addWidget(self.meanings_note)
         column.addWidget(part("Seri ve hedef"))
         column.addWidget(self.today)
         column.addLayout(Page._row(QLabel("Günlük hedef"), self.goal))
@@ -143,6 +152,14 @@ class LearnPage(QWidget):
         self.week.setText(week_text(progress.week(), book.new_words(int(time.time() * 1000) - WEEK_MS)))
         self.goal.set_value(str(progress.goal))
         self.remind.set_value("on" if self._settings.data.get("remind") else "off")
+        teacher = self._settings.teacher_on
+        self.meaning_choice.set_value("gemini" if teacher else "computer")
+        self.meanings_note.setText(meanings_text(teacher))
+        self.intro.setText(
+            "Oyunda geçen her cümle bu bilgisayardaki bir deftere yazılır. Gemini öğretmen kelimelerin anlamı için "
+            "cümlelerin yazısını okur; bunun için cümleler Google'a gider." if teacher else
+            "Oyunda geçen her cümle bu bilgisayardaki bir deftere yazılır, hiçbiri bilgisayardan çıkmaz. "
+            "Kelimelerin Türkçesi de bu bilgisayarda bulunur.")
         stats, kept = self._learning.badge_stats(), progress.badges()
         self.badges.setText(badges.badges_text(stats, kept))
         self.badge_rows.show_badges({b.id for b in badges.shown(stats, kept)})
@@ -183,6 +200,26 @@ class LearnPage(QWidget):
     def _goal_chosen(self, value: str) -> None:
         self._learning.progress.goal = int(value)
         self.refresh()
+
+    def _meanings_chosen(self, value: str) -> None:
+        if value == "gemini" and not self._settings.gemini_key:
+            self.key_requested.emit()               # the key is asked for right away
+            if not self._settings.gemini_key:
+                self.refresh()
+                return
+        self._settings.data["meanings"] = value
+        self.meanings_changed.emit()
+        self.refresh()
+        if value == "gemini":
+            self._learning.catch_up()
+
+    def showEvent(self, event):
+        self._learning.open = True
+        super().showEvent(event)
+
+    def hideEvent(self, event):
+        self._learning.open = False
+        super().hideEvent(event)
 
     def _remind_chosen(self, value: str) -> None:
         on = value == "on"

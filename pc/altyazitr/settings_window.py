@@ -126,6 +126,8 @@ class SettingsWindow(QWidget):
         self.tv.changed.connect(self._save_timer.start)
         self.saves.intro_requested.connect(self.intro_requested)
         self.learn.remind_changed.connect(self._save_timer.start)
+        self.learn.meanings_changed.connect(self._save_timer.start)
+        self.learn.key_requested.connect(self.ask_key)
 
     # the paper ------------------------------------------------------------------
     @property

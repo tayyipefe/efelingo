@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """What the Öğren page works with, as Lessons.swift on the iPhone: the lesson book of this computer, the streak and
-the points, and the Turkish of the words. Everything stays on this computer."""
+the points, and the Turkish of the words. Everything stays on this computer, but for the lines the English teacher
+(Gemini, when chosen) reads for the words' meanings."""
 from pathlib import Path
 from typing import Callable
 
@@ -8,7 +9,9 @@ from PySide6.QtCore import QObject, Signal
 
 from . import learn_badges as badges
 from .lessons import LessonBook, _now
+from .private import PrivateWords
 from .progress import Progress
+from .teacher import GeminiTeacher
 from .word_meanings import Meanings
 
 
@@ -16,12 +19,16 @@ class Learning(QObject):
     changed = Signal()      # the book or the progress changed (from any thread)
     goal_met = Signal()     # the day's goal was met just now
 
-    def __init__(self, folder: Path | None, translate: Callable[[str], str], clock: Callable[[], int] = _now):
-        """With no folder nothing is saved."""
+    def __init__(self, folder: Path | None, translate: Callable[[str], str], clock: Callable[[], int] = _now,
+                 teacher: Callable[[], GeminiTeacher | None] = lambda: None, busy: Callable[[], bool] = lambda: False,
+                 private: Callable[[], PrivateWords] = PrivateWords):
+        """With no folder nothing is saved. `teacher` gives the English teacher when it is chosen and has a key."""
         super().__init__()
         self.book = LessonBook(None if folder is None else Path(folder) / "lessons.json", clock)
         self.progress = Progress(None if folder is None else Path(folder) / "progress.json", clock)
-        self.meanings = Meanings(self.book, translate, self.changed.emit)
+        self.meanings = Meanings(self.book, translate, self.changed.emit, teacher=teacher, busy=busy,
+                                 private=private)
+        self.open = False           # the Öğren page is on the screen: the teacher does not wait for the game then
 
     def record(self, english: str, turkish: str, game: str = "") -> None:
         """A line the game said with its Turkish (from any thread); its words are looked up."""

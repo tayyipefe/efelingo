@@ -242,3 +242,75 @@ def test_the_window_has_the_learn_divider_after_the_notebook(app, tmp_path):
     window.open_quiz()
     assert window.page() == LEARN and window.learn.stack.currentWidget() is window.learn.quiz
     window.close()
+
+
+# the English teacher ------------------------------------------------------------------------
+from altyazitr.lessons import Sense  # noqa: E402
+from altyazitr.teacher import sense_text  # noqa: E402
+
+
+def teach_both(book):
+    book.teach("Stay close to the ship.", "Gemiye yakın dur.", {
+        "stay": Sense("durmak", "stay", "fiil"), "close": Sense("yakın", "close", "zarf"),
+        "ship": Sense("gemi", "ship", "isim")})
+    book.teach("Trust the force.", "Güce güven.", {
+        "trust": Sense("güvenmek", "trust", "fiil"), "force": Sense("güç", "force", "isim")})
+
+
+def test_the_meanings_come_from_the_computer_until_the_teacher_is_chosen(page):
+    assert page.meaning_choice.value() == "computer"
+    assert "yanlış olabilir" in page.meanings_note.text()
+    assert "hiçbiri bilgisayardan çıkmaz" in page.intro.text()
+
+
+def test_choosing_the_teacher_without_a_key_asks_for_one(page):
+    asked = []
+
+    def give_key():
+        asked.append(True)
+        page._settings.data["gemini_key"] = "test-key"
+
+    page.key_requested.connect(give_key)
+    page.meaning_choice.button("gemini").click()
+    assert asked
+    assert page._settings.data["meanings"] == "gemini" and page._settings.teacher_on
+    assert page.meaning_choice.value() == "gemini"
+    assert "Google'a gider" in page.meanings_note.text()
+    assert "Google'a gider" in page.intro.text()
+
+
+def test_without_a_key_given_the_computer_stays(page):
+    page.meaning_choice.button("gemini").click()
+    assert page.meaning_choice.value() == "computer"
+    assert not page._settings.teacher_on
+
+
+def test_the_reader_says_where_its_meanings_come_from(page):
+    page.open_read()
+    assert page.read.source.text() == "Anlamlar bilgisayardan; yanlış olabilir"
+
+
+def test_a_touched_word_tells_what_it_is_in_its_line(page, speaker):
+    teach_both(page._learning.book)
+    page.open_read()
+    read = page.read
+    assert read.words.words[0] == ("Trust", "güvenmek")
+    read.words.picked.emit(0)
+    assert read.touched.text() == "trust (fiil): güvenmek"
+    assert not read.touched.isHidden()
+    read.step(-1)
+    assert read.touched.isHidden()
+
+
+def test_after_an_answer_the_card_tells_the_word_in_its_line(page):
+    book = page._learning.book
+    teach_both(book)
+    page.open_quiz()
+    quiz = page.quiz
+    if quiz.quiz is None:
+        quiz.next()
+    asked = quiz.quiz
+    assert quiz.sense.isHidden()
+    quiz.options[asked.answer].click()
+    assert quiz.sense.text() == sense_text(asked.word, book.sense(asked.line, asked.word), None)
+    assert not quiz.sense.isHidden()
