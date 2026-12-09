@@ -1,6 +1,6 @@
 # Efelingo Gizlilik Politikası
 
-Son güncelleme: 8 Aralık 2026
+Son güncelleme: 9 Aralık 2026
 
 Efelingo, PS5 oyunlarındaki İngilizce altyazıyı okuyup Türkçesini gösteren ve oyun oynarken İngilizce
 öğrenmeye yardım eden ücretsiz, açık kaynaklı bir uygulamadır. Hesap açtırmaz, reklam göstermez,
@@ -12,6 +12,7 @@ kendisi kullanım istatistiği toplamaz ve kendine ait bir sunucusu yoktur.
 - Çeviri varsayılan olarak telefonun kendisinde yapılır.
 - "Gemini" çeviricisini kendin seçersen, yalnızca altyazı yazıları senin Gemini anahtarınla Google'a gider.
 - Dublajda "Google sesi"ni seçersen, yalnızca konuşmaların Türkçe yazısı senin Gemini anahtarınla Google'a gider.
+- Öğren'de "Gemini öğretmen"i seçersen, defterdeki İngilizce cümleler kelime anlamları için senin Gemini anahtarınla Google'a gider.
 - Bilgilerin yalnızca telefonunda durur. Uygulamayı silince hepsi silinir.
 
 ## Hangi bilgi, nereye gider
@@ -58,6 +59,12 @@ Dublaj varsayılan olarak kapalıdır.
 Öğrendiğin kelimeler, geçtikleri cümleler ve daha önce çevrilen ekranlar yalnızca telefonda saklanır.
 "Anki'ye aktar" dersen bunlar senin seçtiğin yere bir dosya olarak yazılır.
 
+Kelime anlamları varsayılan olarak telefonun içinde bulunur. Öğren sayfasında "Kelime anlamları"nda "Gemini
+öğretmen"i seçersen, defterdeki İngilizce cümleler (birkaçı bir arada, oyunun adıyla) senin Gemini anahtarınla
+Google'ın Gemini hizmetine gönderilir; kelimelerin o cümledeki anlamı ve cümlenin Türkçesi geri gelir ve defterde
+saklanır. Görüntü gönderilmez. Google, ücretsiz anahtarlarla gönderilen yazıları kendi kurallarına göre
+kullanabilir.
+
 ### Ev ağı
 
 Efelingo televizyonu, laptopu ve PS5'i ev ağında arar. Bu trafik ev ağından çıkmaz. Televizyondaki Efelingo'yu
@@ -99,7 +106,7 @@ Kaynak kodun tamamı: https://github.com/tayyipefe/efelingo
 
 # Efelingo Privacy Policy (English summary)
 
-Last updated: 8 December 2026
+Last updated: 9 December 2026
 
 Efelingo is a free, open-source app that reads the English subtitles of PS5 games, shows them in Turkish and helps
 players learn English. It has no accounts, no ads, no analytics of its own and no server of its own.
@@ -122,6 +129,8 @@ players learn English. It has no accounts, no ads, no analytics of its own and n
   screen; other builds record it only when the user picks "Ekrandan oku". To open Efelingo on the user's TV and let
   it draw over the game, the phone uses the TV's network debugging only after the user allows it on the TV.
 - **Learning notebook and translation memory:** stored on the phone only; exported to Anki only when the user asks.
+  If the user picks "Gemini öğretmen" for word meanings, the notebook's English lines (with the game's name) are sent
+  to Google's Gemini API with the user's own key, to get each word's meaning in its line; no picture is sent.
 - **Sharing:** no data is sold or shared beyond what is described above.
 - **Deletion:** in-app delete options for memory, notebook, PS5 pairing and the Gemini key; uninstalling removes
   everything.
