@@ -308,38 +308,58 @@ struct ReadView: View {
         }
     }
 
+    /// The line's number and game, and where the meanings come from.
+    @ViewBuilder
+    private func heading(_ line: LessonBook.Line, at: Int, of count: Int) -> some View {
+        HStack {
+            Text("Cümle \(at + 1) / \(count)").font(Hand.font(15)).foregroundStyle(Ink.faint)
+            Spacer()
+            if !line.game.isEmpty { Text(line.game).font(Hand.font(15)).foregroundStyle(Ink.faint) }
+        }
+        let source = lessons.source
+        if let said = LearnText.source(teacher: source != .phone, away: source == .teacherAway, teaching: lessons.teaching) {
+            Text(said).font(Hand.font(14)).foregroundStyle(Ink.faint)
+        }
+    }
+
+    /// Each word of the line with its meaning in the line under it.
+    private func words(_ line: LessonBook.Line) -> some View {
+        let tokens: [LessonBook.Token] = LessonBook.tokens(line.english)
+        return FlowLayout(spacing: 10, lineSpacing: 14) {
+            ForEach(tokens.indices, id: \.self) { index in
+                word(tokens[index], in: line)
+            }
+        }
+    }
+
+    private func word(_ token: LessonBook.Token, in line: LessonBook.Line) -> some View {
+        let meaning: String = token.key.flatMap { lessons.book.meaningIn(line, $0) } ?? " "
+        return VStack(spacing: 2) {
+            Text(token.text).font(Hand.font(24, bold: true)).foregroundStyle(Ink.blue)
+            Text(meaning).font(Hand.font(14)).foregroundStyle(Ink.red)
+        }
+        .onTapGesture {
+            touched = token.key
+            lessons.speak(token.text)
+        }
+    }
+
+    /// What the touched word is: its base, kind, meaning in the line and the teacher's note.
+    @ViewBuilder
+    private func touchedNote(_ line: LessonBook.Line) -> some View {
+        if let touched {
+            let said: String = LearnText.sense(touched, lessons.book.sense(line, touched), lessons.book.meaningIn(line, touched))
+            Text(said).font(Hand.font(17, bold: true)).foregroundStyle(Ink.blue)
+        }
+    }
+
     private func page(_ lines: [LessonBook.Line], at: Int) -> some View {
         let line = lines[at]
         return VStack(alignment: .leading, spacing: 18) {
-            HStack {
-                Text("Cümle \(at + 1) / \(lines.count)").font(Hand.font(15)).foregroundStyle(Ink.faint)
-                Spacer()
-                if !line.game.isEmpty { Text(line.game).font(Hand.font(15)).foregroundStyle(Ink.faint) }
-            }
-            if let said = LearnText.source(teacher: lessons.source != .phone, away: lessons.source == .teacherAway,
-                                           teaching: lessons.teaching) {
-                Text(said).font(Hand.font(14)).foregroundStyle(Ink.faint)
-            }
-            FlowLayout(spacing: 10, lineSpacing: 14) {
-                ForEach(Array(LessonBook.tokens(line.english).enumerated()), id: \.offset) { _, token in
-                    VStack(spacing: 2) {
-                        Text(token.text).font(Hand.font(24, bold: true)).foregroundStyle(Ink.blue)
-                        Text(token.key.flatMap { lessons.book.meaningIn(line, $0) } ?? " ")
-                            .font(Hand.font(14))
-                            .foregroundStyle(Ink.red)
-                    }
-                    .onTapGesture {
-                        touched = token.key
-                        lessons.speak(token.text)
-                    }
-                }
-            }
+            heading(line, at: at, of: lines.count)
+            words(line)
             Text(line.turkish).font(Hand.font(20, bold: true)).foregroundStyle(Ink.pencil)
-            if let touched {
-                Text(LearnText.sense(touched, lessons.book.sense(line, touched), lessons.book.meaningIn(line, touched)))
-                    .font(Hand.font(17, bold: true))
-                    .foregroundStyle(Ink.blue)
-            }
+            touchedNote(line)
             HStack(spacing: 8) {
                 Chip(text: "‹ Önceki", chosen: false) { index = max(at - 1, 0) }
                     .opacity(at > 0 ? 1 : 0.4)
