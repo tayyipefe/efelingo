@@ -19,15 +19,33 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.WindowManager
+import com.efe.altyazitr.adb.AdbKey
+import com.efe.altyazitr.adb.TvOpenResult
+import com.efe.altyazitr.adb.TvOpener
+import com.efe.altyazitr.local.Glossary
+import com.efe.altyazitr.local.PhoneEngine
+import com.efe.altyazitr.play.PlayEye
+import com.efe.altyazitr.play.PlayStatus
+import com.efe.altyazitr.play.PlayStore
+import com.efe.altyazitr.play.SessionState
+import com.efe.altyazitr.play.StreamSession
+import com.efe.altyazitr.play.SubtitleOffTip
+import com.efe.altyazitr.steady.LineCleaner
+import com.efe.altyazitr.steady.LineTiming
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.IOException
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /** Runs behind the game: reads the screen, translates, writes the Turkish; or shows what others send. */
 class EyeService : Service() {
@@ -38,28 +56,60 @@ class EyeService : Service() {
     private var server: LinkServer? = null
     private var finder: FindAnswer? = null
     private var lock: WifiManager.MulticastLock? = null
+    // the PS5's picture: the phone and its Wi-Fi stay awake while it comes
+    private var session: StreamSession? = null
+    private var awake: PowerManager.WakeLock? = null
+    private var wifi: WifiManager.WifiLock? = null
+    @Volatile private var ps5Mode = false
+    @Volatile private var playState: SessionState? = null
+    @Volatile private var tvLine: String? = null
+    private val offTip = SubtitleOffTip()
     private var device: DeviceEngine? = null
     @Volatile private var running = false
     private var loop: Thread? = null
     @Volatile private var translator: Translator? = null
     @Volatile private var pack = GamePack()
+    @Volatile private var glossary = Glossary.Empty
+    /** This device's own translation, the way CouchSubs does it; it keeps the speakers it learned all along. */
+    private val phone = PhoneEngine({ text -> device?.machine(text) ?: throw IOException("ML Kit is not there") }, { glossary })
     @Volatile private var conversation = Conversation()
     private val pool = ThreadPoolExecutor(3, 3, 1, TimeUnit.MINUTES, ArrayBlockingQueue(64), ThreadPoolExecutor.DiscardOldestPolicy())
     private val sender = ThreadPoolExecutor(1, 1, 1, TimeUnit.MINUTES, ArrayBlockingQueue(8), ThreadPoolExecutor.DiscardOldestPolicy())
     @Volatile private var lastPicture: Bitmap? = null
     @Volatile private var wholeAsked = false
+    /** Her şeyi çevir: the translated texts of the last whole reading, and whether the phone keeps up with it. */
+    @Volatile private var livePatches: List<Patch> = emptyList()
+    @Volatile private var liveSlow = false
+    private val liveWork = ThreadPoolExecutor(1, 1, 1, TimeUnit.MINUTES, ArrayBlockingQueue(1), ThreadPoolExecutor.DiscardOldestPolicy())
+    /** A whole reading translated: the screen it was read on, kept in the screen memory if it still stands there. */
+    @Volatile private var liveDone: Pair<FloatArray, List<Patch>>? = null
+    /** The screens of the game being played that were translated before; only the reading loop's thread uses it. */
+    private var screensOf: Pair<String, ScreenMemory>? = null
+    /** Bulanık: the PS5's frame blurred, made when the subtitle place changed; it goes with the Turkish. */
+    @Volatile private var talkSheet: Blur? = null
+    private val blurTalk get() = settings.boxColor == TalkColors.BLUR && settings.style != "paper"
     private var sentText = ""
+    private var overlaid = ""
+    /** The Turkish last put into the lesson book. */
+    private var studied = ""
+    /** Dublaj: the voice of the spoken lines, and the line it said last. */
+    @Volatile private var dubber: Dubber? = null
+    private var dubbed: Pair<Talk, String>? = null
     private var forTv = false               // reads for a television
     private var area = Box(0f, 0f, 1f, 1f)  // where the game stands on this screen
 
     /** What a laptop or phone wants to have on this screen; it stays here while the notebook is open. */
-    private class Sent(val turkish: String = "", val english: String = "", val box: Box? = null, val place: Place? = null)
+    private class Sent(
+        val turkish: String = "", val english: String = "", val box: Box? = null, val place: Place? = null, val look: Look = Look(),
+        val behind: Blur? = null,
+    )
     private var sent = Sent()
     private var pieces: List<Piece<Bitmap>> = emptyList()
     private val shelf = Shelf(::picture)
     private var seen = 0
 
     private fun now() = System.nanoTime() / 1e9
+    private fun nowMs() = System.nanoTime() / 1_000_000
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -80,19 +130,21 @@ class EyeService : Service() {
             }
         }
         val reads = settings.task != "screen"
+        // the game's picture straight from the PS5, without recording this screen
+        val play = reads && intent?.action == PLAY
         // a screen comes back by itself when the memory was needed for something else
         val after = if (reads) START_NOT_STICKY else START_STICKY
         if (running) return after
-        if (!goForeground(reads)) { stopSelf(); return START_NOT_STICKY }
+        if (!goForeground(reads, play)) { stopSelf(); return START_NOT_STICKY }
         running = true
         self = this
         // a phone that only reads for the TV shows nothing itself
         overlay = Overlay(this, settings).also { runCatching { it.attach() }.onFailure { e -> Log.w(TAG, "overlay", e) } }
-        if (settings.task == "screen") startScreen() else startReading(intent)
+        if (settings.task == "screen") startScreen() else startReading(intent, play)
         return after
     }
 
-    private fun goForeground(reads: Boolean): Boolean {
+    private fun goForeground(reads: Boolean, play: Boolean): Boolean {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel("eye", "Efelingo çalışıyor", NotificationManager.IMPORTANCE_LOW))
         fun pending(code: Int, intent: Intent, service: Boolean) =
@@ -100,8 +152,12 @@ class EyeService : Service() {
             else PendingIntent.getActivity(this, code, intent, PendingIntent.FLAG_IMMUTABLE)
         val note = Notification.Builder(this, "eye")
             .setSmallIcon(R.drawable.ic_note)
-            .setContentTitle("Efelingo çalışıyor")
-            .setContentText(if (reads) "Ekrandaki İngilizce okunuyor" else "Altyazı bekleniyor")
+            .setContentTitle(if (play) "Efelingo PS5'ten okuyor" else "Efelingo çalışıyor")
+            .setContentText(when {
+                play -> "Oyundaki İngilizce okunuyor"
+                reads -> "Ekrandaki İngilizce okunuyor"
+                else -> "Altyazı bekleniyor"
+            })
             .setContentIntent(pending(1, Intent(this, MainActivity::class.java), false))
             .apply {
                 if (reads) addAction(Notification.Action.Builder(null, "Ekranı çevir",
@@ -110,10 +166,12 @@ class EyeService : Service() {
             .addAction(Notification.Action.Builder(null, "Durdur", pending(2, Intent(this, EyeService::class.java).setAction(STOP), true)).build())
             .setOngoing(true).build()
         return try {
+            // the PS5's picture records nothing on this phone: no screen recording type, no permission for it
+            val records = reads && !play
             when {
                 Build.VERSION.SDK_INT >= 34 -> startForeground(1, note,
-                    if (reads) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-                Build.VERSION.SDK_INT >= 29 && reads -> startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+                    if (records) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+                Build.VERSION.SDK_INT >= 29 && records -> startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
                 else -> startForeground(1, note)
             }
             true
@@ -125,21 +183,25 @@ class EyeService : Service() {
     }
 
     // reading this screen -----------------------------------------------------------------
-    private fun startReading(intent: Intent?) {
-        val data: Intent? = if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra("data", Intent::class.java)
-        else @Suppress("DEPRECATION") intent?.getParcelableExtra("data")
-        val got = data?.let { getSystemService(MediaProjectionManager::class.java).getMediaProjection(Activity.RESULT_OK, it) }
-        if (got == null) { tell("Ekranı okuma izni verilmedi"); stopSelf(); return }
+    private fun startReading(intent: Intent?, play: Boolean) {
+        val got = if (play) null else {
+            val data: Intent? = if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra("data", Intent::class.java)
+            else @Suppress("DEPRECATION") intent?.getParcelableExtra("data")
+            data?.let { getSystemService(MediaProjectionManager::class.java).getMediaProjection(Activity.RESULT_OK, it) }
+                ?: run { tell("Ekranı okuma izni verilmedi"); stopSelf(); return }
+        }
         projection = got
+        ps5Mode = play
         forTv = settings.task == "reader"
         sight = Sight()
         album.clear()
-        got.registerCallback(object : MediaProjection.Callback() {
+        got?.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() { ui.post { tell("Ekran okuma durduruldu"); stopSelf() } }
         }, ui)
         val local = DeviceEngine().also { device = it }
         pack = settings.pack()
         chooseEngines()
+        renewDub()
         tell(PREPARES)
         local.prepare { problem ->
             // what the television answered must not be written over
@@ -148,19 +210,31 @@ class EyeService : Service() {
             if (problem != null) Log.w(TAG, "model", problem)
         }
         openDoor()          // a reader too: the laptop copies the texts of the game to it once
-        if (forTv) greetTv()
-        loop = Thread({ read(got) }, "eye-loop").apply { start() }
+        // from the PS5 the television is opened too; the stream never waits for it
+        if (forTv) { if (ps5Mode) Thread({ openTv() }, "tv-open").start() else greetTv() }
+        loop = Thread({ if (got != null) read(got) else readPs5() }, "eye-loop").apply { start() }
     }
 
-    /** A laptop translates best; without one Gemini, and without that this device. */
+    /** The translator chosen on the Okuma page first, and this device's own after it when that one cannot answer. */
+    /** The voice chosen on the Dublaj page now; reading goes on. */
+    private fun renewDub() {
+        val old = dubber
+        dubber = if (settings.dub == DubText.OFF) null else Dubber(this, settings)
+        old?.close()
+    }
+
     private fun chooseEngines() {
-        val engines = mutableListOf<Engine>()
-        settings.laptop.takeIf { it.contains(':') && settings.laptopToken.isNotEmpty() }?.let {
-            engines += LaptopEngine(it.substringBefore(':'), it.substringAfter(':').toIntOrNull() ?: 0, settings.laptopToken)
+        glossary = Glossary.of(pack)
+        val laptop = settings.laptop.takeIf { it.contains(':') && settings.laptopToken.isNotEmpty() }
+        val order = engineOrder(settings.translator, laptop != null, settings.geminiKey.isNotEmpty())
+        val engines = order.map { name ->
+            when (name) {
+                "laptop" -> LaptopEngine(laptop!!.substringBefore(':'), laptop.substringAfter(':').toIntOrNull() ?: 0, settings.laptopToken)
+                "gemini" -> GeminiEngine(settings.geminiKey, pack)
+                else -> if (order.size == 1) phone else unkept(phone)
+            }
         }
-        if (settings.geminiKey.isNotEmpty()) engines += GeminiEngine(settings.geminiKey, pack)
-        device?.let { engines += it }
-        translator = Translator(pack, TextCache(settings.cacheFile), engines)
+        translator = Translator(pack, TextCache(File(filesDir, cacheName(settings.translator))), engines)
     }
 
     private fun read(source: MediaProjection) {
@@ -185,42 +259,129 @@ class EyeService : Service() {
         }
     }
 
+    /** The game's picture straight from the PS5 (Remote Play); the pairing comes from the Bağlantı page. */
+    private fun readPs5() {
+        val reader = Reader()
+        var eye: PlayEye? = null
+        try {
+            val store = PlayStore(File(filesDir, "play.json"))
+            val console = store.console
+            val account = store.accountId
+            if (console == null || account == null) {
+                tell("Önce Bağlantı sayfasında PSN'e gir ve PS5'i eşle")
+                return
+            }
+            area = Box(0f, 0f, 1f, 1f)          // the PS5's picture is the game itself
+            val stream = StreamSession(console, account, ::played) { moved -> store.console = moved }
+            session = stream
+            eye = PlayEye(stream)
+            readsPs5 = true
+            hold(true)
+            stream.start()
+            Log.i(TAG, "PS5'ten okuma başladı: $console")
+            watch(eye, reader)
+        } catch (problem: Exception) {
+            Log.e(TAG, "Okuma durdu", problem)
+            tell("Okuma durdu: ${problem.message}")
+        } finally {
+            readsPs5 = false
+            streaming = false
+            runCatching { eye?.close() }
+            hold(false)
+            reader.close()
+            ui.post { listener?.invoke(status) }     // the notebook lets the screen turn off again
+        }
+    }
+
+    private fun played(state: SessionState) {
+        playState = state
+        streaming = state is SessionState.Streaming
+        if (state is SessionState.Streaming) offTip.streaming(nowMs()) else offTip.stopped()
+        tellPlay()
+    }
+
+    /** The PS5's line, with the television's part after it. */
+    private fun tellPlay() {
+        val state = playState ?: return
+        val tip = LIVE_SLOW.takeIf { liveSlow && settings.wholeAlways } ?: SubtitleOffTip.TEXT.takeIf { offTip.shouldTell(nowMs()) }
+        val line = PlayStatus.line(state, session?.framesPerSecond ?: 0f, tvLine, tip)
+        if (line != status) tell(line)
+    }
+
+    /** What the television answered; while the PS5 is read, it follows the PS5's line. */
+    private fun tellTv(text: String) {
+        if (!ps5Mode) { tell(text); return }
+        tvLine = text
+        tellPlay()
+    }
+
+    /** Partial wake lock and Wi-Fi lock while the PS5's picture comes. */
+    @Synchronized
+    private fun hold(on: Boolean) {
+        runCatching { awake?.release() }
+        runCatching { wifi?.release() }
+        awake = null
+        wifi = null
+        if (!on) return
+        awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Efelingo:ps5")
+            .apply { setReferenceCounted(false); acquire() }
+        // since Android 10 the low latency lock; it works while the screen is on and Efelingo is in front (or small)
+        val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+        else @Suppress("DEPRECATION") WifiManager.WIFI_MODE_FULL_HIGH_PERF
+        wifi = (applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).createWifiLock(mode, "Efelingo:ps5")
+            .apply { setReferenceCounted(false); acquire() }
+    }
+
     private fun watch(eye: Eye, reader: Reader) {
         val tracker = TalkTracker()
         val change = ChangeWatch()
+        val live = LiveScreen()
+        val whole = ChangeWatch()
         val (top, bottom) = settings.band
         var lines: List<Line> = emptyList()
+        var heard: List<Line> = emptyList()     // what the talks are made of: the PS5's lines cleaned as CouchSubs does
         var black = 0
         var seenAny = false
         var started = now()
+        // the PS5's picture: its line is told again now and then, its pace is written to the log
+        val ps5 = eye is PlayEye
+        var paceFrom = now()
+        var looks = 0
+        var toldAt = 0.0
         Thread({ showing(tracker) }, "eye-show").start()
         while (running) {
             val began = now()
-            val away = notebook || upright
+            // the PS5's picture is the game whatever this phone shows
+            val away = !ps5 && (notebook || upright)
             if (away) {          // the notebook and the list of programs are no game
                 eye.next()?.recycle()
                 if (notebook) sight.rest(began) else sight.pause(began)
                 black = 0
                 change.forget()
                 lines = emptyList()
+                heard = emptyList()
             }
             // a screen that stands still gives no new picture
             val picture = if (away) null else eye.next()?.let(::game) ?: if (wholeAsked) lastPicture else null
+            // a talk of the PS5 is born when its picture was taken, not when it was read
+            val frameAt = (eye as? PlayEye)?.takeIf { picture != null }?.let { now() - (SystemClock.elapsedRealtime() - it.lastFrameAtMs) / 1000.0 } ?: began
             if (picture != null) {
                 lastPicture = picture
                 seenAny = true
-                val dark = isBlack(cells(picture, 0f, 1f))
+                looks++
+                val all = cells(picture, 0f, 1f)
+                val dark = isBlack(all)
                 if (sight.look(began, dark, picture.width, picture.height)) album.clear()
                 album.offer(began) { Bitmap.createScaledBitmap(picture, SMALL_WIDE, SMALL_WIDE * picture.height / picture.width, true) }
                 black = if (dark) black + 1 else 0
-                if (black == BLACK_PICTURES) {
+                if (black == BLACK_PICTURES && !ps5) {
                     Log.w(TAG, "Görüntü siyah (${settings.method})")
                     tell(if (settings.method == "plain") "Görüntü siyah geliyor. Okuma sayfasından okuma yolunu \"Uyumluluk\" yap."
                     else "Görüntü yine siyah. Bu cihaz oyunu göremiyor, oyunu laptop okumalı.")
                 }
                 if (wholeAsked) {
                     wholeAsked = false
-                    wholeScreen(picture, reader)
+                    if (ps5) gameScreen((eye as? PlayEye)?.colourPicture()?.let(::game) ?: picture, reader) else wholeScreen(picture, reader)
                     tracker.clear(now())
                     conversation.clear()
                     continue
@@ -229,18 +390,35 @@ class EyeService : Service() {
                     val mine = overlay?.covered
                     lines = reader.read(picture, top, bottom).filter { mine == null || it.box.overlap(mine) < 0.4f }
                     sight.read(reader.lastMs, lines.map { it.text })
+                    heard = if (ps5) LineCleaner.clean(lines) else lines
                     Log.d(TAG, "okuma ${reader.lastMs} ms | " + lines.joinToString(" / ") { it.text })
+                    if (eye is PlayEye && blurTalk) eye.wantSheet()
                 }
-            } else if (!seenAny && !away && now() - started > 6) {
+                if (eye is PlayEye) talkSheet = eye.sheet
+                if (eye is PlayEye && settings.wholeAlways) followLive(eye, picture, all, reader, heard, live, whole, began)
+            } else if (!seenAny && !away && !ps5 && now() - started > 6) {
                 started = now()
                 tell("Görüntü gelmiyor. Okuma sayfasından okuma yolunu değiştir.")
             }
-            for (talk in tracker.feed(lines, began, reader.slow)) {
+            // without a new picture of the PS5 there is no new look: a second look at the same picture confirms nothing
+            if (!ps5 || picture != null) for (talk in tracker.feed(heard, frameAt, ps5 || reader.slow)) {
                 conversation.add(talk)
                 ask(talk)
+                offTip.line(nowMs())
+            }
+            if (ps5) shareLive(live)
+            if (ps5 && began - toldAt >= PLAY_LINE_SECONDS) {
+                toldAt = began
+                tellPlay()
+            }
+            if (ps5 && began - paceFrom >= PACE_SECONDS) {
+                Log.i(TAG, "PS5 ${"%.0f".format(session?.framesPerSecond ?: 0f)} kare/sn, ${"%.1f".format(looks / (began - paceFrom))} bakış/sn")
+                paceFrom = began
+                looks = 0
             }
             if (settings.watch) {
-                val text = "okuma ${reader.lastMs} ms\n" + lines.joinToString("\n") { it.text }
+                val pace = if (ps5) " · ${"%.0f".format(session?.framesPerSecond ?: 0f)} kare/sn" else ""
+                val text = "okuma ${reader.lastMs} ms$pace\n" + lines.joinToString("\n") { it.text }
                 ui.post { overlay?.showDebug(text) }
             }
             val took = now() - began
@@ -290,10 +468,13 @@ class EyeService : Service() {
     private fun ask(talk: Talk) {
         val version = talk.version
         val english = pack.fixSpeaker(talk.english)
+        val speaker = splitSpeaker(english).first
+        speaker?.let(phone::noteSpeaker)      // the translator gives the phone only what is said
         val begun = now()
         pool.execute {
             val answer = runCatching { translator?.translate(english) }.getOrNull()
             conversation.answer(talk, answer?.text ?: "", version)
+            answer?.text?.let { dubber?.prepare(it, speaker) }
             Log.i(TAG, "KONUŞMA ${answer?.engine ?: "cevap yok"} | ${"%.2f".format(now() - begun)} sn | $english => ${answer?.text ?: "-"}")
         }
     }
@@ -304,20 +485,53 @@ class EyeService : Service() {
         if (forTv) {
             sendToTv(talk, text)
         } else {
+            if (talk != null && text.isNotEmpty() && text != overlaid) timed(talk, "screen")
+            overlaid = text
             ui.post {
                 overlay?.setCeiling(ceiling)
-                overlay?.show(text, if (settings.english) talk?.english ?: "" else "", talk?.box)
+                overlay?.show(text, if (settings.english) talk?.english ?: "" else "", talk?.box, behind = talkSheet.takeIf { blurTalk })
             }
         }
         if (talk != null) last = talk.english to text
+        if (talk != null && text.isNotEmpty() && dubbed?.let { it.first === talk && it.second == text } != true) {
+            dubbed = talk to text
+            dubber?.say(text, splitSpeaker(pack.fixSpeaker(talk.english)).first, talk)
+        }
+        // only a Turkish that answers the English as it stands now: a line that grew on the screen still shows the
+        // Turkish of its start for a moment, and that pair would teach a wrong meaning
+        if (talk != null && text.isNotEmpty() && text != studied && talk.answered == talk.version) {
+            studied = text
+            // the notebook shows the new line's words with their meanings
+            runCatching { if (LessonBook.of(this).record(talk.english, text, settings.game)) ui.post { listener?.invoke(status) } }
+        }
     }
 
     private fun sendToTv(talk: Talk?, turkish: String) {
         if (turkish == sentText) return
         sentText = turkish
-        val body = JSONObject().put("english", talk?.english ?: "").put("turkish", turkish)
-        talk?.box?.let { b -> body.put("box", JSONArray(listOf(b.x, b.y, b.w, b.h).map { it.toDouble() })) }
-        sender.execute { tell(tvState(toTv("/subtitle", body))) }
+        val body = subtitle(talk?.english ?: "", turkish, talk?.box)
+        val shown = talk?.takeIf { turkish.isNotEmpty() }
+        sender.execute {
+            val sent = toTv("/subtitle", body)
+            if (shown != null && sent.isSuccess) timed(shown, "tv")
+            tellTv(tvState(sent))
+        }
+    }
+
+    /** A line for the television, with the place and look chosen on this phone's Görünüm page. */
+    private fun subtitle(english: String, turkish: String, box: Box?): JSONObject {
+        val place = settings.placeNow
+        val body = JSONObject().put("english", english).put("turkish", turkish).put("place", place.kind).put("move", place.move.toDouble())
+        box?.let { b -> body.put("box", JSONArray(listOf(b.x, b.y, b.w, b.h).map { it.toDouble() })) }
+        if (blurTalk) talkSheet?.let { body.put("sheet", it.encode()).put("sw", it.width) }
+        return Look(settings.size, settings.style, settings.english, settings.textColor, settings.nameColor, settings.boxColor).into(body)
+    }
+
+    /** From the picture the English was first seen in to the screen that shows its Turkish. */
+    private fun timed(talk: Talk, screen: String) {
+        val ms = ((now() - talk.bornAt) * 1000).roundToLong()
+        timing.add(ms)
+        Log.i(TAG, "line $ms ms frame→$screen")
     }
 
     private fun toTv(path: String, body: JSONObject): Result<JSONObject> = runCatching {
@@ -330,8 +544,30 @@ class EyeService : Service() {
     private fun greetTv() = sender.execute {
         val sent = toTv("/subtitle", JSONObject().put("hide", true))
         // a language that is still on its way is the more important news
-        if (sent.getOrNull()?.optBoolean("waiting") != false || device?.ready == true) tell(tvState(sent))
+        if (sent.getOrNull()?.optBoolean("waiting") != false || device?.ready == true) tellTv(tvState(sent))
         if (sent.getOrNull()?.optBoolean("waiting") == true) toTv("/open", JSONObject())
+    }
+
+    /**
+     * Efelingo on the television: one that already runs and was started is left alone; otherwise the television's
+     * network debugging opens it and it presses its own BAŞLAT. Without network debugging the old way stays.
+     */
+    private fun openTv() {
+        val asked = toTv("/subtitle", JSONObject().put("hide", true))
+        val answer = asked.getOrNull()
+        if (answer?.optBoolean("solo") == true) { tellTv(tvState(asked)); return }
+        if (answer != null && !answer.optBoolean("waiting")) { tellTv(TvOpenResult.OPENED.turkish); return }
+        val result = runCatching {
+            TvOpener.open(settings.tv.substringBefore(':'), AdbKey(File(filesDir, "adb")), { tellTv(TvOpenResult.WAITING_APPROVAL.turkish) })
+        }.getOrDefault(TvOpenResult.FAILED)
+        Log.i(TAG, "TV: $result")
+        if (result != TvOpenResult.OPENED && answer != null) {
+            // the television's Efelingo runs but waits: its notebook opens for its BAŞLAT
+            tellTv(tvState(asked))
+            toTv("/open", JSONObject())
+        } else {
+            tellTv(result.turkish)
+        }
     }
 
     /** Nobody would take the last words away from the television. */
@@ -343,15 +579,18 @@ class EyeService : Service() {
 
     // the whole screen, once --------------------------------------------------------------
     @Volatile private var wholeUntil = 0.0
+    /** How many screens the phone sent; an older one does not take a newer away. */
+    @Volatile private var patchesShown = 0
 
     private fun wholeScreen(picture: Bitmap, reader: Reader) {
         if (now() < wholeUntil) { endWhole(); return }
         ui.post { overlay?.show(""); overlay?.showNote("Ekran çevriliyor...") }
         val found = reader.read(picture, 0f, 1f).filter { line -> line.text.count(Char::isLetter) >= 3 && !looksTurkish(line.text) }
-        val blocks = rows(found)
+        val blocks = blocks(found)
+        val pixels = pixelsOf(picture)
         val answers = runCatching { translator?.translate(blocks.map { it.text }) }.getOrNull() ?: emptyList()
         val patches = blocks.zip(answers).mapNotNull { (block, answer) ->
-            answer?.let { Patch(it.text, block.box.within(area), around(picture, block.box)) }
+            answer?.let { patchFor(picture, pixels, block, it.text).copy(box = block.box.within(area), lineHeight = block.lineHeight * area.h) }
         }
         Log.i(TAG, "EKRAN ${patches.size}/${blocks.size} yazı")
         ui.post { overlay?.showNote(if (patches.isEmpty()) "Çevrilecek yazı bulunamadı" else ""); overlay?.showPatches(patches) }
@@ -362,6 +601,130 @@ class EyeService : Service() {
             if (wholeAsked) { wholeAsked = false; endWhole() }
             Thread.sleep(80)
         }
+    }
+
+    /**
+     * The PS5's picture, once, asked on this phone: every English text on it is translated and the picture is shown
+     * with the Turkish on it on the phone (Ekranı çevir), and on the television in Okuyucu. Only the texts are
+     * translated; the picture never leaves the phone and is not saved.
+     */
+    private fun gameScreen(picture: Bitmap, reader: Reader) {
+        // a reading that fails still shows the picture: the phone is not left waiting and the subtitles go on
+        val (patches, count) = try {
+            readScreen(picture, reader)
+        } catch (error: Exception) {
+            if (error is InterruptedException) Thread.currentThread().interrupt()
+            Log.w(TAG, "EKRAN (PS5) okunamadı", error)
+            emptyList<Patch>() to 0
+        }
+        Log.i(TAG, "EKRAN (PS5) ${patches.size}/$count yazı")
+        screen = runCatching { GameScreen(picture.copy(Bitmap.Config.ARGB_8888, false), patches, count) }.getOrNull() ?: return
+        screens++
+        if (forTv) {
+            val body = JSONObject().put("patches", Patches.toJson(patches)).put("seconds", WHOLE_SECONDS)
+            sender.execute { toTv("/patches", body) }
+        }
+        ui.post { listener?.invoke(status) }
+    }
+
+    /**
+     * Her şeyi çevir, once a picture: a translation that came back is remembered when its screen still stands there;
+     * a changed screen is read again, and one seen before gets its Turkish at once, before the reading.
+     */
+    private fun followLive(eye: PlayEye, picture: Bitmap, all: FloatArray, reader: Reader, talks: List<Line>, live: LiveScreen, whole: ChangeWatch, began: Double) {
+        liveDone?.let { (read, patches) ->
+            liveDone = null
+            // the file is written on another thread: the reading loop does not wait for it
+            if (ScreenMemory.alike(ScreenMemory.print(read), ScreenMemory.print(all))) screens().let { memory -> pool.execute { memory.keep(read, patches) } }
+        }
+        if (!live.ready(began) || !whole.changed(all)) return
+        screens().find(all)?.let { known ->
+            livePatches = known
+            Log.d(TAG, "HER ŞEY bilinen ekran, ${known.size} yazı")
+        }
+        readLive(eye, picture, all, reader, talks, live)
+    }
+
+    /** Her şeyi çevir: the whole picture is read on this thread, its texts are translated on their own. */
+    private fun readLive(eye: PlayEye, picture: Bitmap, all: FloatArray, reader: Reader, talks: List<Line>, live: LiveScreen) {
+        val began = SystemClock.elapsedRealtime()
+        // the game's colours, to put the Turkish on the English's own background; without them a plain box
+        val coloured = runCatching { eye.colourPicture(COLOUR_WAIT_MS)?.let(::game) }.getOrNull()
+        val seen = try {
+            val sheet = coloured ?: picture
+            // the colours around each text are taken now: the next frame writes over this picture
+            val blocks = live.texts(reader.read(sheet, 0f, 1f), talks)
+            val pixels = if (coloured != null && blocks.isNotEmpty()) pixelsOf(sheet) else null
+            blocks.map { block ->
+                if (pixels != null) patchFor(sheet, pixels, block) else Patch("", block.box, around(sheet, block.box), block.text, lineHeight = block.lineHeight)
+            }
+        } catch (error: Exception) {
+            if (error is InterruptedException) Thread.currentThread().interrupt()
+            Log.w(TAG, "HER ŞEY okunamadı", error)
+            emptyList()
+        }
+        val ms = SystemClock.elapsedRealtime() - began
+        live.read(now(), ms)
+        liveSlow = live.slow
+        Log.d(TAG, "HER ŞEY ${seen.size} yazı, $ms ms" + if (coloured == null) " (renksiz)" else "")
+        val read = all.copyOf()
+        liveWork.execute {
+            val answers = runCatching { translator?.translate(seen.map { it.english }) }.getOrNull() ?: emptyList()
+            val patches = seen.zip(answers).mapNotNull { (patch, answer) -> answer?.text?.takeIf { it.isNotBlank() }?.let { patch.copy(turkish = it) } }
+            livePatches = patches
+            liveDone = read to patches
+        }
+    }
+
+    /** The screens of the game being played: one file a game, on this phone only. */
+    private fun screens(): ScreenMemory {
+        val game = settings.game
+        screensOf?.takeIf { it.first == game }?.let { return it.second }
+        return ScreenMemory(File(File(filesDir, "screens"), ScreenMemory.fileName(game))).also { screensOf = game to it }
+    }
+
+    /**
+     * A text of the screen where its English stands: the game around it blurred (the English goes under the blur),
+     * the colours over and under it, and its letters' colour. [pixels] are [picture]'s, taken once for all its texts.
+     */
+    private fun patchFor(picture: Bitmap, pixels: IntArray, block: Block, turkish: String = ""): Patch {
+        val width = picture.width
+        val height = picture.height
+        val pixel = { x: Int, y: Int -> pixels[y * width + x] }
+        val (top, bottom) = Backdrop.edges(pixel, width, height, block.box)
+        val ink = Backdrop.ink(pixel, width, height, block.box, top, bottom)
+        val place = Blur.around(block.box, block.lineHeight)
+        val (cols, rows) = Blur.cells(place, block.lineHeight, width, height)
+        val blur = Blur.of(pixels, width, height, place, cols, rows)
+        return Patch(turkish, block.box, around(picture, block.box), block.text, top, bottom, ink, block.lineHeight, blur)
+    }
+
+    private fun pixelsOf(picture: Bitmap) = IntArray(picture.width * picture.height).also {
+        picture.getPixels(it, 0, picture.width, 0, 0, picture.width, picture.height)
+    }
+
+    /** The texts of Her şeyi çevir go where the Turkish goes: to the television, or over this phone's screen. */
+    private fun shareLive(live: LiveScreen) {
+        if (!settings.wholeAlways) livePatches = emptyList()
+        val patches = livePatches
+        if (!live.send(now(), patches)) return
+        if (forTv) {
+            val body = JSONObject().put("patches", Patches.toJson(patches)).put("seconds", LiveScreen.HOLD).put("live", true)
+            sender.execute { toTv("/patches", body) }
+        } else {
+            ui.post { overlay?.showPatches(patches, live = true) }
+        }
+    }
+
+    private fun readScreen(picture: Bitmap, reader: Reader): Pair<List<Patch>, Int> {
+        val found = reader.read(picture, 0f, 1f).filter { line -> line.text.count(Char::isLetter) >= 3 && !looksTurkish(line.text) }
+        val blocks = blocks(found)
+        val pixels = pixelsOf(picture)
+        val answers = runCatching { translator?.translate(blocks.map { it.text }) }.getOrNull() ?: emptyList()
+        val patches = blocks.zip(answers).mapNotNull { (block, answer) ->
+            answer?.takeIf { it.text.isNotBlank() }?.let { patchFor(picture, pixels, block, it.text) }
+        }
+        return patches to blocks.size
     }
 
     private fun endWhole() {
@@ -396,7 +759,7 @@ class EyeService : Service() {
     private fun refresh() {
         if (settings.task != "screen") return
         val now = if (quiet) Sent() else sent
-        overlay?.show(now.turkish, if (settings.english) now.english else "", now.box, now.place)
+        overlay?.show(now.turkish, now.english, now.box, now.place, now.look, now.behind)
         overlay?.showPieces(if (quiet || !settings.all) emptyList() else pieces)
     }
 
@@ -445,7 +808,9 @@ class EyeService : Service() {
                 val english = body.optString("english").take(600)
                 if (turkish.isNotEmpty()) last = english to turkish
                 // where the English stands on the sender's picture of the game
-                val now = Sent(turkish, english, Shelf.box(body.optJSONArray("box")), Place.sent(body.optString("place"), body.optDouble("move", 0.0)))
+                val behind = Blur.decode(body.optInt("sw"), body.optString("sheet").takeIf { body.has("sheet") }, Blur.SHEET_WIDE, Blur.SHEET_TALL)
+                val now = Sent(turkish, english, Shelf.box(body.optJSONArray("box")), Place.sent(body.optString("place"), body.optDouble("move", 0.0)),
+                    Look.from(body), behind)
                 ui.post { sent = now; refresh() }
                 tell(if (settings.playing) "Çalışıyor" else "Laptop bağlı. BAŞLAT'a bas")
                 return JSONObject().put("ok", true).put("waiting", !settings.playing)
@@ -460,6 +825,16 @@ class EyeService : Service() {
                     Log.i(TAG, "Laptoptan $seen resim")
                 }
                 return JSONObject().put("ok", true).put("missing", JSONArray(missing)).put("waiting", !settings.playing).put("all", all)
+            }
+            "/patches" -> {      // the phone translated the whole screen of the PS5 (Ekranı çevir)
+                if (settings.task != "screen") return JSONObject().put("ok", false).put("solo", true)
+                val patches = Patches.from(body.optJSONArray("patches"))
+                val seconds = body.optDouble("seconds", WHOLE_SECONDS).coerceIn(1.0, 60.0)
+                val shownAt = ++patchesShown
+                val live = body.optBoolean("live")         // Her şeyi çevir: the talk stays under them
+                ui.post { overlay?.showPatches(patches, live) }
+                if (patches.isNotEmpty()) ui.postDelayed({ if (patchesShown == shownAt) overlay?.showPatches(emptyList()) }, (seconds * 1000).toLong())
+                return JSONObject().put("ok", true)
             }
             "/open" -> return JSONObject().put("ok", true).put("opened", settings.task == "screen" && openNotebook())
             "/hello" -> {        // a laptop that may be asked for translations
@@ -514,11 +889,15 @@ class EyeService : Service() {
         loop?.join(1500)
         if (forTv) leaveTv()
         projection?.stop()
+        session = null
+        hold(false)
         overlay?.detach()
         overlay = null
         pool.shutdownNow()
         sender.shutdownNow()
         device?.close()
+        dubber?.close()
+        dubber = null
         status = "Kapalı"
         ui.post { listener?.invoke(status) }
         super.onDestroy()
@@ -527,6 +906,10 @@ class EyeService : Service() {
     companion object {
         const val STOP = "com.efe.altyazitr.STOP"
         const val WHOLE = "com.efe.altyazitr.WHOLE"
+        /** Reading the game's picture straight from the PS5; no screen recording is asked for. */
+        const val PLAY = "com.efe.altyazitr.PLAY"
+        private const val PLAY_LINE_SECONDS = 10.0
+        private const val PACE_SECONDS = 30.0
         private const val PANEL_MS = 2500L
         private const val PREPARES = "Çeviri dili hazırlanıyor (ilk seferde yaklaşık 30 MB iner)"
         private const val WIDEST = 1920f
@@ -536,7 +919,14 @@ class EyeService : Service() {
         private const val SMALL_WIDE = 320
         private const val BLACK_PICTURES = 10
         private const val WHOLE_SECONDS = 20.0
+        /** How long Her şeyi çevir waits for a frame with its colours; without them the reading goes on in gray. */
+        private const val COLOUR_WAIT_MS = 150L
+        private const val LIVE_SLOW = "Her şeyi çevir bu telefonu yoruyor. Yavaşsa Başla'da \"Basınca\" seç."
         @Volatile var self: EyeService? = null
+        /** The PS5's picture is being read: the app keeps a small window when it is left. */
+        @Volatile var readsPs5 = false
+        /** The PS5's picture is coming in now. */
+        @Volatile var streaming = false
         /** The notebook is on the screen, so nothing is written over it. */
         @Volatile var front = false
             set(v) {
@@ -555,13 +945,46 @@ class EyeService : Service() {
         val album = Album<Bitmap>(5.0, 4)
         @Volatile var status = "Kapalı"
         @Volatile var last: Pair<String, String>? = null
+        /** The PS5's picture last translated as a whole, for the phone's Ekranı çevir screen; [screens] counts them. */
+        @Volatile var screen: GameScreen? = null
+        @Volatile var screens = 0
+
+        /** Ekranı çevir on the phone: the next picture of the PS5 is translated as a whole. */
+        fun translateScreen(): Boolean {
+            val service = self ?: return false
+            if (!readsPs5) return false
+            service.wholeAsked = true
+            return true
+        }
+
+        /** The phone's Ekranı çevir screen was closed: the television takes the texts away too. */
+        fun hideScreenOnTv() {
+            val service = self ?: return
+            if (!service.forTv) return
+            service.sender.execute { service.toTv("/patches", JSONObject().put("patches", JSONArray())) }
+        }
+
+        /** Picture to screen of the last lines, for the Okuma page (the phone has no adb to read the log). */
+        val timing = LineTiming()
         fun sample(turkish: String, english: String) {
             val service = self ?: return
             service.ui.post { service.overlay?.show(turkish, english, Box(0.3f, 0.84f, 0.4f, 0.05f)) }
             service.ui.postDelayed({ if (service.settings.task == "screen") service.refresh() else service.overlay?.show("") }, 5000)
         }
 
+        /** Görünüm, while this phone reads for a television: a sample with the look just chosen; empty hides it. */
+        fun preview(turkish: String, english: String, box: Box?) {
+            val service = self ?: return
+            if (!service.forTv) return
+            service.sentText = turkish
+            val body = service.subtitle(english, turkish, box)
+            service.sender.execute { service.toTv("/subtitle", body) }
+        }
+
         var listener: ((String) -> Unit)? = null
         val works get() = self != null
+
+        /** The Dublaj page changed: the voice changes while reading goes on. */
+        fun dubChanged() { self?.renewDub() }
     }
 }

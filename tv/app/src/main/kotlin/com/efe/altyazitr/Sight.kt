@@ -108,8 +108,10 @@ class Sight {
     /** Seconds, black seconds, readings. */
     @Synchronized fun numbers() = listOf(all, blackSeconds.toInt(), readings)
 
-    @Synchronized fun text(): String {
-        if (!begun) return "Henüz görüntü yok. PS Remote Play'i aç, yarım dakika oyna, sonra buraya dön."
+    /** [fromPs5]: the picture comes straight from the PS5, so nothing has to be opened beside Efelingo. */
+    @Synchronized fun text(fromPs5: Boolean = false): String {
+        if (!begun) return if (fromPs5) "Henüz görüntü yok. BAŞLAT'a bas; PS5'ten görüntü gelince burada yazar."
+        else "Henüz görüntü yok. PS Remote Play'i aç, yarım dakika oyna, sonra buraya dön."
         val dark = "${blackSeconds.toInt()} saniyesi siyah"
         // the way to the game is seen even when the game itself is black
         if (blackSeconds >= SURELY_BLACK && blackSeconds > seenSeconds / 3) return "Görüntü SİYAH: $all saniyenin $dark geldi."

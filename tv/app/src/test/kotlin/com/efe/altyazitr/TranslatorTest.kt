@@ -60,6 +60,35 @@ class TranslatorTest {
         assertEquals(listOf("Help me!"), seen)
     }
 
+    @Test fun theButtonsInFrontAreNotSentToBeTranslated() {
+        val seen = mutableListOf<String>()
+        val engine = object : Engine {
+            override val name = "Gemini"
+            override fun translate(texts: List<String>) = texts.map { seen += it; "Meditasyon yap" }
+        }
+        val t = Translator(GamePack(), TextCache(null), listOf(engine))
+        assertEquals("R3 Meditasyon yap", t.translate("R3 Meditate")!!.text)
+        assertEquals(listOf("Meditate"), seen)
+    }
+
+    @Test fun aButtonInsideTheTextComesBackAsTheGameWritesIt() {
+        val t = Translator(GamePack(), TextCache(null), listOf(Fake("Gemini", "Nişan almak için r2'yi basılı tut")))
+        assertEquals("Nişan almak için R2'yi basılı tut", t.translate("Hold R2 to aim")!!.text)
+    }
+
+    @Test fun onlyButtonsAreNotTranslated() {
+        val engine = Fake("Gemini", "Bir şey")
+        assertNull(Translator(GamePack(), TextCache(null), listOf(engine)).translate("L1 + R1"))
+        assertEquals(0, engine.asked)
+    }
+
+    @Test fun theMemoryKeepsTheWordsWithoutTheirButton() {
+        val cache = TextCache(null)
+        Translator(GamePack(), cache, listOf(Fake("Gemini", "Meditasyon yap"))).translate("R3 Meditate")
+        val gone = Fake("Gemini", "!")
+        assertEquals(Answer("L3 Meditasyon yap", "Bellek"), Translator(GamePack(), cache, listOf(gone)).translate("L3 Meditate"))
+    }
+
     @Test fun anAnswerThatIsStillEnglishIsNone() {
         val t = Translator(GamePack(), TextCache(null), listOf(Fake("Cihaz", "We have to go.")))
         assertNull(t.translate("We have to go."))

@@ -8,3 +8,15 @@ local.properties
 settings.json
 *.key
 .pytest_cache/
+
+# chiaki-ng is fetched by tv/third-party/fetch-chiaki.sh, the native build lives in .cxx
+tv/third-party/chiaki-ng/
+tv/app/.cxx/
+tv/third-party/tools/
+
+# the iPhone app: chiaki is built on the cloud Mac, the Xcode project is made by XcodeGen
+ios/chiaki/
+ios/build/
+ios/Efelingo.xcodeproj/
+ios/Core/.build/
+ios/Support/

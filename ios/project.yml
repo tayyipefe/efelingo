@@ -1,0 +1,111 @@
+# The Xcode project of Efelingo for the iPhone, made by XcodeGen on the cloud Mac (`xcodegen generate` in ios/).
+# The logic lives in the local package Core (EfelingoCore); the app target adds the iPhone parts: the screens, Apple's
+# text reading (Vision), the PS5 picture (VideoToolbox) and the PS5 link (chiaki, built by scripts/build-chiaki-ios.sh).
+name: Efelingo
+options:
+  bundleIdPrefix: com.efe
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+packages:
+  EfelingoCore:
+    path: Core
+targets:
+  Efelingo:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: Efelingo
+      # the licence and the notices, for the Lisanslar page (AGPL-3.0 sections 4-6)
+      - path: LICENSE
+        buildPhase: resources
+      - path: NOTICE
+        buildPhase: resources
+    info:
+      path: Support/Info.plist
+      properties:
+        CFBundleDisplayName: Efelingo
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIApplicationSupportsIndirectInputEvents: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSLocalNetworkUsageDescription: "Efelingo, PS5'e ve televizyondaki Efelingo'ya ev ağı (Wi-Fi) üzerinden bağlanır."
+        ITSAppUsesNonExemptEncryption: false
+        # efelingo://sina: the home screen box opens "Kelime sına"
+        CFBundleURLTypes:
+          - CFBundleURLName: com.efe.efelingo
+            CFBundleURLSchemes: [efelingo]
+    # the app group the app shares with its home screen box (EfelingoWidget); only a signed install has it
+    entitlements:
+      path: Support/Efelingo.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.efe.efelingo]
+    settings:
+      base:
+        PRODUCT_NAME: Efelingo
+        PRODUCT_BUNDLE_IDENTIFIER: com.efe.efelingo
+        MARKETING_VERSION: "0.16"
+        CURRENT_PROJECT_VERSION: "16"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        GCC_C_LANGUAGE_STANDARD: gnu11
+        SWIFT_OBJC_BRIDGING_HEADER: Efelingo/Play/Efelingo-Bridging-Header.h
+        HEADER_SEARCH_PATHS: ["$(PROJECT_DIR)/chiaki/include"]
+        LIBRARY_SEARCH_PATHS: ["$(PROJECT_DIR)/chiaki/lib"]
+        OTHER_LDFLAGS: ["-lCChiaki", "-lz", "-lresolv"]
+    dependencies:
+      - package: EfelingoCore
+      - target: EfelingoWidget
+      - sdk: VideoToolbox.framework
+      - sdk: CoreMedia.framework
+      - sdk: CoreVideo.framework
+      - sdk: Vision.framework
+      - sdk: Network.framework
+      - sdk: WebKit.framework
+      - sdk: Security.framework
+      - sdk: SystemConfiguration.framework
+      - sdk: CoreFoundation.framework
+      # Apple's own translation exists from iOS 18 on; an older iPhone starts without it (Gemini then).
+      - sdk: Translation.framework
+        weak: true
+  # The streak box of the home screen, as StreakWidget.kt on the Android phone; it reads the streak the app writes into
+  # the shared app group, and a touch opens the app's quiz.
+  EfelingoWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: EfelingoWidget
+    info:
+      path: Support/Widget-Info.plist
+      properties:
+        CFBundleDisplayName: Efelingo
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Support/EfelingoWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.efe.efelingo]
+    settings:
+      base:
+        PRODUCT_NAME: EfelingoWidget
+        PRODUCT_BUNDLE_IDENTIFIER: com.efe.efelingo.widget
+        MARKETING_VERSION: "0.16"
+        CURRENT_PROJECT_VERSION: "16"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
+    dependencies:
+      - package: EfelingoCore
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework

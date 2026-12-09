@@ -7,7 +7,7 @@ from .settings import Settings
 from .window_page import Page
 from .window_parts import note, part
 
-KEYS = (("F", "Ekranın tamamını bir kez çevirir. Yeniden basınca kapanır."),
+KEYS = (("F", "Ekranı çevir: ekrandaki bütün yazılar bir kez Türkçe olur. Yeniden basınca kapanır."),
         ("R", "Son sözü iki dilde gösterir. Yeniden basınca bir öncekini gösterir."),
         ("K", "Son konuşmayı deftere kaydeder."),
         ("L", "Altyazı dilini değiştirir."),

@@ -34,6 +34,21 @@
     "intro": {
       "type": "boolean"
     },
+    "remind": {
+      "type": "boolean"
+    },
+    "remind_asked": {
+      "type": "boolean"
+    },
+    "dub": {
+      "enum": ["off", "device", "gemini"]
+    },
+    "dub_speed": {
+      "enum": ["normal", "fast", "faster"]
+    },
+    "dub_voices": {
+      "enum": ["many", "one"]
+    },
     "window_title": {
       "type": "string"
     },

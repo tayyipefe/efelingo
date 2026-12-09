@@ -71,6 +71,28 @@ fun similarity(a: String, b: String): Float {
     return 2f * above[two.length] / (one.length + two.length)
 }
 
+private val NEGATIONS = setOf("not", "no", "never")
+/** Contractions written without their apostrophe, as reading often leaves them. */
+private val BARE_NEGATIONS = setOf(
+    "cant", "dont", "wont", "isnt", "arent", "didnt", "doesnt", "wasnt", "werent", "havent", "hasnt", "hadnt",
+    "shouldnt", "wouldnt", "couldnt", "aint", "mustnt", "neednt",
+)
+private val CLOSING = "\"'”’»)]"
+
+private fun negations(text: String): Int =
+    text.lowercase().replace('’', '\'').split(Regex("[^a-z']+")).count { word ->
+        val bare = word.trim('\'')
+        bare in NEGATIONS || bare in BARE_NEGATIONS || bare.endsWith("n't")
+    }
+
+/** The "?" and "!" that end the text. */
+private fun finalMarks(text: String): Set<Char> =
+    text.trim().trimEnd { it in CLOSING }.takeLastWhile { it in ".!?…" }.filter { it == '?' || it == '!' }.toSet()
+
+/** A reread that says something else: a negation or a final "?"/"!" came or went. Spelling noise alone is no change. */
+fun meaningChanged(old: String, new: String): Boolean =
+    negations(old) != negations(new) || finalMarks(old) != finalMarks(new)
+
 private val TURKISH_ONLY = "ğşıĞŞİ".toSet()
 
 fun looksTurkish(text: String): Boolean = text.count { it in TURKISH_ONLY } >= 2
@@ -85,6 +107,39 @@ fun isTalk(text: String, box: Box): Boolean {
     if (speaker != null) return true
     val words = body.split(Regex("\\s+")).filter { WORD.containsMatchIn(it) || it == "I" || it == "a" }
     return words.size >= MANY_WORDS || words.isNotEmpty() && END.containsMatchIn(body.trim())
+}
+
+/** A text of the screen translated as one: a row, or the wrapped lines of one text; [lineHeight] of one line. */
+data class Block(val text: String, val box: Box, val lineHeight: Float)
+
+/** The rows of a whole screen, the wrapped lines of one text joined: a sentence is translated whole, a menu item alone. */
+internal fun blocks(lines: List<Line>): List<Block> {
+    class Open(var text: String, var box: Box, var last: Line, var heights: Float, var count: Int)
+    val open = mutableListOf<Open>()
+    for (row in rows(lines)) {
+        val into = open.firstOrNull { wraps(it.last, row) }
+        if (into == null) {
+            open += Open(row.text, row.box, row, row.box.h, 1)
+            continue
+        }
+        val text = into.text
+        into.text = if (text.length > 1 && text.endsWith('-') && text[text.length - 2].isLetter()) text.dropLast(1) + row.text else "$text ${row.text}"
+        into.box = into.box.union(row.box)
+        into.last = row
+        into.heights += row.box.h
+        into.count++
+    }
+    return open.map { Block(it.text, it.box, it.heights / it.count) }
+}
+
+/** [next] goes on with [above]: a long line, a next one just under it, of the same size and over the same place. */
+private fun wraps(above: Line, next: Line): Boolean {
+    if (above.text.trim().split(Regex("\\s+")).size < 4) return false
+    val low = min(above.box.h, next.box.h)
+    if (max(above.box.h, next.box.h) > 1.3f * low) return false
+    val gap = next.box.y - above.box.bottom
+    if (gap < -0.3f * low || gap > 0.6f * low) return false
+    return min(above.box.right, next.box.right) - max(above.box.x, next.box.x) >= 0.5f * min(above.box.w, next.box.w)
 }
 
 /** Pieces that stand next to each other become rows, from top to bottom. */
@@ -123,9 +178,19 @@ fun joinTalks(lines: List<Line>): List<Line> {
             max(row.box.h, above.box.h) < SAME_SIZE * min(row.box.h, above.box.h)
         if (group != null && near && splitSpeaker(row.text).first == null) group += row else groups += mutableListOf(row)
     }
-    return groups.map { g ->
-        Line(g.joinToString(" ") { it.text.trim() }.replace(Regex("\\s+"), " "), g.map { it.box }.reduce(Box::union))
+    return groups.flatMap { g ->
+        if (isMenu(g)) g
+        else listOf(Line(g.joinToString(" ") { it.text.trim() }.replace(Regex("\\s+"), " "), g.map { it.box }.reduce(Box::union)))
     }.filter { isTalk(it.text, it.box) }
+}
+
+/**
+ * Rows of a menu one under the other ("Continue", "New Game", "Quit to Desktop"): short, each starting with a capital,
+ * none ending like speech. They are no talk together; the whole screen translates them one by one.
+ */
+private fun isMenu(rows: List<Line>): Boolean = rows.size >= 2 && rows.all { row ->
+    val text = row.text.trim()
+    text.split(Regex("\\s+")).size <= 3 && text.first().isUpperCase() && !END.containsMatchIn(text)
 }
 
 /** Tells whether a picture, given as small gray cells, differs from the last changed one. */

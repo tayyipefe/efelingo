@@ -24,7 +24,7 @@ object Sketch {
     val COVER = Color.parseColor("#202c5c")
     val GOLD = Color.parseColor("#e8bf5a")
     val GREEN = Color.parseColor("#2f9e44")
-    val TABS = listOf("#f2cf63", "#ff9db0", "#94d39a", "#8fc3ee", "#f3b27a").map(Color::parseColor)
+    val TABS = listOf("#f2cf63", "#ff9db0", "#94d39a", "#c9b3f0", "#8fc3ee", "#f3b27a", "#c5e384").map(Color::parseColor)
 
     /** Handwriting, when the device has one that knows the Turkish letters. */
     val hand: Typeface by lazy {

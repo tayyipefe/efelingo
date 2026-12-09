@@ -3,19 +3,23 @@ import ctypes
 import sys
 import threading
 import time
+from datetime import date
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
-from . import ink, slips
+from . import dub, ink, slips
 from .area_picker import AreaPicker
 from .badge import dress, make_icon
 from .cache import TranslationCache
 from .full_overlay import FullOverlay
 from .hotkeys import Hotkeys
 from .intro import Intro
+from .learn_badges import tray_text
+from .learn_views import Speaker
+from .learning import Learning
 from .local_model import LocalTranslator
 from .log import get_logger, log_uncaught, note_end, note_start, record_crashes
 from .overlay import Spot, SubtitleOverlay
@@ -24,6 +28,7 @@ from .packs import SHIPPED, GamePack, PackLibrary, read_text_file
 from .patch_file import PatchError, read_patch
 from .place_editor import PlaceEditor
 from .private import PrivateWords
+from .progress import evening_reminder
 from .recall_card import RecallCard
 from .records import Records
 from .saves import Saves
@@ -31,6 +36,8 @@ from .settings import APP_DIR, APP_NAME, GENERAL, Settings
 from .settings_window import SettingsWindow
 from .single_instance import SingleInstance
 from .talks import History, Notebook
+from .teacher import GeminiTeacher
+from .text_logic import split_speaker
 from .translation import ArgosTranslator, GeminiTranslator, TranslationService, build_prompt
 from .tv_control import TvControl
 from .tv_link import pack_for_tv
@@ -43,6 +50,9 @@ SAMPLE_SPOT = Spot((0.25, 0.82, 0.5, 0.045), (30, 26, 22))
 SAMPLE_MS = 5000
 TV_QUIET = 600.0      # seconds without a question of the television
 STATUS_MS = 1500     # how often the open window shows the newest state
+REMINDER_MS = 60_000           # how often the evening reminder is checked
+REMINDER_SHOWN_MS = 10_000     # how long it stays in the corner
+TIP_LETTERS = 127              # the most a tray icon's tip can have on Windows
 LANGUAGES = (("both", "İkisi birden"), ("tr", "Yalnız Türkçe"),
              ("english_first", "Önce İngilizce"))
 log = get_logger()
@@ -70,8 +80,11 @@ class AltyaziApp(QObject):
         self._usage = Usage(APP_DIR / "usage.json")
         self.saves = Saves(APP_DIR / "kayitlar.json")
         self.records = Records()
+        self._teacher_lock, self._taught_by = threading.Lock(), None
+        self.learning = Learning(APP_DIR, self._argos.translate, teacher=self._teacher, busy=self._reading,
+                                 private=lambda: PrivateWords(self.settings.data["private"]))
         self.window = SettingsWindow(self.settings, self.book, self.history, self.saves,
-                                     self.records)
+                                     self.records, self.learning, Speaker(), self._cache)
         self._state = "Başlıyor"
         self._editor: PlaceEditor | None = None
         self._intro: Intro | None = None
@@ -102,6 +115,20 @@ class AltyaziApp(QObject):
         self._status_timer = QTimer(self, interval=STATUS_MS)
         self._status_timer.timeout.connect(self._refresh_window)
         self._status_timer.start()
+        self._rung_day: int | None = None          # the evening the reminder was shown
+        self._reminder_shown = 0.0
+        self._reminder = QTimer(self, interval=REMINDER_MS)
+        self._reminder.timeout.connect(self.check_reminder)
+        self._reminder.timeout.connect(self._tray_tip)          # a new day starts again from zero
+        self._reminder.start()
+        self.learning.changed.connect(self._tray_tip)
+        self._tray_tip()
+        self.tray.messageClicked.connect(self._message_clicked)
+        self.window.learn.remind_changed.connect(self._remind_changed)
+        self._dubber: dub.Dubber | None = None
+        self._renew_dub()
+        self.window.dub.changed.connect(lambda _engine: self._renew_dub())
+        self.window.engine_changed.connect(self._renew_dub)     # the key may be new
 
     def start(self) -> None:
         if not self.settings.gemini_key:
@@ -114,6 +141,7 @@ class AltyaziApp(QObject):
         try:
             self._argos.prepare()
             log.info("Çevrimdışı çeviri hazır")
+            self.learning.catch_up()
         except Exception:
             log.exception("Çevrimdışı çeviri hazırlanamadı")
 
@@ -137,7 +165,7 @@ class AltyaziApp(QObject):
             action.triggered.connect(lambda _=False, k=key: self.choose_language(k))
             languages.addAction(action)
             self._language_actions[key] = action
-        for text, what in (("Ekranın tamamını çevir (Ctrl+Alt+F)", self.translate_screen),
+        for text, what in (("Ekranı çevir (Ctrl+Alt+F)", self.translate_screen),
                            ("Son sözü göster (Ctrl+Alt+R)", self.recall),
                            ("Son konuşmayı deftere kaydet (Ctrl+Alt+K)", self.keep_sentence)):
             action = QAction(text, menu)
@@ -222,6 +250,32 @@ class AltyaziApp(QObject):
 
     def _say(self, text: str, more: str = "") -> None:
         self.tray.showMessage(APP_NAME, text + more, make_icon(), 1500)
+
+    # the evening reminder of the Öğren page, while the program runs ----------------
+    def check_reminder(self, now: int | None = None) -> None:
+        if not self.settings.data.get("remind"):
+            return
+        now = int(time.time() * 1000) if now is None else now
+        text = evening_reminder(now, self.learning.progress.today(), self._rung_day)
+        if text:
+            self._rung_day = date.fromtimestamp(now / 1000).toordinal()
+            self._reminder_shown = time.monotonic()
+            self.tray.showMessage(APP_NAME, text + " Tıkla, kelime sına.", make_icon(), REMINDER_SHOWN_MS)
+
+    def learn_talk(self, key: str, english: str, turkish: str) -> None:
+        """Something said in the game goes to the lesson book of the Öğren page."""
+        self.learning.record(english, turkish, self.settings.profile["game"])
+
+    def _message_clicked(self) -> None:
+        if time.monotonic() - self._reminder_shown < REMINDER_SHOWN_MS / 1000 + 5:
+            self._reminder_shown = 0.0
+            self.open_settings()
+            self.window.open_quiz()
+
+    def _remind_changed(self, on: bool) -> None:
+        self._say("Hedefin tamam değilse akşam 8'de hatırlatırım" if on else "Hatırlatma kapalı")
+        if on:
+            self.check_reminder()
 
     def _refresh_window(self) -> None:
         if not self.window.isVisible() or self._service is None:
@@ -333,6 +387,28 @@ class AltyaziApp(QObject):
         self.window.raise_()
         self.window.activateWindow()
 
+    # the English teacher of the Öğren page ----------------------------------------
+    def _teacher(self) -> GeminiTeacher | None:
+        """The teacher, when it is chosen for the meanings and there is a key; asked from its own thread too."""
+        if not self.settings.teacher_on:
+            return None
+        profile = self.settings.profile
+        game = "" if profile["game"] == GENERAL["game"] else (self._pack.game or profile["game"])
+        wanted = (self.settings.gemini_key, self.settings.data["gemini_model"], game)
+        with self._teacher_lock:
+            if self._taught_by is None or self._taught_by[0] != wanted:
+                try:
+                    self._taught_by = (wanted, GeminiTeacher(*wanted))
+                except Exception:
+                    log.exception("Gemini öğretmen başlatılamadı")
+                    return None
+            return self._taught_by[1]
+
+    def _reading(self) -> bool:
+        """The game is being read and the Öğren page is closed: the teacher waits longer between its questions."""
+        worker = self._worker
+        return worker is not None and not worker.paused and not self.learning.open
+
     # engine and worker ---------------------------------------------------------
     def _make_service(self) -> TranslationService:
         profile, online = self.settings.profile, None
@@ -382,6 +458,8 @@ class AltyaziApp(QObject):
         worker.whole.connect(self.show_whole)
         worker.whole_told.connect(self.card.say)
         worker.talked.connect(self.history.add)
+        worker.talked.connect(self.learn_talk)
+        worker.talked.connect(self.dub_talk)
         worker.said.connect(self.tv.show)
         worker.screen.connect(self.tv.show_screen)
         worker.moved.connect(self.tv.follow)
@@ -432,13 +510,35 @@ class AltyaziApp(QObject):
     def _set_status(self, text: str) -> None:
         self._state = text
         self._status.setText(text)
-        self.tray.setToolTip(f"{APP_NAME}: {text}")
+        self._tray_tip()
+
+    def _tray_tip(self) -> None:
+        """The state and, under it, the streak and today: the phone's home screen box, on the computer. Windows
+        shows at most 127 letters, so a long state is cut, never the streak."""
+        streak = tray_text(self.learning.progress.today())
+        room = TIP_LETTERS - len(APP_NAME) - len(streak) - 3
+        self.tray.setToolTip(f"{APP_NAME}: {self._state[:room]}\n{streak}")
 
     def _show_problem(self, message: str) -> None:
         self.tray.showMessage(APP_NAME, f"{message}. Şimdilik çevrimdışı çeviri kullanılıyor.",
                               QSystemTrayIcon.Warning)
 
+    # Dublaj ---------------------------------------------------------------------------
+    def _renew_dub(self) -> None:
+        """The Dublaj page changed: the voice changes while the reading goes on."""
+        if self._dubber is not None:
+            self._dubber.close()
+        data = self.settings.data
+        self._dubber = None if data["dub"] == dub.OFF else dub.Dubber(data, heard=self.window.dub.show_verdict)
+
+    def dub_talk(self, key: str, english: str, turkish: str) -> None:
+        """The line being said ends first, new ones queue; each character keeps its voice."""
+        if self._dubber is not None and turkish and not (self._worker and self._worker.paused):
+            self._dubber.say(turkish, split_speaker(english.strip())[0], key)
+
     def _toggle_pause(self, paused: bool) -> None:
+        if paused and self._dubber is not None:
+            self._dubber.stop()
         if self._worker:
             self._worker.paused = paused
         self._set_status("Duraklatıldı" if paused else "Çalışıyor")
@@ -489,6 +589,9 @@ class AltyaziApp(QObject):
     def close(self) -> None:
         self._hotkeys.close()
         self.tv.close()
+        if self._dubber is not None:
+            self._dubber.close()
+        self.window.dub.close_voice()
         self.window.save_now()
         if self._builder is not None:
             self._builder.stop()

@@ -1,0 +1,145 @@
+# Builds the iPhone app of Efelingo on a cloud Mac and leaves the result where the home PC can fetch it with git:
+# the branch `iphone-cikti` gets Efelingo.ipa (unsigned; Sideloadly signs it with the user's Apple ID) and the logs.
+# The logic tests run on a cheaper Linux machine.
+name: iphone
+
+on:
+  push:
+    branches: [iphone]
+    paths:
+      - "ios/**"
+      - "tv/third-party/fetch-chiaki.sh"
+      - "tv/third-party/patches/**"
+      - ".github/workflows/iphone.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: iphone
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  core:
+    name: Logic tests (Linux)
+    runs-on: ubuntu-latest
+    container: swift:6.0
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: swift test
+        working-directory: ios/Core
+        run: |
+          set -o pipefail
+          swift test 2>&1 | tee "$GITHUB_WORKSPACE/core.log"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: core
+          path: core.log
+          if-no-files-found: ignore
+
+  app:
+    name: iPhone app (Mac)
+    # a commit whose message has "[yalnız test]" only runs the logic tests (the Mac minutes are dear)
+    if: ${{ !contains(github.event.head_commit.message, '[yalnız test]') }}
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Cache key
+        id: key
+        run: |
+          echo "xcode=$(xcodebuild -version | tr '\n' ' ' | tr -cs 'A-Za-z0-9.' '-')" >> "$GITHUB_OUTPUT"
+
+      - name: chiaki for iPhone (cache)
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ios/chiaki
+          key: chiaki-ios-${{ steps.key.outputs.xcode }}-${{ hashFiles('tv/third-party/fetch-chiaki.sh', 'tv/third-party/patches/chiaki-*.patch', 'ios/scripts/build-chiaki-ios.sh') }}
+
+      - name: Tools
+        run: |
+          XCODEGEN_VERSION=2.48.0
+          curl -fsSL "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip" -o "$RUNNER_TEMP/xcodegen.zip"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen"
+          echo "$RUNNER_TEMP/xcodegen/xcodegen/bin" >> "$GITHUB_PATH"
+          if [ "${{ steps.cache.outputs.cache-hit }}" != "true" ]; then brew install cmake ninja protobuf; fi
+          xcodebuild -version
+
+      - name: Build chiaki
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          JOBS=4 ./ios/scripts/build-chiaki-ios.sh 2>&1 | tee "$RUNNER_TEMP/chiaki.log"
+
+      - name: Build the app
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodegen generate
+          xcodebuild -project Efelingo.xcodeproj -scheme Efelingo -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build \
+            > "$RUNNER_TEMP/app.log" 2>&1 || { grep -E "error:" "$RUNNER_TEMP/app.log" | sort -u | head -80; exit 1; }
+          grep -E "BUILD SUCCEEDED" "$RUNNER_TEMP/app.log"
+
+      - name: Make the ipa
+        run: |
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/dd/Build/Products/Release-iphoneos/Efelingo.app" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/Efelingo.ipa" Payload)
+          ls -la Efelingo.ipa
+
+      - name: Logs
+        if: always()
+        run: |
+          mkdir -p out
+          [ -f "$RUNNER_TEMP/app.log" ] && { grep -E "error:|warning: .*Efelingo" "$RUNNER_TEMP/app.log" | sort -u | head -300 > out/app-errors.log; tail -200 "$RUNNER_TEMP/app.log" > out/app-tail.log; } || true
+          [ -f "$RUNNER_TEMP/chiaki.log" ] && tail -200 "$RUNNER_TEMP/chiaki.log" > out/chiaki.log || true
+          [ -f Efelingo.ipa ] && cp Efelingo.ipa out/ || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app
+          path: out
+          if-no-files-found: ignore
+
+  publish:
+    name: Result to the iphone-cikti branch
+    needs: [core, app]
+    # without an app build the branch keeps the last ipa
+    if: ${{ always() && needs.app.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: got
+      - name: Push
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir result && cd result
+          git init -q -b iphone-cikti
+          cp -R ../got/app/. . 2>/dev/null || true
+          cp ../got/core/core.log . 2>/dev/null || true
+          {
+            echo "commit: ${{ github.sha }}"
+            echo "tests: ${{ needs.core.result }}"
+            echo "app: ${{ needs.app.result }}"
+            echo "time: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } > result.txt
+          git add -A
+          git -c user.name="efelingo-ci" -c user.email="ci@invalid" commit -q -m "iphone build ${{ github.sha }}"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" iphone-cikti

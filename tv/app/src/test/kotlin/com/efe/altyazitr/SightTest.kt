@@ -5,6 +5,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SightTest {
+    // before the first picture -------------------------------------------------------------
+    @Test fun readingTheScreenWaitsForRemotePlay() = assertTrue("PS Remote Play" in Sight().text(fromPs5 = false))
+
+    @Test fun readingThePs5DoesNotSendToRemotePlay() {
+        val text = Sight().text(fromPs5 = true)
+        assertTrue(text, "PS Remote Play" !in text && "BAŞLAT" in text)
+    }
+
     // how large the pictures are ------------------------------------------------------------
     @Test fun aTelevisionIsReadAsItIs() = assertEquals(1920 to 1080, captureSize(1920, 1080, 1080))
 

@@ -354,7 +354,7 @@ def test_status_row_without_gemini_has_no_count(window):
 
 
 # the notebook -----------------------------------------------------------------------
-TITLES = ["Oyunlar", "Altyazı", "Yer", "Defter", "Çeviri", "TV", "Kayıt", "Kontrol"]
+TITLES = ["Oyunlar", "Altyazı", "Yer", "Dublaj", "Defter", "Öğren", "Çeviri", "TV", "Kayıt", "Kontrol"]
 
 
 def see(window):

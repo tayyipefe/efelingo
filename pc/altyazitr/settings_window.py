@@ -4,9 +4,14 @@ from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QButtonGroup, QStackedWidget, QVBoxLayout, QWidget
 
 from . import ink, paper_book, slips
+from .cache import TranslationCache
+from .learn_views import Speaker
+from .learning import Learning
 from .left_page import LeftPage
 from .page_check import CheckPage
 from .page_games import GamesPage
+from .page_dub import DubPage
+from .page_learn import LearnPage
 from .page_notebook import NotebookPage
 from .page_place import PlacePage
 from .page_saves import SavesPage
@@ -22,6 +27,7 @@ from .window_parts import Title
 
 SIZE, SMALLEST = (1240, 780), (1170, 680)
 GRIP = 9      # pixels of the cover that resize the notebook
+LEARN = 5     # the Öğren page
 
 
 class SettingsWindow(QWidget):
@@ -35,7 +41,8 @@ class SettingsWindow(QWidget):
     intro_requested = Signal()
 
     def __init__(self, settings: Settings, book: Notebook, history: History, saves: Saves,
-                 records: Records | None = None):
+                 records: Records | None = None, learning: Learning | None = None, speaker: Speaker | None = None,
+                 memory: TranslationCache | None = None):
         super().__init__()
         self.settings, self.book, self.history = settings, book, history
         self.setWindowTitle(APP_NAME)
@@ -53,8 +60,11 @@ class SettingsWindow(QWidget):
         self.left.setParent(self)
         self.games, self.subtitle = GamesPage(settings), SubtitlePage(settings)
         self.place = PlacePage(settings)
+        self.dub = DubPage(settings)
         self.notebook = NotebookPage(settings, book, history)
-        self.translation = TranslationPage(settings)
+        self.learning = learning or Learning(None, lambda text: "")
+        self.learn = LearnPage(settings, self.learning, speaker or Speaker())
+        self.translation = TranslationPage(settings, memory)
         self.tv = TvPage(settings)
         self.saves = SavesPage(settings, saves)
         self.check = CheckPage(records or Records())
@@ -74,7 +84,9 @@ class SettingsWindow(QWidget):
         pages = (("Oyunlar", "Oyunlarım", "gamepad", self.games),
                  ("Altyazı", "Altyazı", "lines", self.subtitle),
                  ("Yer", "Altyazının yeri", "pin", self.place),
+                 ("Dublaj", "Türkçe seslendirme", "speaker", self.dub),
                  ("Defter", "Kelime defterim", "pencil", self.notebook),
+                 ("Öğren", "Oyundan İngilizce", "star", self.learn),
                  ("Çeviri", "Çeviri", "talk", self.translation),
                  ("TV", "Televizyonda oyna", "television", self.tv),
                  ("Kayıt", "Kayıtlarım", "disk", self.saves),
@@ -107,10 +119,15 @@ class SettingsWindow(QWidget):
         self.place.move_requested.connect(self.move_requested)
         self.place.sample_requested.connect(self.sample_requested)
         self.translation.key_requested.connect(self.ask_key)
+        self.dub.key_requested.connect(self.ask_key)
+        self.dub.changed.connect(lambda _engine: self._save_timer.start())
         self.saves.replaced.connect(self._settings_replaced)
         self.saves.changed.connect(self._save_timer.start)
         self.tv.changed.connect(self._save_timer.start)
         self.saves.intro_requested.connect(self.intro_requested)
+        self.learn.remind_changed.connect(self._save_timer.start)
+        self.learn.meanings_changed.connect(self._save_timer.start)
+        self.learn.key_requested.connect(self.ask_key)
 
     # the paper ------------------------------------------------------------------
     @property
@@ -185,14 +202,23 @@ class SettingsWindow(QWidget):
         self._pages.setCurrentIndex(number)
         if self._pages.currentWidget().isAncestorOf(self.notebook):
             self.notebook.reload()
+        if self._pages.currentWidget().isAncestorOf(self.learn):
+            self.learn.refresh()
+        if self._pages.currentWidget().isAncestorOf(self.translation):
+            self.translation.show_memory()
         self.check.reload()
+
+    def open_quiz(self) -> None:
+        """The evening reminder was clicked: straight to the words."""
+        self.open_page(LEARN)
+        self.learn.open_quiz()
 
     # changes -----------------------------------------------------------------
     def reload(self) -> None:
         self.games.reload()
         self.notebook.reload()
         self.saves.reload()
-        for page in (self.subtitle, self.place, self.translation, self.tv):
+        for page in (self.subtitle, self.place, self.dub, self.translation, self.tv):
             page.reload()
         self.left.preview.update()
 
@@ -212,7 +238,7 @@ class SettingsWindow(QWidget):
             self._engine_timer.start()
 
     def _game_opened(self) -> None:
-        for page in (self.subtitle, self.place, self.translation, self.tv):
+        for page in (self.subtitle, self.place, self.dub, self.translation, self.tv):
             page.reload()
         self.left.preview.update()
         self._save_timer.start()

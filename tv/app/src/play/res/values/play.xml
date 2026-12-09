@@ -1,0 +1,4 @@
+<resources>
+    <!-- Google Play: the game is read only from the PS5, so the screen is never recorded -->
+    <bool name="records_screen">false</bool>
+</resources>

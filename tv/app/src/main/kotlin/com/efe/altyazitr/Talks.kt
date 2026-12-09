@@ -20,6 +20,7 @@ private const val OWN = 0.7f
 private const val OWNS = 3
 private const val GROWTH = 3
 private const val MIN_PART = 8
+private const val REVIVE = 5.0      // seconds an ended talk may come back when its words are read again
 private val WHOLE = Regex("""[.!?…]['"”’)]*$""")
 
 /** Turns readings of the screen into talks: waits until a text stands still, forgives a miss. */
@@ -40,6 +41,8 @@ class TalkTracker {
     }
 
     private val seen = mutableListOf<Seen>()
+    /** Talks that a reread with another meaning ended a moment ago; the reading may find their words again. */
+    private val ended = ArrayDeque<Talk>()
 
     /** Returns talks that are new or have more words than before. A slow device does not wait for a second look. */
     fun feed(lines: List<Line>, now: Double, slow: Boolean = false): List<Talk> {
@@ -47,11 +50,27 @@ class TalkTracker {
         val parts = joinTalks(lines.filter { !isOwn(it.text) }).filter { !isOwn(it.text) }
         val matched = mutableSetOf<Seen>()
         val fresh = mutableListOf<Seen>()
+        while (ended.isNotEmpty() && now - (ended.first().goneAt ?: now) > REVIVE) ended.removeFirst()
         for (part in parts) {
-            val old = seen.firstOrNull { it !in matched && same(it.line.text, part.text) }
+            val found = seen.firstOrNull { it !in matched && same(it.line.text, part.text) }
+            // "I can do it." read again as "I can't do it." is another sentence, not the same one grown
+            val changed = found != null && meaningChanged(found.line.text, part.text)
+            if (changed) {
+                seen -= found!!
+                found.talk?.let { talk -> if (talk.goneAt == null) talk.goneAt = now; ended.addLast(talk) }
+            }
+            val again = if (!changed) null
+            else ended.lastOrNull { similarity(it.english, part.text) >= SETTLED && !meaningChanged(it.english, part.text) }
+            val old = if (changed) null else found
             if (old == null) {
                 fresh += Seen(part, now).also {
-                    if (slow && WHOLE.containsMatchIn(part.text)) it.talk = Talk(part.text, part.box, now).also { new -> out += new }
+                    if (again != null) {           // an end mark that flickers is not a new talk each time
+                        again.goneAt = null
+                        ended -= again
+                        it.talk = again
+                    } else if (slow && WHOLE.containsMatchIn(part.text)) {
+                        it.talk = Talk(part.text, part.box, now).also { new -> out += new }
+                    }
                 }
                 continue
             }
@@ -68,6 +87,10 @@ class TalkTracker {
                 talk.box = part.box
                 talk.version++
                 out += talk
+            } else if (WHOLE.containsMatchIn(part.text) && similarity(talk.english, part.text) < SETTLED) {
+                // another finished sentence with some of the same words: a second speaker ("Where are you going?")
+                if (talk.goneAt == null) talk.goneAt = now
+                old.talk = Talk(part.text, part.box, now).also { out += it }
             }
         }
         for (old in seen.filter { it !in matched }) {
@@ -86,6 +109,7 @@ class TalkTracker {
     fun clear(now: Double) {
         for (old in seen) old.talk?.let { if (it.goneAt == null) it.goneAt = now }
         seen.clear()
+        ended.clear()
     }
 
     private fun isOwn(text: String): Boolean =

@@ -75,8 +75,14 @@ def star() -> list[QPainterPath]:
             _line(38, 40, 50, 8, 10)]
 
 
+def speaker() -> list[QPainterPath]:
+    """A loudspeaker with its sound waves, for Dublaj."""
+    cone = _curve((12, 38), (30, 38), (54, 16), (54, 50), (54, 84), (30, 62), (12, 62), (12, 38))
+    return [cone, _curve((66, 36), (74, 50), (66, 64)), _curve((76, 24), (90, 50), (76, 76))]
+
+
 ALL = {f.__name__: f for f in (gamepad, television, lines, pin, pencil, talk, disk, glass, robot,
-                                star)}
+                                star, speaker)}
 
 
 def draw(p: QPainter, name: str, rect: QRectF, color: QColor, width: float = 1.6) -> None:

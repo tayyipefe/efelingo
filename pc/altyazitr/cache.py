@@ -4,6 +4,7 @@ import sqlite3
 import threading
 from pathlib import Path
 
+SHELF = "#paket"             # after a game's name: the lines its pack learned, which the memory keeps
 
 def _normalize(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip().lower()
@@ -34,6 +35,18 @@ class TranslationCache:
         with self._lock:
             return self._db.execute("SELECT source, target FROM lines WHERE game=?",
                                     (game,)).fetchall()
+
+    def count(self) -> int:
+        """How many translations the memory keeps, without the lines the packs learned."""
+        with self._lock:
+            return self._db.execute("SELECT COUNT(*) FROM lines WHERE game NOT LIKE '%' || ?",
+                                    (SHELF,)).fetchone()[0]
+
+    def clear(self) -> None:
+        """Forgets every translation; the lines the packs learned stay."""
+        with self._lock:
+            self._db.execute("DELETE FROM lines WHERE game NOT LIKE '%' || ?", (SHELF,))
+            self._db.commit()
 
     def close(self) -> None:
         with self._lock:

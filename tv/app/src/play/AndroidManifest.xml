@@ -1,0 +1,32 @@
+<!-- Google Play: the phone build, without screen recording (the game comes from the PS5) -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- the PS5 link: whether Wi-Fi is up, and the phone stays awake while the picture comes -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- no screen recording, so no foreground service of that kind -->
+    <uses-permission
+        android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"
+        tools:node="remove" />
+
+    <application>
+        <!-- a small window while the PS5's picture is read, as in CouchSubs -->
+        <activity
+            android:name=".MainActivity"
+            android:supportsPictureInPicture="true" />
+        <!-- the key of a remote control; a phone has none -->
+        <service
+            android:name=".KeyService"
+            tools:node="remove" />
+        <service
+            android:name=".EyeService"
+            android:foregroundServiceType="specialUse"
+            tools:replace="android:foregroundServiceType" />
+        <!-- Sony's PSN sign-in page; a turned phone keeps the half-typed page -->
+        <activity
+            android:name=".play.PsnLoginActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden"
+            android:exported="false" />
+    </application>
+</manifest>
