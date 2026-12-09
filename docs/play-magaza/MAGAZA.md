@@ -40,6 +40,7 @@ NASIL ÇALIŞIR?
 OYUNLA İNGİLİZCE
 • Oyunda geçen her cümle telefonundaki deftere yazılır.
 • Kelime kelime oku: her kelimenin altında Türkçesi, istersen sesli okuma.
+• Gemini öğretmen: kelimenin o cümledeki anlamı (command: "emretmek" mi, "komuta" mı?), temel hâli (went → go) ve türü.
 • Kelime sına: oyunda karşılaştığın kelimelerle küçük sınavlar.
 • Anki'ye aktar: kelimeler, geçtikleri cümleyle birlikte.
 
@@ -49,7 +50,7 @@ GÖRÜNÜM SENİN ELİNDE
 
 GİZLİLİK
 • PS5'in görüntüsü telefondan çıkmaz ve kaydedilmez.
-• Çeviri telefonun içinde yapılır. İstersen kendi Gemini anahtarınla daha doğal çeviri alırsın; o zaman yalnız altyazı yazısı Google'a gider.
+• Çeviri telefonun içinde yapılır. İstersen kendi Gemini anahtarınla daha doğal çeviri ve Gemini öğretmeni kullanırsın; o zaman yalnız altyazı yazısı Google'a gider.
 • Reklam yok, Efelingo hesabı yok.
 
 GEREKENLER
