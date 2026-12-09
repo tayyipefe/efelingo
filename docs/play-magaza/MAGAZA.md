@@ -120,14 +120,23 @@ Girişsiz incelenebilen sayfalar: Öğren (kelime defteri ve sınav), Görünüm
   - **Gemini:** Kullanıcının kendi anahtarıyla gider ve yalnız oyunun altyazı yazısını taşır. Bu kişisel veri değil.
   - **Öğren defteri ve hafıza:** Yalnız telefonda durur.
 
-**Ön plan hizmeti izinleri** (FOREGROUND_SERVICE_SPECIAL_USE):
-- Açıklama:
+**Ön plan hizmeti izinleri** (Politika › Uygulama içeriği › Ön plan hizmeti izinleri)
+
+Uygulama iki tür kullanır (`EyeService`): PS5'e doğrudan bağlanınca **Özel kullanım** (specialUse), telefonun kendi ekranını okurken **Medya projeksiyonu** (mediaProjection). "Ön plan hizmeti kullanıyor mu?" sorusuna **Evet**; iki tür de işaretlenir. İnceleme ekibi için metinler İngilizce.
+
+- Medya projeksiyonu:
 
 ```
-Kullanıcı BAŞLAT'a bastığında Efelingo PS5'ten gelen oyun görüntüsündeki İngilizce altyazıyı okur, Türkçeye çevirir ve Türkçeyi telefonda ya da evdeki televizyonda gösterir. Kullanıcı oyuna veya başka bir uygulamaya geçtiğinde de altyazı sürmeli; bu yüzden ön plan hizmeti gerekir. Bildirimdeki "Durdur" ile ya da uygulamadaki DURDUR ile hemen kapanır.
+When the user picks screen reading and presses BAŞLAT (Start), Android asks for screen capture permission. Efelingo then reads the English text on the phone's own screen (for example a game streamed with PS Remote Play), translates it into Turkish and shows it as a subtitle over the game. The picture is processed in memory and never saved. The service runs only while the user reads the screen and stops at once with "Durdur" (Stop) in the notification or in the app.
 ```
 
-- Video: Google kısa bir video bağlantısı istiyor (BAŞLAT'a basılınca bildirimin çıkması). Telefon testinde birlikte çekeriz.
+- Özel kullanım (Diğer):
+
+```
+When the user presses BAŞLAT (Start) in PS5 mode, Efelingo connects to the user's own PS5 over the home Wi-Fi, reads the English subtitles in the game picture, translates them into Turkish and shows them on the phone or on the TV. The user switches to the game or to other apps while this runs, so the work has to continue as a foreground service with a visible notification. It stops at once with "Durdur" (Stop) in the notification or DURDUR in the app. No standard foreground service type covers a live link to a game console that turns its subtitles into another language. The game picture is never saved; only subtitle text, or a small subtitle crop when the user adds their own Gemini key, is sent for translation.
+```
+
+- Video: 30-60 saniye. BAŞLAT'a basılır, bildirim çekilip "Efelingo PS5'ten okuyor" ve "Durdur" gösterilir, başka uygulamaya geçilince altyazının sürdüğü görülür, "Durdur" ile kapanır. Ekran okuma için Android'in ekran kaydı izni penceresi de görünür. Telefonun kendi ekran kaydı da ekran okumayı kullandığı için en kolayı ikinci bir telefonun kamerasıyla çekmektir. YouTube'a "Liste dışı" olarak yüklenir, bağlantısı forma yazılır.
 
 ## Kapalı test
 
