@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The lesson book of this iPhone and the Turkish meanings of its words, as LessonBook.of() and Dictionary.kt on the
-// Android phone. Meanings come from Apple's translation inside the phone when it can; else from Gemini, only when the
-// person chose Gemini (those words are already in the lines that went to it). Nothing of the book leaves the phone.
+// Android phone. With the English teacher chosen (Gemini, the player's own key), whole lines go to it a few at a time
+// and it gives each word's meaning in its line. Otherwise, or while it cannot be reached, meanings come from Apple's
+// translation inside the phone when it can; else from Gemini, only when the person chose Gemini as the translator
+// (those words are already in the lines that went to it).
 import AVFoundation
 import EfelingoCore
 import Foundation
@@ -11,6 +13,8 @@ final class Lessons: ObservableObject {
     static let shared = Lessons()
 
     enum Lookup: Equatable { case idle, working, noTranslator }
+    /// Where the meanings come from now.
+    enum Source: Equatable { case phone, teacher, teacherAway }
 
     /// A word to learn of a line, with its Turkish when known.
     struct Word: Hashable {
@@ -24,6 +28,12 @@ final class Lessons: ObservableObject {
     /// Grows at every change of the book, so the screens draw again.
     @Published private(set) var changes = 0
     @Published private(set) var lookup = Lookup.idle
+    /// True while the teacher has lines to read.
+    @Published private(set) var teaching = false
+    /// True while the Öğren page is on the screen: the teacher does not wait for the subtitles then.
+    var open = false
+    /// True while the game is being read; set by the app.
+    var reading: () -> Bool = { false }
     /// Set by a touched evening reminder or the home screen box: the Öğren page opens "Kelime sına".
     @Published var askQuiz = false
     /// Set when the day's goal is met for the first time with the reminder off: the quiz asks about it once.
@@ -34,6 +44,9 @@ final class Lessons: ObservableObject {
     private let lock = NSLock()
     private var asked = Set<String>()
     private let voice = AVSpeechSynthesizer()
+    private let queue = TeachQueue()
+    private let teacherWorker = DispatchQueue(label: "lessons-teacher")
+    private var teacherBusy = false
 
     private init() {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -52,7 +65,15 @@ final class Lessons: ObservableObject {
     /// The words to learn of a line, with their meanings when known. Only reads: a screen asks for the missing ones
     /// with want() once per line, never while it draws (a failed lookup would make it draw and ask again and again).
     func words(of english: String) -> [Word] {
-        LessonBook.lastWords(english).map { Word(word: $0, meaning: book.meaning($0)) }
+        let line = book.lineOf(english)
+        return LessonBook.lastWords(english).map { key in
+            Word(word: key, meaning: line.flatMap { book.meaningIn($0, key) } ?? book.meaning(key))
+        }
+    }
+
+    /// The meanings of a line's words: the teacher reads the line when it is chosen, else the words are looked up.
+    func wantWords(of english: String) {
+        if let line = book.lineOf(english), !line.checked { study([line]) } else { want(LessonBook.lastWords(english)) }
     }
 
     /// Looks up the words of the book that still have no meaning (for example after a lookup without internet).
@@ -103,8 +124,100 @@ final class Lessons: ObservableObject {
     /// Whether the iPhone has an English voice for the listening exercise.
     var canSpeak: Bool { AVSpeechSynthesisVoice(language: "en-US") != nil }
 
-    /// Looks these words up, when the book has no meaning for them yet.
+    /// Whether the teacher is chosen for the meanings and there is a Gemini key.
+    var teacherOn: Bool { settings.meanings == "gemini" && !settings.geminiKey.isEmpty }
+
+    var source: Source { !teacherOn ? .phone : queue.paused() ? .teacherAway : .teacher }
+
+    /// Meanings for these words, when the book has no sure one for them yet.
     func want(_ keys: [String]) {
+        guard source == .teacher else { lookUp(keys); return }
+        let lines = book.linesOf(book.unsure(keys))
+        teach(lines)
+        // a word whose every line was read already, or dropped, has only the phone left
+        let covered = Set(lines.flatMap { LessonBook.keys($0.english) })
+        lookUp(keys.filter { !covered.contains($0) })
+    }
+
+    /// These lines for the teacher, the first one first; their words from the phone when there is no teacher.
+    func study(_ lines: [LessonBook.Line]) {
+        let open = lines.filter { !$0.checked }
+        if open.isEmpty { return }
+        guard source == .teacher else {
+            var seen = Set<String>()
+            lookUp(open.flatMap { LessonBook.keys($0.english) }.filter { seen.insert($0).inserted })
+            return
+        }
+        teach(open)
+    }
+
+    private func teach(_ lines: [LessonBook.Line]) {
+        if lines.isEmpty { return }
+        queue.want(lines.map(\.english))
+        lock.lock()
+        if teacherBusy || !queue.waiting() { lock.unlock(); return }
+        teacherBusy = true
+        lock.unlock()
+        setTeaching(true)
+        teacherWorker.async { [self] in teachAll() }
+    }
+
+    private func teachAll() {
+        while true {
+            let wait = queue.waitBefore(busy: reading() && !open)
+            if wait > 0 { Thread.sleep(forTimeInterval: Double(wait) / 1000) }
+            lock.lock()
+            let batch = queue.next(TeachQueue.BATCH)
+            if batch.isEmpty { teacherBusy = false }
+            lock.unlock()
+            if batch.isEmpty { break }
+            guard teacherOn else {
+                var seen = Set<String>()
+                lookUp(batch.flatMap { LessonBook.keys($0) }.filter { seen.insert($0).inserted })
+                continue
+            }
+            let lessons = batch.map { Teacher.Lesson($0, LessonBook.keys($0)) }
+            queue.asked()
+            do {
+                for (lesson, study) in zip(lessons, try askTeacher(lessons)) {
+                    if let study { book.teach(lesson.english, study.turkish, study.senses) }
+                }
+            } catch {
+                logger.warning("öğretmen cevap vermedi: \(String(describing: error), privacy: .public)")
+                lock.lock()
+                queue.failed(batch, limit: { if case EngineProblem.refused(429) = error { return true }; return false }())
+                teacherBusy = false
+                lock.unlock()
+                var seen = Set<String>()
+                lookUp(lessons.flatMap(\.keys).filter { seen.insert($0).inserted })
+                setTeaching(false)
+                changed()
+                return
+            }
+            changed()
+        }
+        setTeaching(false)
+        changed()
+    }
+
+    /// One question to the teacher with the player's own key; only the lines' text and the game's name go there.
+    private func askTeacher(_ lessons: [Teacher.Lesson]) throws -> [Teacher.Study?] {
+        var request = URLRequest(url: URL(string: GeminiRequest.URL_TEXT)!, timeoutInterval: 30)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(settings.geminiKey, forHTTPHeaderField: "x-goog-api-key")
+        request.httpBody = Teacher.body(lessons, game: Games.shared.current.game)
+        let (data, status) = try send(request)
+        if status != 200 { throw EngineProblem.refused(status) }
+        return try Teacher.parse(data, lessons)
+    }
+
+    private func setTeaching(_ on: Bool) {
+        DispatchQueue.main.async { [self] in if teaching != on { teaching = on } }
+    }
+
+    /// Looks these words up with the phone's translator, when the book has no meaning for them yet.
+    private func lookUp(_ keys: [String]) {
         lock.lock()
         let needed = book.missing(keys).filter { asked.insert($0).inserted }
         lock.unlock()

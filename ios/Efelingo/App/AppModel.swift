@@ -101,6 +101,8 @@ final class AppModel: ObservableObject {
         game = settings.game
         Games.shared.choose(settings.game)
         refreshLink()
+        // the teacher of Öğren waits longer between its questions while the game is being read
+        Lessons.shared.reading = { [weak self] in self?.running ?? false }
     }
 
     var ready: Bool { signedIn && paired != nil }

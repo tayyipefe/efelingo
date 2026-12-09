@@ -1,14 +1,43 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The game's lines and their words, kept only on this phone to learn English from: each word has its Turkish meaning
-// (from the translator) and a box that says how well it is known, as on flash cards. See LessonBook.kt on Android.
+// The game's lines and their words, kept on this phone to learn English from: each word has its Turkish meaning and a
+// box that says how well it is known, as on flash cards. The meaning comes from the translator, a word on its own, or
+// from the English teacher (Gemini, see Teacher), who reads the whole line: a line it checked has a right Turkish and
+// each word's meaning in that line (Sense), and those meanings are "sure". See LessonBook.kt on Android.
 import Foundation
 
 public final class LessonBook {
+    /// What a word means in one line: its Turkish there, its dictionary form, its kind (isim, fiil…) and a short note.
+    public struct Sense: Equatable {
+        public let meaning: String
+        public let base: String
+        public let kind: String
+        public let note: String
+
+        public init(_ meaning: String, _ base: String = "", _ kind: String = "", _ note: String = "") {
+            self.meaning = meaning
+            self.base = base
+            self.kind = kind
+            self.note = note
+        }
+    }
+
     public struct Line: Equatable {
         public let english: String
         public let turkish: String
         public let game: String
         public let at: Int64
+        /// The teacher read this line: its Turkish and `senses` are its.
+        public let checked: Bool
+        public let senses: [String: Sense]
+
+        public init(english: String, turkish: String, game: String, at: Int64, checked: Bool = false, senses: [String: Sense] = [:]) {
+            self.english = english
+            self.turkish = turkish
+            self.game = game
+            self.at = at
+            self.checked = checked
+            self.senses = senses
+        }
     }
 
     public struct Token: Equatable {
@@ -53,12 +82,17 @@ public final class LessonBook {
         public let meaning: String
         public let english: String
         public let turkish: String
+        /// The teacher's dictionary form, when it is not the word itself, and its kind.
+        public let base: String
+        public let kind: String
 
-        public init(word: String, meaning: String, english: String, turkish: String) {
+        public init(word: String, meaning: String, english: String, turkish: String, base: String = "", kind: String = "") {
             self.word = word
             self.meaning = meaning
             self.english = english
             self.turkish = turkish
+            self.base = base
+            self.kind = kind
         }
     }
 
@@ -69,6 +103,8 @@ public final class LessonBook {
         var asked = 0
         /// nil: not asked of the translator yet; "": the translator gave no meaning (a name, a made-up word).
         var meaning: String?
+        /// The meaning is the teacher's, which the phone's does not take the place of.
+        var sure = false
     }
 
     public static let MOST_LINES = 400
@@ -113,7 +149,8 @@ public final class LessonBook {
             let key = squeeze(en)
             if heard.contains(key) {
                 // the same line again: its newer Turkish (the answer to the whole line, or a better one) is kept
-                guard let at = lineList.lastIndex(where: { squeeze($0.english) == key }),
+                // the teacher's Turkish is kept: it read the whole line
+                guard let at = lineList.lastIndex(where: { squeeze($0.english) == key }), !lineList[at].checked,
                       squeeze(lineList[at].turkish) != squeeze(tr) else { return false }
                 let old = lineList[at]
                 lineList[at] = Line(english: old.english, turkish: tr, game: old.game, at: old.at)
@@ -156,15 +193,82 @@ public final class LessonBook {
         return meaning
     }
 
+    /// What a word means in this line: the teacher's meaning there, else the word's own.
+    public func meaningIn(_ line: Line, _ key: String) -> String? { locked { meaningIn(line, key, locked: ()) } }
+
+    private func meaningIn(_ line: Line, _ key: String, locked: Void) -> String? {
+        if let sense = line.senses[key], !sense.meaning.isEmpty { return sense.meaning }
+        return meaningOf(key)
+    }
+
+    /// The teacher's word on a word of this line, when it read the line.
+    public func sense(_ line: Line, _ key: String) -> Sense? { line.senses[key] }
+
     /// The translator's answer for one word; an answer that is the word itself (a name, a made-up word) means none.
+    /// A meaning the teacher gave stays.
     public func define(_ key: String, _ answer: String) {
         locked {
-            guard let word = words[key] else { return }
-            let meaning = turkishLower(answer.trimmed.trimmingCharacters(in: Self.MARKS))
+            guard let word = words[key], !word.sure else { return }
+            let meaning = Self.plain(answer)
             word.meaning = meaning.lowercased() == key || meaning.trimmed.isEmpty ? "" : meaning
             save()
         }
     }
+
+    /// The teacher's answer for a line: its Turkish (a blank one keeps the old) and what its words mean in it. A word
+    /// without a sure meaning takes the one it has here; false when the book has no such line.
+    @discardableResult
+    public func teach(_ english: String, _ turkish: String, _ senses: [String: Sense]) -> Bool {
+        locked {
+            let key = squeeze(splitSpeaker(english.trimmed).body)
+            let own = Set(Self.keys(english))
+            var kept: [String: Sense] = [:]
+            for (word, s) in senses where own.contains(word) { kept[word] = Sense(Self.plain(s.meaning), s.base, s.kind, s.note) }
+            var found = false
+            for i in lineList.indices where squeeze(lineList[i].english) == key {
+                let line = lineList[i]
+                let tr = turkish.trimmed
+                lineList[i] = Line(english: line.english, turkish: tr.isEmpty ? line.turkish : tr, game: line.game, at: line.at,
+                                   checked: true, senses: kept)
+                found = true
+            }
+            if !found { return false }
+            for (word, sense) in kept {
+                guard let known = words[word] else { continue }
+                if known.sure, let meaning = known.meaning, !meaning.isEmpty { continue }
+                known.meaning = sense.meaning
+                known.sure = true
+            }
+            save()
+            return true
+        }
+    }
+
+    /// Lines the teacher did not read yet, the newest first.
+    public func unchecked(_ count: Int) -> [Line] { locked { Array(lineList.reversed().filter { !$0.checked }.prefix(count)) } }
+
+    /// For each of these words its last line the teacher did not read, each line once, in the book's order.
+    public func linesOf(_ keys: [String]) -> [Line] {
+        locked {
+            let wanted = Set(keys)
+            var last: [String: Int] = [:]
+            for (n, line) in lineList.enumerated() where !line.checked {
+                for key in Self.keys(line.english) where wanted.contains(key) { last[key] = n }
+            }
+            return Set(last.values).sorted().map { lineList[$0] }
+        }
+    }
+
+    /// The kept line with this English, whatever its marks.
+    public func lineOf(_ english: String) -> Line? {
+        locked {
+            let key = squeeze(splitSpeaker(english.trimmed).body)
+            return lineList.last { squeeze($0.english) == key }
+        }
+    }
+
+    /// Of these words, the ones in the book without the teacher's meaning.
+    public func unsure(_ keys: [String]) -> [String] { locked { keys.filter { words[$0].map { !$0.sure } ?? false } } }
 
     /// Words still without a meaning, the most seen first.
     public func undefined(_ count: Int) -> [String] {
@@ -202,7 +306,7 @@ public final class LessonBook {
             let turn = w.asked > 0 && w.due <= now ? 0 : w.asked == 0 ? 1 : 2
             return (turn, w.box, -w.seen, w.due)
         }
-        let ordered = stableSorted(order.filter { meaningOf($0) != nil }) { rank($0) < rank($1) }
+        let ordered = stableSorted(askable()) { rank($0) < rank($1) }
         var picked: [Pair] = []
         var meanings = Set<String>()                  // so no meaning comes twice
         for key in ordered where picked.count < count {
@@ -231,10 +335,9 @@ public final class LessonBook {
     public func quiz<R: RandomNumberGenerator>(_ random: inout R, avoid: Set<String> = []) -> Quiz? {
         lock.lock()
         defer { lock.unlock() }
-        let known = order.filter { meaningOf($0) != nil }
+        let known = askable()
         if known.count < 4 { return nil }
-        var lineOf: [String: Line] = [:]
-        for line in lineList { for key in Self.keys(line.english) { lineOf[key] = line } }
+        let lineOf = lastLines()
         let now = clock()
         let all = known.filter { lineOf[$0] != nil }
         let free = all.filter { !avoid.contains($0) }
@@ -244,13 +347,15 @@ public final class LessonBook {
         guard let pick = firstLeast(again, by: { (words[$0]!.box, words[$0]!.due) < (words[$1]!.box, words[$1]!.due) })
             ?? firstLeast(fresh, by: { words[$0]!.seen > words[$1]!.seen })
             ?? firstLeast(asking, by: { words[$0]!.due < words[$1]!.due }) else { return nil }
-        let right = meaningOf(pick)!
-        var seenMeanings = Set<String>()
-        let others = known.compactMap { meaningOf($0) }.filter { $0 != right && seenMeanings.insert($0).inserted }
+        let line = lineOf[pick]!
+        let right = meaningIn(line, pick, locked: ())!
+        // the word's other meanings would be right as well
+        var seenMeanings: Set<String> = [right, meaningOf(pick) ?? right]
+        let others = known.filter { $0 != pick }.compactMap { meaningOf($0) }.filter { seenMeanings.insert($0).inserted }
         let three = Array(others.shuffled(using: &random).prefix(3))
         if three.count < 3 { return nil }
         let options = (three + [right]).shuffled(using: &random)
-        return Quiz(word: pick, line: lineOf[pick]!, options: options, answer: options.firstIndex(of: right)!)
+        return Quiz(word: pick, line: line, options: options, answer: options.firstIndex(of: right)!)
     }
 
     /// The words heard most, with how many lines had them.
@@ -269,16 +374,36 @@ public final class LessonBook {
     /// How many words have a meaning: the cards Anki would get.
     public func known() -> Int { locked { order.filter { meaningOf($0) != nil }.count } }
 
-    /// Every word the translator gave a meaning for, in the order first heard.
+    /// Every word the translator gave a meaning for, in the order first heard, with its meaning in the line shown.
     public func cards() -> [Card] {
         locked {
-            var last: [String: Line] = [:]
-            for line in lineList { for key in Self.keys(line.english) { last[key] = line } }
+            let last = lastLines()
             return order.compactMap { key in
                 guard let meaning = meaningOf(key) else { return nil }
-                return Card(word: key, meaning: meaning, english: last[key]?.english ?? "", turkish: last[key]?.turkish ?? "")
+                guard let line = last[key] else { return Card(word: key, meaning: meaning, english: "", turkish: "") }
+                let sense = line.senses[key]
+                let base = sense.map { $0.base == key ? "" : $0.base } ?? ""
+                return Card(word: key, meaning: meaningIn(line, key, locked: ()) ?? meaning, english: line.english,
+                            turkish: line.turkish, base: base, kind: sense?.kind ?? "")
             }
         }
+    }
+
+    /// The words to ask, those with a meaning: only the sure ones once four are sure, so that the phone's guesses are
+    /// not asked beside the teacher's.
+    private func askable() -> [String] {
+        let known = order.filter { meaningOf($0) != nil }
+        let sure = known.filter { words[$0]!.sure }
+        return sure.count >= 4 ? sure : known
+    }
+
+    /// Each word's last line, a line the teacher read before one it did not.
+    private func lastLines() -> [String: Line] {
+        var last: [String: Line] = [:]
+        for line in lineList {
+            for key in Self.keys(line.english) where line.checked || last[key]?.checked != true { last[key] = line }
+        }
+        return last
     }
 
     /// Lines, words, and words in the fourth box or later: answered right three times in a row.
@@ -315,11 +440,21 @@ public final class LessonBook {
 
     // MARK: the file (kept only on the phone)
 
+    private struct SavedSense: Codable {
+        let m: String
+        let b: String
+        let k: String
+        let n: String
+    }
+
     private struct SavedLine: Codable {
         let e: String
         let t: String
         let g: String
         let at: Int64
+        /// Only for lines the teacher read; older files have neither.
+        let c: Bool?
+        let s: [String: SavedSense]?
     }
 
     private struct SavedWord: Codable {
@@ -329,6 +464,7 @@ public final class LessonBook {
         let d: Int64
         let a: Int
         let m: String?
+        let u: Bool?
     }
 
     private struct Saved: Codable {
@@ -341,7 +477,8 @@ public final class LessonBook {
         // a broken file is started again rather than stopping the app
         guard let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return }
         for line in saved.lines {
-            lineList.append(Line(english: line.e, turkish: line.t, game: line.g, at: line.at))
+            lineList.append(Line(english: line.e, turkish: line.t, game: line.g, at: line.at, checked: line.c ?? false,
+                                 senses: (line.s ?? [:]).mapValues { Sense($0.m, $0.b, $0.k, $0.n) }))
             heard.insert(squeeze(line.e))
         }
         for saved in saved.words where words[saved.k] == nil {
@@ -351,15 +488,19 @@ public final class LessonBook {
             entry.due = saved.d
             entry.asked = saved.a
             entry.meaning = saved.m
+            entry.sure = saved.u ?? false
         }
     }
 
     private func save() {
         guard let file else { return }
-        let saved = Saved(lines: lineList.map { SavedLine(e: $0.english, t: $0.turkish, g: $0.game, at: $0.at) },
+        let saved = Saved(lines: lineList.map { line in
+                              SavedLine(e: line.english, t: line.turkish, g: line.game, at: line.at, c: line.checked ? true : nil,
+                                        s: line.senses.isEmpty ? nil : line.senses.mapValues { SavedSense(m: $0.meaning, b: $0.base, k: $0.kind, n: $0.note) })
+                          },
                           words: order.map { key in
                               let w = words[key]!
-                              return SavedWord(k: key, n: w.seen, b: w.box, d: w.due, a: w.asked, m: w.meaning)
+                              return SavedWord(k: key, n: w.seen, b: w.box, d: w.due, a: w.asked, m: w.meaning, u: w.sure ? true : nil)
                           })
         guard let data = try? JSONEncoder().encode(saved) else { return }
         try? data.write(to: file, options: .atomic)
@@ -368,6 +509,9 @@ public final class LessonBook {
     // MARK: words
 
     private static let MARKS = CharacterSet(charactersIn: ".!?,;:\"'")
+
+    /// A meaning as the book keeps it: small letters, no marks around it.
+    static func plain(_ text: String) -> String { turkishLower(text.trimmed.trimmingCharacters(in: MARKS).trimmed) }
     private static let WORD = try! NSRegularExpression(pattern: "[A-Za-z]+(?:'[A-Za-z]+)*")
     private static let SENTENCE_END = try! NSRegularExpression(pattern: "[.!?…][\"'”’)]*\\s*$")
 

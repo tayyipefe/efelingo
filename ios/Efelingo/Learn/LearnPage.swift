@@ -16,6 +16,8 @@ struct LearnPage: View {
     @State private var noCards = false
     @State private var remind = Settings().remind
     @State private var remindDenied = false
+    /// Gemini was picked for the meanings without a key: the Çeviri page has to get one first.
+    @State private var needsKey = false
 
     private struct Frequent: Identifiable {
         let word: String
@@ -51,6 +53,25 @@ struct LearnPage: View {
                     Heading(text: "Defterim")
                 } footer: {
                     Hint(text: "Oyunda duyduğun cümleler ve kelimeleri bu iPhone'da birikir.")
+                }
+
+                Section {
+                    HStack(spacing: 8) {
+                        Chip(text: "Gemini öğretmen", chosen: lessons.teacherOn) {
+                            if Settings().geminiKey.isEmpty { needsKey = true; return }
+                            Settings().meanings = "gemini"
+                            lessons.changed()
+                            lessons.catchUp()
+                        }
+                        Chip(text: "Telefon", chosen: !lessons.teacherOn) {
+                            Settings().meanings = "phone"
+                            lessons.changed()
+                        }
+                    }
+                } header: {
+                    Heading(text: "Kelime anlamları")
+                } footer: {
+                    Hint(text: LearnText.meanings(lessons.teacherOn))
                 }
 
                 Section {
@@ -146,8 +167,15 @@ struct LearnPage: View {
             .onPaper()
             .navigationTitle("Öğren")
             .onAppear {
+                lessons.open = true
                 lessons.catchUp()
                 if lessons.askQuiz { lessons.askQuiz = false; quizzing = true }
+            }
+            .onDisappear { lessons.open = false }
+            .alert("Gemini anahtarı gerekli", isPresented: $needsKey) {
+                Button("Tamam", role: .cancel) {}
+            } message: {
+                Text("Öğretmen senin Gemini anahtarınla çalışır. Anahtarı Çeviri sayfasında gir, sonra burada Gemini öğretmeni seç.")
             }
             .onChange(of: lessons.askQuiz) { ask in
                 if ask { lessons.askQuiz = false; quizzing = true }
@@ -250,6 +278,8 @@ struct ReadView: View {
     @Environment(\.dismiss) private var dismiss
     /// The line shown; nil is the last one.
     @State private var index: Int?
+    /// The word touched last: what it is is told under the line.
+    @State private var touched: String?
 
     var body: some View {
         let lines = lessons.book.lines()
@@ -286,18 +316,30 @@ struct ReadView: View {
                 Spacer()
                 if !line.game.isEmpty { Text(line.game).font(Hand.font(15)).foregroundStyle(Ink.faint) }
             }
+            if let said = LearnText.source(teacher: lessons.source != .phone, away: lessons.source == .teacherAway,
+                                           teaching: lessons.teaching) {
+                Text(said).font(Hand.font(14)).foregroundStyle(Ink.faint)
+            }
             FlowLayout(spacing: 10, lineSpacing: 14) {
                 ForEach(Array(LessonBook.tokens(line.english).enumerated()), id: \.offset) { _, token in
                     VStack(spacing: 2) {
                         Text(token.text).font(Hand.font(24, bold: true)).foregroundStyle(Ink.blue)
-                        Text(token.key.flatMap { lessons.book.meaning($0) } ?? " ")
+                        Text(token.key.flatMap { lessons.book.meaningIn(line, $0) } ?? " ")
                             .font(Hand.font(14))
                             .foregroundStyle(Ink.red)
                     }
-                    .onTapGesture { lessons.speak(token.text) }
+                    .onTapGesture {
+                        touched = token.key
+                        lessons.speak(token.text)
+                    }
                 }
             }
             Text(line.turkish).font(Hand.font(20, bold: true)).foregroundStyle(Ink.pencil)
+            if let touched {
+                Text(LearnText.sense(touched, lessons.book.sense(line, touched), lessons.book.meaningIn(line, touched)))
+                    .font(Hand.font(17, bold: true))
+                    .foregroundStyle(Ink.blue)
+            }
             HStack(spacing: 8) {
                 Chip(text: "‹ Önceki", chosen: false) { index = max(at - 1, 0) }
                     .opacity(at > 0 ? 1 : 0.4)
@@ -305,7 +347,7 @@ struct ReadView: View {
                 Chip(text: "Sonraki ›", chosen: false) { index = min(at + 1, lines.count - 1) }
                     .opacity(at < lines.count - 1 ? 1 : 0.4)
             }
-            Hint(text: "Kelimeye dokununca sesli okunur. Sağa ya da sola kaydırarak da geçebilirsin.")
+            Hint(text: "Kelimeye dokununca sesli okunur ve ne olduğu yazılır. Sağa ya da sola kaydırarak da geçebilirsin.")
         }
         .padding(.leading, 30)
         .padding(.trailing, 20)
@@ -316,7 +358,12 @@ struct ReadView: View {
             if drag.translation.width < -60 { index = min(at + 1, lines.count - 1) }
             if drag.translation.width > 60 { index = max(at - 1, 0) }
         })
-        .task(id: line.english) { lessons.want(LessonBook.keys(line.english)) }
+        .task(id: line.english) {
+            touched = nil
+            // this line first, then the ones a swipe away
+            let near = [at, at + 1, at - 1, at + 2, at - 2, at + 3].filter { lines.indices.contains($0) }.map { lines[$0] }
+            lessons.study(near)
+        }
     }
 }
 
@@ -436,6 +483,10 @@ struct QuizView: View {
                     .font(Hand.font(22, bold: true))
                     .foregroundStyle(picked == quiz.answer ? Ink.green : Ink.red)
                 Text(quiz.line.turkish).font(Hand.font(16)).foregroundStyle(Ink.faint)
+                // the teacher's word on it: its base, kind and note
+                if let sense = lessons.book.sense(quiz.line, quiz.word) {
+                    Text(LearnText.sense(quiz.word, sense, nil)).font(Hand.font(16, bold: true)).foregroundStyle(Ink.blue)
+                }
                 nextButton
             }
         }
@@ -563,6 +614,7 @@ struct QuizView: View {
 
     private func next() {
         lessons.want(lessons.book.undefined(30))
+        lessons.study(lessons.book.unchecked(TeachQueue.BATCH))
         var random = SystemRandomNumberGenerator()
         let found = lessons.book.pairs(&random)
         kind = Drill.kind(drills, canSpeak: lessons.canSpeak, canMatch: found != nil)
@@ -639,7 +691,7 @@ struct WordCards: View {
                 .onTapGesture { lessons.speak(word.word) }
             }
         }
-        .task(id: english) { lessons.want(LessonBook.lastWords(english)) }
+        .task(id: english) { lessons.wantWords(of: english) }
     }
 }
 

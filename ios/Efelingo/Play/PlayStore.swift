@@ -54,6 +54,11 @@ final class Settings {
         get { defaults.string(forKey: "translator") ?? (AppleEngine.supported ? "phone" : "gemini") }
         set { defaults.set(newValue, forKey: "translator") }
     }
+    /// Where Öğren's word meanings come from: "gemini" (the teacher, reads the line) or "phone"; at first as the translator.
+    var meanings: String {
+        get { defaults.string(forKey: "meanings") ?? (translator == "gemini" ? "gemini" : "phone") }
+        set { defaults.set(newValue, forKey: "meanings") }
+    }
     /// The player's own Gemini key, in the iPhone's Keychain (this device only, readable while it is unlocked); never
     /// shown, never logged.
     var geminiKey: String {

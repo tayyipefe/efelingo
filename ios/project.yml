@@ -49,8 +49,8 @@ targets:
       base:
         PRODUCT_NAME: Efelingo
         PRODUCT_BUNDLE_IDENTIFIER: com.efe.efelingo
-        MARKETING_VERSION: "0.15"
-        CURRENT_PROJECT_VERSION: "15"
+        MARKETING_VERSION: "0.16"
+        CURRENT_PROJECT_VERSION: "16"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"
@@ -99,8 +99,8 @@ targets:
       base:
         PRODUCT_NAME: EfelingoWidget
         PRODUCT_BUNDLE_IDENTIFIER: com.efe.efelingo.widget
-        MARKETING_VERSION: "0.15"
-        CURRENT_PROJECT_VERSION: "15"
+        MARKETING_VERSION: "0.16"
+        CURRENT_PROJECT_VERSION: "16"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: NO
