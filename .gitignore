@@ -20,3 +20,8 @@ ios/build/
 ios/Efelingo.xcodeproj/
 ios/Core/.build/
 ios/Support/
+
+# Play ve telefon için derlenen dosyalar ile imza anahtarı depoya girmez
+*.aab
+*.apk
+*.jks

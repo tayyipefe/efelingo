@@ -77,10 +77,10 @@ Efelingo, Sony Interactive Entertainment ile bağlantılı değildir ve onun tar
 **Gizlilik politikası:** Play Console'a bu adres girilir:
 
 ```
-https://github.com/tayyipefe/efelingo/blob/play/docs/GIZLILIK.md
+https://github.com/tayyipefe/efelingo/blob/main/docs/GIZLILIK.md
 ```
 
-`play` dalı main'e birleşince adres `.../blob/main/docs/GIZLILIK.md` olur. O gün Play Console'daki adres de değiştirilir; değişene kadar `play` dalı silinmez.
+`play` dalı main'e birleşti; gizlilik politikası main'de. Daha önce Play Console'a `.../blob/play/...` adresi girildiyse bu adresle değiştirilir.
 
 **Uygulama erişimi:** "Tüm işlevler veya bazıları kısıtlı" seç. Talimat olarak şunu yaz:
 
@@ -140,6 +140,9 @@ When the user presses BAŞLAT (Start) in PS5 mode, Efelingo connects to the user
 
 ## Kapalı test
 
-- Test > Kapalı test > "Yeni sürüm oluştur" altına `tv\Efelingo-Play.aab` yüklenir (`tv\Play-Derle.ps1` yapar).
-- Testçiler: bir Google Grubu aç, 12-20 kişiyi ekle, grubun adresini "Testçiler" kısmına yaz.
-- En az 12 kişi 14 gün boyunca katılı kalmalı. Sonra üretim başvurusu açılır.
+- `tv\Play-Derle.ps1` ile `tv\Efelingo-Play.aab` yapılır (anahtar yoksa önce `tv\Play-Anahtari.ps1`).
+- Test ve yayınla › Test › Kapalı test › Kanalı yönet › **Testçiler** sekmesi › "E-posta listesi oluştur": testçilerin Gmail adresleri her satıra bir tane yazılır (CSV yüklenirse eski liste silinir; dosya BOM'suz UTF-8 olmalı). Liste seçilip "Değişiklikleri kaydet".
+- Aynı kanalda "Yeni sürüm oluştur" › `Efelingo-Play.aab` yüklenir › sürüm notu › incelemeye gönderilir.
+- Katılma bağlantısı (opt-in) uygulama "Yayınlandı" olunca çıkar; ilk yayından sonra birkaç saat sürebilir. Bu bağlantı testçilere gönderilir.
+- Kural: en az 12 kişi 14 gün **kesintisiz** katılı kalmalı. Çıkıp geri giren testçinin 14 günü baştan sayılır. Yedek olarak 14-15 kişi eklemek iyi olur.
+- 14 gün dolunca Kontrol paneli › "Üretime erişim başvurusu". Sorular: testçi bulmak, geri bildirim, testten sonra yapılan değişiklikler. İnceleme genelde 7 gün veya daha kısa.
