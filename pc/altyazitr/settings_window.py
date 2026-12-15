@@ -1,7 +1,7 @@
 """The window of the program is a notebook: every change is applied at once and saved shortly after."""
 from PySide6.QtCore import QPointF, Qt, QTimer, Signal
 from PySide6.QtGui import QPainter
-from PySide6.QtWidgets import QButtonGroup, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QButtonGroup, QLabel, QStackedWidget, QVBoxLayout, QWidget
 
 from . import ink, paper_book, slips
 from .cache import TranslationCache
@@ -21,7 +21,7 @@ from .page_tv import TvPage
 from .paper_book import Knob, Plan, Tab, Turn
 from .records import Records
 from .saves import Saves
-from .settings import APP_NAME, Settings
+from .settings import APP_NAME, Settings, version_label
 from .talks import History, Notebook
 from .window_parts import Title
 
@@ -107,6 +107,11 @@ class SettingsWindow(QWidget):
         self.close_knob.clicked.connect(self.close)
         self.away_knob = Knob("away", "Küçült", self)
         self.away_knob.clicked.connect(self.showMinimized)
+        # small in the lower right corner, as on the phone, so builds can be told apart
+        self.version = QLabel(version_label(), self)
+        self.version.setStyleSheet(f"color: {ink.FAINT.name()}; font-size: 12px;")
+        self.version.adjustSize()
+        self.version.setAttribute(Qt.WA_TransparentForMouseEvents)
         self.turn = Turn(self)
 
     def _connect(self) -> None:
@@ -144,6 +149,9 @@ class SettingsWindow(QWidget):
         corner = plan.paper.topRight().toPoint()
         self.close_knob.move(corner.x() - 38, corner.y() + 8)
         self.away_knob.move(corner.x() - 72, corner.y() + 8)
+        foot = plan.paper.bottomRight().toPoint()
+        self.version.move(foot.x() - self.version.width() - 26, foot.y() - self.version.height() - 14)
+        self.version.raise_()
         self.turn.hide()
 
     def paintEvent(self, event):
