@@ -18,7 +18,7 @@ PS5'e hiçbir şey kurulmaz. Telefon, PS5'e ev ağından **Uzaktan Oynatma** (Re
 | **Android telefon** (ana uygulama) | PS5'e kendisi bağlanır, altyazıyı okur ve çevirir, Türkçeyi telefonda gösterir, istenirse TV'ye gönderir. Öğren bölümü burada. | APK (Android 8+, 64 bit). Play Store'da kapalı test aşamasında. |
 | **Android TV** | Türkçeyi oyunun üstünde, televizyonda gösterir. Çeviriyi telefondan ya da bilgisayardan alır. | APK. Play Store'da yok; kurulumu şimdilik zor (bkz. eksikler). |
 | **iPhone** | Android telefonla aynı özellikler (Apple'ın kendi yazı tanıma ve çevirisiyle). | IPA, Sideloadly ile. Ücretsiz Apple hesabıyla 7 günde bir yeniden kurulmalı. App Store'da yok. |
-| **Windows bilgisayar** | PS Remote Play penceresini okur, Türkçeyi ekranın üstünde gösterir, televizyona da gönderebilir. | Şimdilik Python ile kaynak koddan (README). Kurulum dosyası hazırlanıyor. |
+| **Windows bilgisayar** | PS Remote Play penceresini okur, Türkçeyi ekranın üstünde gösterir, televizyona da gönderebilir. | Kurulum sihirbazı (`Efelingo-PC-Kurulum-2.6.exe`, yaklaşık 316 MB, kurulunca 1,1 GB). Yönetici izni istemez. |
 
 Dört platformun sürüm numarası aynı: **2.6**.
 
@@ -60,7 +60,7 @@ Dört platformun sürüm numarası aynı: **2.6**.
 3. **İmza:** Doğrudan indirilen APK'lar geliştirici (debug) anahtarıyla imzalı. Play sürümü başka anahtarla imzalandığı için ikisi birbirinin üstüne güncellenmez.
 4. **Güncelleme:** Otomatik güncelleme yok; yeni sürüm elle indirilip kuruluyor.
 5. **Android TV kurulumu:** Play'de yok. TV'ye kurmak ve üstte gösterme izni vermek için şimdilik bilgisayar ve geliştirici ayarları (adb) gerekiyor. 32 bit eski TV'lerde (ör. TCL, Android TV 11) TV kendi başına PS5'i okuyamıyor, telefon ya da bilgisayar şart.
-6. **Windows:** Kurulum dosyası henüz yok. Bağımlılıklar büyük (PyTorch dahil), Windows İngilizce OCR bileşeni ayrıca kurulmalı.
+6. **Windows:** Kurulum dosyası büyük (PyTorch dahil) ve imzasız olduğu için Windows SmartScreen uyarı verir. Windows İngilizce OCR bileşeni ayrıca kurulmalı.
 7. **Gerçek PS5 ile deneme:** Birçok özellik otomatik testlerle ve emülatörde denendi. Hepsi tek tek gerçek bir PS5 ve oyunla denenmedi.
 8. **Hata bildirimi yok:** Gizlilik gereği çökme raporu ya da kullanım istatistiği toplanmıyor. Kullanıcıdaki hatalar ancak kullanıcı söylerse öğreniliyor.
 9. **Dil:** Yalnız İngilizceden Türkçeye.

@@ -14,6 +14,8 @@ Depoda Windows uygulamasının Python kaynak kodu ve Android TV/telefon uygulama
 
 ## Windows kurulumu
 
+Hazır kurulum dosyası `pc/kurulum/Kurulum-Yap.ps1` ile yapılır (PyInstaller ve Inno Setup 6 gerekir); sonuç `Efelingo-PC-Kurulum-<sürüm>.exe` olur. Kaynak koddan çalıştırmak için:
+
 ### Gereksinimler
 
 - Windows bilgisayar ve Python 3.12
