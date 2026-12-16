@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""The Öğren page, as on the Android phone and the iPhone: the lines heard in games word by word, the words asked in
-turns, the streak and the day's goal, the evening reminder (asked about once, the first time the goal is met), the
-badges, the words for Anki, and where the words' meanings come from (the English teacher or this computer)."""
+"""The Öğren page, as on the Android phone and the iPhone: today's streak and goal first, then Kısa pratik (a round of
+five exercises of Kelime sına) and Oyuna dön, the lines heard in games word by word, the week and the badges. Under
+"Defter ve ayarlar", folded: the day's goal, the evening reminder (asked about once, the first time the goal is met),
+where the words' meanings come from (the English teacher or this computer), the most heard words, Anki and clearing."""
 import time
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from . import sketch, slips
 from .ink import Button, Choice
 from .learn_views import QuizView, ReadView, Speaker
 from .learning import Learning
+from .practice_round import TEACHER_ON, practice_text
 from .lessons import anki_file
 from .log import get_logger
 from .progress import GOALS, reminder_offer, today_text, week_text
@@ -72,13 +74,17 @@ class LearnPage(QWidget):
     remind_changed = Signal(bool)
     meanings_changed = Signal()
     key_requested = Signal()        # the teacher was chosen without a Gemini key
+    game_requested = Signal()       # Oyuna dön: the window steps aside for PS Remote Play
 
     def __init__(self, settings: Settings, learning: Learning, speaker: Speaker):
         super().__init__()
         self._settings, self._learning = settings, learning
         self.read, self.quiz = ReadView(learning, speaker), QuizView(learning, speaker)
         self.home = Page(settings)
-        self.reading, self.asking = Button("Kelime kelime oku"), Button("Kelime sına", main=True)
+        self.reading, self.asking = Button("Kelime kelime oku"), Button("Kısa pratik", main=True)
+        self.back = Button("Oyuna dön")
+        self.more = Button("Defter ve ayarlar")
+        self.teacher_note = note(TEACHER_ON)
         self.lines_count, self.learned_count = QLabel(), QLabel()
         self.today, self.week, self.frequent, self.badges = note(""), note(""), note(""), note("")
         self.badge_rows = BadgeRows()
@@ -100,6 +106,9 @@ class LearnPage(QWidget):
         column.addWidget(self.stack)
         self.reading.clicked.connect(self.open_read)
         self.asking.clicked.connect(self.open_quiz)
+        self.back.clicked.connect(self.game_requested)
+        self.more.clicked.connect(self.toggle_more)
+        self.quiz.game_requested.connect(self._back_from_quiz)
         self.read.closed.connect(self.show_home)
         self.quiz.closed.connect(self.show_home)
         self.goal.changed.connect(self._goal_chosen)
@@ -116,29 +125,40 @@ class LearnPage(QWidget):
     def _build(self) -> None:
         for label in (self.lines_count, self.learned_count, self.anki_count):
             label.setStyleSheet(f"color: {NOTE.name()}; font-size: 13px;")
+        # the folded part: every setting and tool of the page, none taken away
+        self.folded = QWidget()
+        more = QVBoxLayout(self.folded)
+        more.setContentsMargins(0, 0, 0, 0)
+        more.setSpacing(8)
+        more.addWidget(part("Seri ve hedef"))
+        more.addLayout(Page._row(QLabel("Günlük hedef"), self.goal))
+        more.addLayout(Page._row(QLabel("Hatırlatma"), self.remind))
+        more.addWidget(note("Hedefin tamam değilse akşam 8'de tepsiden haber verir; yalnız program açıkken."))
+        more.addWidget(note("Tepsideki simgenin üstüne gelince serin ve bugünkü hedefin görünür."))
+        more.addWidget(part("Kelime anlamları"))
+        more.addWidget(self.meaning_choice)
+        more.addWidget(self.meanings_note)
+        more.addWidget(part("Kelimeler"))
+        more.addWidget(self.frequent)
+        more.addLayout(Page._row(self.anki, self.anki_count))
+        more.addWidget(self.anki_note)
+        more.addLayout(Page._row(self.wipe))
+        self.folded.setVisible(False)
+
         column = QVBoxLayout()
         column.setSpacing(8)
         column.addWidget(self.intro)
-        column.addLayout(Page._row(self.reading, self.lines_count))
-        column.addLayout(Page._row(self.asking, self.learned_count))
-        column.addWidget(part("Kelime anlamları"))
-        column.addWidget(self.meaning_choice)
-        column.addWidget(self.meanings_note)
-        column.addWidget(part("Seri ve hedef"))
         column.addWidget(self.today)
-        column.addLayout(Page._row(QLabel("Günlük hedef"), self.goal))
+        column.addLayout(Page._row(self.asking, self.back))
+        column.addWidget(self.learned_count)
+        column.addLayout(Page._row(self.reading, self.lines_count))
         column.addWidget(self.week)
-        column.addLayout(Page._row(QLabel("Hatırlatma"), self.remind))
-        column.addWidget(note("Hedefin tamam değilse akşam 8'de tepsiden haber verir; yalnız program açıkken."))
         column.addWidget(part("Rozetler"))
         column.addWidget(self.badges)
         column.addWidget(self.badge_rows)
-        column.addWidget(note("Tepsideki simgenin üstüne gelince serin ve bugünkü hedefin görünür."))
-        column.addWidget(part("Kelimeler"))
-        column.addWidget(self.frequent)
-        column.addLayout(Page._row(self.anki, self.anki_count))
-        column.addWidget(self.anki_note)
-        column.addLayout(Page._row(self.wipe))
+        column.addWidget(self.teacher_note)
+        column.addLayout(Page._row(self.more))
+        column.addWidget(self.folded)
         column.addStretch(1)
         self.home.scroll(column)
 
@@ -147,7 +167,7 @@ class LearnPage(QWidget):
         book, progress = self._learning.book, self._learning.progress
         tally = book.tally()
         self.lines_count.setText(f"{tally.lines} cümle, {tally.words} kelime")
-        self.learned_count.setText(f"{tally.learned} kelime öğrenildi")
+        self.learned_count.setText(practice_text(tally.learned))
         self.today.setText(today_text(progress.today()))
         self.week.setText(week_text(progress.week(), book.new_words(int(time.time() * 1000) - WEEK_MS)))
         self.goal.set_value(str(progress.goal))
@@ -155,6 +175,8 @@ class LearnPage(QWidget):
         teacher = self._settings.teacher_on
         self.meaning_choice.set_value("gemini" if teacher else "computer")
         self.meanings_note.setText(meanings_text(teacher))
+        self.teacher_note.setVisible(teacher and self.folded.isHidden())
+        self.intro.setVisible(tally.lines == 0)
         self.intro.setText(
             "Oyunda geçen her cümle bu bilgisayardaki bir deftere yazılır. Gemini öğretmen kelimelerin anlamı için "
             "cümlelerin yazısını okur; bunun için cümleler Google'a gider." if teacher else
@@ -184,6 +206,16 @@ class LearnPage(QWidget):
             f"{word} ({book.meaning(word)})" if book.meaning(word) else word for word, _ in top)
 
     # what is done ------------------------------------------------------------------------------
+    def toggle_more(self) -> None:
+        """Defter ve ayarlar opens under the button, or folds away again."""
+        self.folded.setVisible(self.folded.isHidden())
+        self.more.setText("Defter ve ayarları gizle" if self.folded.isVisible() else "Defter ve ayarlar")
+        self.refresh()
+
+    def _back_from_quiz(self) -> None:
+        self.show_home()
+        self.game_requested.emit()
+
     def show_home(self) -> None:
         self.stack.setCurrentWidget(self.home)
         self.refresh()

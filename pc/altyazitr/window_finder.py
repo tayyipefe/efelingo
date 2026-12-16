@@ -123,3 +123,9 @@ def find_game_window(title: str = "PS Remote Play",
 
     user32.EnumWindows(_ENUM_PROC(visit), 0)
     return max(found, key=lambda w: w.client.width * w.client.height, default=None)
+
+
+def front_game_window(title: str = "PS Remote Play") -> bool:
+    """Bring the Remote Play game window to the front (Öğren's Oyuna dön); False when it is not open."""
+    window = find_game_window(title)
+    return window is not None and bool(user32.SetForegroundWindow(window.hwnd))

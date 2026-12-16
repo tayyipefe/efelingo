@@ -24,6 +24,7 @@ from .records import Records
 from .saves import Saves
 from .settings import APP_NAME, Settings, version_label
 from .talks import History, Notebook
+from .window_finder import front_game_window
 from .window_parts import Title
 
 SIZE, SMALLEST = (1240, 780), (1170, 680)
@@ -134,6 +135,7 @@ class SettingsWindow(QWidget):
         self.learn.remind_changed.connect(self._save_timer.start)
         self.learn.meanings_changed.connect(self._save_timer.start)
         self.learn.key_requested.connect(self.ask_key)
+        self.learn.game_requested.connect(self.back_to_game)
 
     # the paper ------------------------------------------------------------------
     @property
@@ -216,6 +218,11 @@ class SettingsWindow(QWidget):
         if self._pages.currentWidget().isAncestorOf(self.translation):
             self.translation.show_memory()
         self.check.reload()
+
+    def back_to_game(self) -> None:
+        """Öğren's Oyuna dön: this window steps aside, and PS Remote Play comes to the front when its game is open."""
+        self.showMinimized()
+        front_game_window(self.settings.data.get("window_title", "PS Remote Play"))
 
     def open_quiz(self) -> None:
         """The evening reminder was clicked: straight to the words."""

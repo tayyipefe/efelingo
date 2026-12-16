@@ -50,11 +50,68 @@ def page(app, tmp_path, speaker):
 
 def test_the_home_rows_count_the_book(page):
     assert page.lines_count.text() == "2 cümle, 5 kelime"
-    assert page.learned_count.text() == "0 kelime öğrenildi"
+    assert page.learned_count.text() == "5 soru, kelime sına"
     assert page.today.text() == "Seri yok. Kelime sına'da günde 10 doğru yap, seri başlasın."
     assert page.anki_count.text() == "5 kelime, dosyaya"
     assert page.frequent.text().startswith("En çok geçenler: ")
     assert "ship (gemi)" in page.frequent.text()
+
+
+def test_kisa_pratik_and_oyuna_don_come_first_and_the_settings_fold(page):
+    assert page.asking.text() == "Kısa pratik" and page.back.text() == "Oyuna dön"
+    assert page.folded.isHidden()                       # the goal, reminder, meanings, Anki and clearing wait folded
+    page.more.click()
+    assert page.folded.isVisible() and page.goal.isVisible() and page.wipe.isVisible()
+    assert page.more.text() == "Defter ve ayarları gizle"
+    page.more.click()
+    assert page.folded.isHidden() and page.more.text() == "Defter ve ayarlar"
+
+
+def test_oyuna_don_asks_for_the_game(page):
+    asked = []
+    page.game_requested.connect(lambda: asked.append(True))
+    page.back.click()
+    assert asked == [True]
+
+
+def test_the_intro_is_for_an_empty_book_only(page, app, tmp_path):
+    assert page.intro.isHidden()
+    from altyazitr.learning import Learning
+    empty = LearnPage(Settings.load(tmp_path / "empty.json"), Learning(None, lambda text: ""), FakeSpeaker())
+    empty.show()
+    assert empty.intro.isVisible()
+    empty.close()
+
+
+def finish_exercise(quiz):
+    if quiz.pairs is not None:
+        for n in range(len(quiz.pairs)):
+            quiz.pick_word(n)
+            quiz.pick_meaning(n)
+    else:
+        quiz.choose(quiz.quiz.answer)
+
+
+def test_a_round_is_five_exercises_then_the_game_or_one_more(page):
+    asked = []
+    page.game_requested.connect(lambda: asked.append(True))
+    page.open_quiz()
+    quiz = page.quiz
+    assert quiz.counter.text() == "Soru 1 / 5"
+    for number in range(1, 6):
+        finish_exercise(quiz)
+        assert quiz.counter.text() == f"Soru {number} / 5"
+        quiz.next()
+    assert quiz.round_over and quiz.pages.currentIndex() == 3
+    assert quiz.summary.text().startswith("5 / 5 tamam. Bu turda ")
+    assert quiz.quiz is None and quiz.pairs is None
+    quiz.again_button.click()
+    assert not quiz.round_over and quiz.counter.text() == "Soru 1 / 5"
+    for _ in range(5):
+        finish_exercise(quiz)
+        quiz.next()
+    QTest.keyClick(quiz, Qt.Key_Return)                 # Enter at the stop goes back to the game
+    assert asked == [True] and page.stack.currentWidget() is page.home
 
 
 def test_choosing_a_goal_changes_the_day(page):
