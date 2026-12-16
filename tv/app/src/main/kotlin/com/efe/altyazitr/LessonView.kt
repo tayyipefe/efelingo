@@ -32,6 +32,8 @@ class LessonView(
     private val done: () -> Unit,
     /** The day's goal was met just now. */
     private val goalMet: () -> Unit = {},
+    /** The end of a round's "Oyuna dön"; none, only "Bir tur daha" is offered. */
+    private val backToGame: (() -> Unit)? = null,
 ) : View(context) {
     private var quizzing = quizFirst
     private var index = book.lines().size - 1
@@ -62,6 +64,9 @@ class LessonView(
     private var matchSeconds = -1
     /** Said in green when the daily goal was just met or a badge was earned. */
     private var cheer = ""
+    /** Kısa pratik: five exercises, then the stop with Oyuna dön and Bir tur daha. */
+    private val round = Round()
+    private var roundOver = false
 
     private var voice: TextToSpeech? = null
     private var voiceOk = false
@@ -219,8 +224,13 @@ class LessonView(
         val score = ink(2.6f, Sketch.FAINT)
         val tally = book.tally()
         if (cheer.isNotEmpty()) Sketch.write(c, cheer, area.left, area.top + 2.4f * u, ink(2.8f, Sketch.GREEN, true))
-        else Sketch.write(c, "Bu sefer $right doğru, $wrong yanlış.   Öğrenilen kelime: ${tally.learned} / ${tally.words}", area.left, area.top + 2.4f * u, score)
+        else {
+            val waiting = (match != null && matchSeconds < 0) || (now != null && chosen < 0)
+            val counter = if (roundOver) "" else "Soru ${round.shown(waiting)}.   "
+            Sketch.write(c, "${counter}Bu sefer $right doğru, $wrong yanlış.   Öğrenilen kelime: ${tally.learned} / ${tally.words}", area.left, area.top + 2.4f * u, score)
+        }
         drawGoal(c, area)
+        if (roundOver) { drawRoundEnd(c, area); return }
         match?.let { drawMatch(c, area, it); return }
         if (now == null) {
             center(c, "Sınav için en az 4 kelimenin anlamı gerekli.", area.centerY() - 4 * u, ink(4f, Sketch.BLUE, true))
@@ -302,6 +312,28 @@ class LessonView(
             val next = RectF(area.right - 40 * u, area.top + 65 * u, area.right - 12 * u, area.top + 73.5f * u)
             button(c, next, "Sıradaki", Sketch.MARKER, 3) { nextQuiz() }
         }
+    }
+
+    /** The stop after a round: how it went and today's goal, then the game or one more round. */
+    private fun drawRoundEnd(c: Canvas, area: RectF) {
+        center(c, round.summary(), area.top + 24 * u, ink(6f, Sketch.BLUE, true))
+        val today = progress.today()
+        val goal = if (today.right >= today.goal) "Bugünkü hedef tamam: ${today.right} / ${today.goal} doğru."
+        else "Bugün ${today.right} / ${today.goal} doğru."
+        center(c, goal, area.top + 33 * u, ink(3.4f, Sketch.PENCIL), area.width())
+        val wide = 34 * u
+        val gap = 4 * u
+        val back = backToGame
+        val left = if (back == null) area.centerX() - wide / 2 else area.centerX() - wide - gap / 2
+        if (back != null) button(c, RectF(left, area.top + 42 * u, left + wide, area.top + 52 * u), "Oyuna dön", Sketch.MARKER, 5) { back() }
+        val more = if (back == null) left else left + wide + gap
+        button(c, RectF(more, area.top + 42 * u, more + wide, area.top + 52 * u), "Bir tur daha", Color.parseColor("#dfe4f2"), 6) { again() }
+    }
+
+    private fun again() {
+        round.again()
+        roundOver = false
+        nextQuiz()
     }
 
     /** The streak and today's goal at the top right, with a bar that fills toward the goal. */
@@ -431,6 +463,14 @@ class LessonView(
     }
 
     private fun nextQuiz() {
+        if (round.over) {
+            roundOver = true
+            quiz = null
+            match = null
+            chosen = -1
+            invalidate()
+            return
+        }
         dictionary.want(book.undefined(30))
         dictionary.study(book.unchecked(TeachQueue.BATCH))
         val pairs = book.pairs(random)
@@ -469,10 +509,13 @@ class LessonView(
         if (n == selected) {
             matched += n
             val firstTry = n !in missed
-            if (firstTry) right++
+            if (firstTry) { right++; round.rightAnswer() }
             score(book.answer(pairs[n].first, firstTry), firstTry)
             selected = -1
-            if (matched.size == pairs.size) matchSeconds = ((System.currentTimeMillis() - matchStart) / 1000).toInt()
+            if (matched.size == pairs.size) {
+                matchSeconds = ((System.currentTimeMillis() - matchStart) / 1000).toInt()
+                round.finish()
+            }
         } else {
             missed += selected
             wrong++
@@ -507,7 +550,8 @@ class LessonView(
         if (chosen >= 0) return
         chosen = n
         val good = n == now.answer
-        if (good) right++ else wrong++
+        if (good) { right++; round.rightAnswer() } else wrong++
+        round.finish()
         score(book.answer(now.word, good), good)
         say(now.word)
         if (good) postDelayed({ if (quiz === now) nextQuiz() }, 1400)
@@ -555,6 +599,7 @@ class LessonView(
         if (code !in KEYS) return false
         if (event.action != KeyEvent.ACTION_DOWN) return true
         when {
+            quizzing && roundOver -> if (code in setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER)) (backToGame ?: ::again)()
             quizzing && match != null -> if (matchSeconds >= 0 && code in setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER)) nextQuiz()
             quizzing && chosen >= 0 && code in setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER) -> nextQuiz()
             quizzing && chosen < 0 && code in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_4 -> choose(code - KeyEvent.KEYCODE_1)

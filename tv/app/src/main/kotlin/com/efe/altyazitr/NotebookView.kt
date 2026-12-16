@@ -22,6 +22,8 @@ sealed class Row(val label: String) {
     class Choice(label: String, val options: List<Pair<String, String>>, val get: () -> String, val set: (String) -> Unit) : Row(label)
     class Action(label: String, val value: () -> String = { "" }, val run: () -> Unit) : Row(label)
     class Info(val text: () -> String) : Row("")
+    /** The name of a part of a long page, as "Görünüm" on the television's Diğer ayarlar. */
+    class Heading(label: String) : Row(label)
     class Pictures(label: String, val all: () -> List<Bitmap>) : Row(label)
     /** A picture drawn at every drawing, [tall] in hundredths of the screen's height: the sample of the Görünüm page. */
     class Drawing(val tall: Float, val draw: (Canvas, RectF) -> Unit) : Row("")
@@ -350,6 +352,13 @@ class NotebookView(
                 // an empty note takes no room
                 is Row.Info -> row.text().let { said ->
                     if (said.isEmpty()) y else text(c, said, r.left + 1.5f * u, y + 3 * u, r.width() - 3 * u, ink(2.75f, Sketch.FAINT), 9) + 0.5f * u
+                }
+                is Row.Heading -> {
+                    val p = ink(3.4f, Sketch.BLUE, true)
+                    Sketch.write(c, row.label, r.left + 1.5f * u, y + 5.4f * u, p)
+                    c.drawPath(Sketch.line(r.left + 1.5f * u, y + 6.6f * u, r.left + 2.5f * u + Sketch.measure(p, row.label), y + 6.6f * u, n, 0.2f * u),
+                        Sketch.pen(Sketch.BLUE, 0.25f * u))
+                    y + 8 * u
                 }
                 is Row.Choice -> drawChoice(c, row, r, y, n, chosen)
                 is Row.Action -> drawAction(c, row, r, y, n, chosen)

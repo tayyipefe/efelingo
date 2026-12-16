@@ -27,6 +27,8 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
+        <!-- Öğren's "Oyuna dön" opens PS Remote Play when the phone reads its screen -->
+        <package android:name="com.playstation.remoteplay" />
     </queries>
 
     <application

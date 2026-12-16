@@ -71,4 +71,11 @@ class LearnTextTest {
         assertEquals("Gemini'ye ulaşılamadı; şimdilik telefonun anlamları", LearnText.source(teacher = true, away = true, teaching = false))
         assertEquals(null, LearnText.source(teacher = true, away = false, teaching = false))
     }
+
+    @Test fun practiceSaysTheRoundAndTheWordsLearned() {
+        assertEquals("5 soru, kelime sına", LearnText.practice(0))
+        assertEquals("5 soru, kelime sına; 12 kelime öğrenildi", LearnText.practice(12))
+    }
+
+    @Test fun theTeacherIsSaidWithWhatLeavesThePhone() = assertTrue("Google" in LearnText.TEACHER_ON)
 }
