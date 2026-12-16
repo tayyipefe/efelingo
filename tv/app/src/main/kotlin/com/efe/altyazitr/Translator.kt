@@ -59,9 +59,15 @@ class TextCache(private val file: File?, private val most: Int = MOST) {
     }
 }
 
-/** A translation that leaves most of the English as it is is no translation. */
+/** What a language model writes instead of a translation, as _NOTES in answer_check.py on the computer. */
+private val MODEL_NOTE = Regex(
+    "^\\s*(çeviri|türkçesi|işte çeviri\\w*|translation)\\s*:|çeviremem|çevrilemez|çeviremiyorum|yardımcı olamam|" +
+        "\\b(i\\s+can(not|'t)|i\\s+am\\s+unable|as\\s+an\\s+ai|language\\s+model|sorry)\\b",
+    RegexOption.IGNORE_CASE)
+
+/** A translation that leaves most of the English as it is, or a note of the model, is no translation. */
 fun differs(turkish: String, english: String): Boolean {
-    if (turkish.isBlank() || squeeze(turkish) == squeeze(english)) return false
+    if (turkish.isBlank() || squeeze(turkish) == squeeze(english) || MODEL_NOTE.containsMatchIn(turkish)) return false
     val known = english.split(Regex("\\s+")).map(::squeeze).filter { it.length >= 4 }.toSet()
     val words = turkish.split(Regex("\\s+")).map(::squeeze).filter { it.length >= 4 }
     return words.isEmpty() || words.count { it in known } <= 0.5 * words.size

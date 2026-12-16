@@ -94,8 +94,15 @@ public final class TextCache {
 }
 
 /// A translation that leaves most of the English as it is is no translation.
+/// What a language model writes instead of a translation, as _NOTES in answer_check.py on the computer.
+private let modelNote = try! NSRegularExpression(
+    pattern: "^\\s*(çeviri|türkçesi|işte çeviri\\w*|translation)\\s*:|çeviremem|çevrilemez|çeviremiyorum|yardımcı olamam|"
+        + "\\b(i\\s+can(not|'t)|i\\s+am\\s+unable|as\\s+an\\s+ai|language\\s+model|sorry)\\b",
+    options: [.caseInsensitive])
+
 public func differs(_ turkish: String, _ english: String) -> Bool {
     if turkish.trimmed.isEmpty || squeeze(turkish) == squeeze(english) { return false }
+    if modelNote.firstMatch(in: turkish, range: NSRange(turkish.startIndex..., in: turkish)) != nil { return false }
     let known = Set(english.words.map(squeeze).filter { $0.count >= 4 })
     let words = turkish.words.map(squeeze).filter { $0.count >= 4 }
     return words.isEmpty || Double(words.filter { known.contains($0) }.count) <= 0.5 * Double(words.count)

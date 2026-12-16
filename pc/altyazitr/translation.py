@@ -8,6 +8,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
+from .answer_check import problem
 from .buttons import fill_tokens, has_token, offline_with_buttons, plain, tidy
 from .cache import TranslationCache
 from .common_words import common_translation, turkish_upper
@@ -329,13 +330,14 @@ class TranslationService:
                 if not answer:
                     raise ValueError("boş cevap")
                 self._slow = self._daily = 0
-                self._cache.put(self._game, text, answer)
-                return Translation(answer, offline=False)
+                if self._good(text, answer, "Gemini"):
+                    self._cache.put(self._game, text, answer)
+                    return Translation(answer, offline=False)
             except Exception as error:
                 self._pause(error)
         if self._local_ready():
             answer = tidy(self._local.translate(text))
-            if answer:
+            if answer and self._good(text, answer, "Yerel model"):
                 return Translation(answer, offline=False)
         return self.translate_offline(text)
 
@@ -357,7 +359,7 @@ class TranslationService:
                     raise ValueError("cevap sayısı tutmuyor")
                 self._slow = self._daily = 0
                 for text, answer in zip(unknown, answers):
-                    if answer.strip():
+                    if answer.strip() and self._good(text, answer.strip(), "Gemini"):
                         self._cache.put(self._game, text, answer.strip())
                         results[text] = Translation(answer.strip(), offline=False)
             except Exception as error:
@@ -365,7 +367,8 @@ class TranslationService:
         for text in unknown:
             if text not in results:
                 answer = tidy(self._local.translate(text)) if self._local_ready() else ""
-                results[text] = (Translation(answer, offline=False) if answer
+                results[text] = (Translation(answer, offline=False)
+                                 if answer and self._good(text, answer, "Yerel model")
                                  else self.translate_offline(text))
         return [results[t] for t in texts]
 
@@ -471,6 +474,14 @@ class TranslationService:
             return early.result(timeout=EARLY_WAIT)
         except Exception:
             return ""
+
+    def _good(self, text: str, answer: str, engine: str) -> bool:
+        """An answer that is a copy or a note of the model is neither shown nor kept."""
+        why = problem(answer, text, self._pack.names)
+        if why is None:
+            return True
+        log.info("%s cevabı kullanılmadı (%s)", engine, why)
+        return False
 
     def known(self, text: str) -> str | None:
         """Turkish that needs no question: a common game word or a line of the game pack."""

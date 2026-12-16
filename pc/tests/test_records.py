@@ -138,6 +138,8 @@ def wait_for(records, seconds=6.0):
 
 def test_whole_screen_is_written_down(make):
     worker = make()
+    # Gemini answers in Turkish; an answer left in English would be dropped as no translation
+    worker._service._online.translate_many = lambda texts: [f"TR menü {n}" for n, _ in enumerate(texts)]
     press(worker, menu())
     finish(worker, menu())
     found = wait_for(worker.records)

@@ -21,6 +21,18 @@ class FakeEngine:
         return self.prefix + text
 
 
+class TurkishEngine(FakeEngine):
+    """Answers in Turkish, as Gemini does: the English given back is no translation any more."""
+
+    def __init__(self, answer="Sandığı al."):
+        super().__init__()
+        self.answer = answer
+
+    def translate(self, text):
+        self.calls.append(text)
+        return self.answer
+
+
 class Clock:
     now = 0.0
 
@@ -36,14 +48,14 @@ def cache(tmp_path):
 
 
 def test_main_engine_is_used_first(cache):
-    online, offline = FakeEngine("G "), FakeEngine("A ")
+    online, offline = TurkishEngine(), FakeEngine("A ")
     result = TranslationService(online, offline, cache).translate("Grab the crate.")
-    assert (result.text, result.offline) == ("G Grab the crate.", False)
+    assert (result.text, result.offline) == ("Sandığı al.", False)
     assert offline.calls == []
 
 
 def test_repeated_line_comes_from_the_cache(cache):
-    online = FakeEngine("G ")
+    online = TurkishEngine()
     service = TranslationService(online, FakeEngine(), cache)
     service.translate("Grab the crate.")
     result = service.translate("grab  the crate.")
@@ -243,10 +255,10 @@ def test_no_texts_send_nothing(cache):
 
 def test_bad_answer_does_not_pause_the_main_engine(cache):
     online = ManyEngine("G ")
-    online.translate_many = lambda texts: ["tek"] if len(texts) > 1 else ["G " + texts[0]]
+    online.translate_many = lambda texts: ["tek"] if len(texts) > 1 else ["Üç."]
     service = TranslationService(online, FakeEngine("A "), cache)
     assert service.translate_many(["One.", "Two."])[0].offline is True
-    assert service.translate_many(["Three."])[0].text == "G Three."
+    assert service.translate_many(["Three."])[0].text == "Üç."
 
 
 def test_two_slow_answers_pause_only_shortly(cache):
@@ -467,7 +479,7 @@ def test_last_places_are_kept_for_clear_texts():
 
 def test_line_over_the_budget_is_translated_offline_without_a_pause():
     clock = Clock()
-    online = FakeEngine("G ")
+    online = TurkishEngine("Gemini satırı")
     service = TranslationService(online, FakeEngine("A "), NoCache(), clock=clock, per_minute=15)
     texts = [service.translate(f"Line {i}").text[:1] for i in range(20)]
     assert texts[0] == "G" and texts[-1] == "A"
@@ -551,3 +563,29 @@ def test_capitals_are_translated_like_normal_text_offline(cache):
     engine.translate = lambda text: {"New area unlocked": "Yeni bölge açıldı"}.get(text, "?")
     result = TranslationService(None, engine, cache).translate("NEW AREA UNLOCKED")
     assert result.text == "YENİ BÖLGE AÇILDI"
+
+
+def test_a_note_of_the_model_is_not_shown_or_kept(cache):
+    online = FakeEngine()
+    online.translate = lambda text: "Üzgünüm, bu metni çeviremem."
+    service = TranslationService(online, FakeEngine("Çevrimdışı: "), cache, game="g")
+    result = service.translate("We need to find the boat.")
+    assert result.offline is True
+    assert cache.get("g", "We need to find the boat.") is None
+
+
+def test_an_answer_left_in_english_is_not_kept(cache):
+    online = FakeEngine("")      # gives the English back
+    service = TranslationService(online, FakeEngine("Çevrimdışı: "), cache, game="g")
+    assert service.translate("We need to find the boat.").offline is True
+    assert cache.get("g", "We need to find the boat.") is None
+
+
+def test_a_bad_answer_among_many_is_not_kept(cache):
+    online = ManyEngine()
+    online.translate_many = lambda texts: ["Sandığı al.", "I cannot translate this."]
+    service = TranslationService(online, FakeEngine("A "), cache, game="g")
+    results = service.translate_many(["Grab the crate.", "Open the door."])
+    assert results[0].text == "Sandığı al." and not results[0].offline
+    assert results[1].offline is True
+    assert cache.get("g", "Open the door.") is None
