@@ -1,0 +1,1021 @@
+Building for debugging...
+[0/13] Write sources
+[2/13] Write swift-version-24593BA9C3E375BF.txt
+[4/43] Emitting module EfelingoCore
+[5/43] Compiling EfelingoCore Dub.swift
+[6/43] Compiling EfelingoCore Games.swift
+[7/43] Compiling EfelingoCore AnkiFile.swift
+[8/43] Compiling EfelingoCore Badges.swift
+[9/43] Compiling EfelingoCore LearnProgress.swift
+[10/43] Compiling EfelingoCore LessonBook.swift
+[11/43] Compiling EfelingoCore PracticeRound.swift
+[12/43] Compiling EfelingoCore Teacher.swift
+[13/43] Compiling EfelingoCore Licenses.swift
+[14/43] Compiling EfelingoCore Link.swift
+[15/52] Compiling EfelingoCore FreeText.swift
+[16/52] Compiling EfelingoCore Glossary.swift
+[17/52] Compiling EfelingoCore PhoneEngine.swift
+[18/52] Compiling EfelingoCore Sentences.swift
+[19/52] Compiling EfelingoCore TermProtector.swift
+[20/52] Compiling EfelingoCore TurkishSuffix.swift
+[21/52] Compiling EfelingoCore Look.swift
+[22/52] Compiling EfelingoCore Pattern.swift
+[23/52] Compiling EfelingoCore Consoles.swift
+[24/52] Compiling EfelingoCore Psn.swift
+[25/52] Compiling EfelingoCore Reconnect.swift
+[26/52] Compiling EfelingoCore Backdrop.swift
+[27/52] Compiling EfelingoCore Blur.swift
+[28/52] Compiling EfelingoCore FrameColour.swift
+[29/52] Compiling EfelingoCore LiveScreen.swift
+[30/52] Compiling EfelingoCore Patch.swift
+[31/52] Compiling EfelingoCore PatchLook.swift
+[32/52] Compiling EfelingoCore ScreenMemory.swift
+[33/52] Compiling EfelingoCore ButtonNames.swift
+[34/52] Compiling EfelingoCore ButtonPrompts.swift
+[35/52] Compiling EfelingoCore LineCleaner.swift
+[36/52] Compiling EfelingoCore OcrLetters.swift
+[37/52] Compiling EfelingoCore OcrNoise.swift
+[38/52] Compiling EfelingoCore ReadPlausibility.swift
+[39/52] Compiling EfelingoCore TalkContext.swift
+[40/52] Compiling EfelingoCore Talks.swift
+[41/52] Compiling EfelingoCore Text.swift
+[42/52] Compiling EfelingoCore Translation.swift
+[43/53] Wrapping AST for EfelingoCore for debugging
+[45/69] Emitting module EfelingoCoreTests
+[46/73] Compiling EfelingoCoreTests AnswerCheckTests.swift
+[47/73] Compiling EfelingoCoreTests BadgesTests.swift
+[48/73] Compiling EfelingoCoreTests ButtonNamesTests.swift
+[49/73] Compiling EfelingoCoreTests DubTests.swift
+[50/73] Compiling EfelingoCoreTests GamesTests.swift
+[51/73] Compiling EfelingoCoreTests PatchLookTests.swift
+[52/73] Compiling EfelingoCoreTests PhoneTranslationTests.swift
+[53/73] Compiling EfelingoCoreTests PlayTests.swift
+[54/73] Compiling EfelingoCoreTests PracticeRoundTests.swift
+[55/73] Compiling EfelingoCoreTests ScreenTests.swift
+[56/73] Compiling EfelingoCoreTests LearnProgressTests.swift
+[57/73] Compiling EfelingoCoreTests LessonBookTests.swift
+[58/73] Compiling EfelingoCoreTests LicensesTests.swift
+[59/73] Compiling EfelingoCoreTests LineCleanerTests.swift
+[60/73] Compiling EfelingoCoreTests LookTests.swift
+[61/73] Compiling EfelingoCoreTests TalkContextTests.swift
+[62/73] Compiling EfelingoCoreTests TalksTests.swift
+[63/73] Compiling EfelingoCoreTests TeacherTests.swift
+[64/73] Compiling EfelingoCoreTests TvLeaseTests.swift
+[65/74] /__w/efelingo/efelingo/ios/Core/.build/x86_64-unknown-linux-gnu/debug/EfelingoCorePackageDiscoveredTests.derived/all-discovered-tests.swift
+[66/74] Write sources
+[67/74] Wrapping AST for EfelingoCoreTests for debugging
+[69/77] Compiling EfelingoCorePackageDiscoveredTests EfelingoCoreTests.swift
+[70/77] Emitting module EfelingoCorePackageDiscoveredTests
+[71/77] Compiling EfelingoCorePackageDiscoveredTests all-discovered-tests.swift
+[72/78] /__w/efelingo/efelingo/ios/Core/.build/x86_64-unknown-linux-gnu/debug/EfelingoCorePackageTests.derived/runner.swift
+[73/78] Write sources
+[74/78] Wrapping AST for EfelingoCorePackageDiscoveredTests for debugging
+[76/80] Emitting module EfelingoCorePackageTests
+[77/80] Compiling EfelingoCorePackageTests runner.swift
+[78/81] Wrapping AST for EfelingoCorePackageTests for debugging
+[79/81] Write Objects.LinkFileList
+[80/81] Linking EfelingoCorePackageTests.xctest
+Build complete! (14.14s)
+Test Suite 'All tests' started at 2026-12-16 23:52:13.882
+Test Suite 'debug.xctest' started at 2026-12-16 23:52:13.883
+Test Suite 'AnkiFileTests' started at 2026-12-16 23:52:13.883
+Test Case 'AnkiFileTests.testAWordWithoutAnExampleHasOnlyItsMeaning' started at 2026-12-16 23:52:13.883
+Test Case 'AnkiFileTests.testAWordWithoutAnExampleHasOnlyItsMeaning' passed (0.001 seconds)
+Test Case 'AnkiFileTests.testMarksAndTabsInTheTextsDoNotBreakTheFile' started at 2026-12-16 23:52:13.884
+Test Case 'AnkiFileTests.testMarksAndTabsInTheTextsDoNotBreakTheFile' passed (0.101 seconds)
+Test Case 'AnkiFileTests.testTheFileTellsAnkiHowToReadIt' started at 2026-12-16 23:52:13.985
+Test Case 'AnkiFileTests.testTheFileTellsAnkiHowToReadIt' passed (0.0 seconds)
+Test Suite 'AnkiFileTests' passed at 2026-12-16 23:52:13.985
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.102 (0.102) seconds
+Test Suite 'AnswerCheckTests' started at 2026-12-16 23:52:13.985
+Test Case 'AnswerCheckTests.testANoteOfTheModelIsNoTranslation' started at 2026-12-16 23:52:13.985
+Test Case 'AnswerCheckTests.testANoteOfTheModelIsNoTranslation' passed (0.002 seconds)
+Test Case 'AnswerCheckTests.testATurkishAnswerIsATranslation' started at 2026-12-16 23:52:13.988
+Test Case 'AnswerCheckTests.testATurkishAnswerIsATranslation' passed (0.0 seconds)
+Test Suite 'AnswerCheckTests' passed at 2026-12-16 23:52:13.988
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.002 (0.002) seconds
+Test Suite 'BackdropTests' started at 2026-12-16 23:52:13.988
+Test Case 'BackdropTests.testABoxAtTheEdgeOfThePictureStaysInside' started at 2026-12-16 23:52:13.988
+Test Case 'BackdropTests.testABoxAtTheEdgeOfThePictureStaysInside' passed (0.001 seconds)
+Test Case 'BackdropTests.testABoxWithoutLettersHasNoInk' started at 2026-12-16 23:52:13.989
+Test Case 'BackdropTests.testABoxWithoutLettersHasNoInk' passed (0.0 seconds)
+Test Case 'BackdropTests.testTheColourNextToATextIsTheGamesNotTheLetters' started at 2026-12-16 23:52:13.989
+Test Case 'BackdropTests.testTheColourNextToATextIsTheGamesNotTheLetters' passed (0.0 seconds)
+Test Case 'BackdropTests.testTheEdgesFollowTheBackgroundFromLeftToRight' started at 2026-12-16 23:52:13.989
+Test Case 'BackdropTests.testTheEdgesFollowTheBackgroundFromLeftToRight' passed (0.0 seconds)
+Test Case 'BackdropTests.testTheLettersKeepTheirColour' started at 2026-12-16 23:52:13.990
+Test Case 'BackdropTests.testTheLettersKeepTheirColour' passed (0.001 seconds)
+Test Case 'BackdropTests.testTheMiddleColourIsTheMedianOfEachPart' started at 2026-12-16 23:52:13.990
+Test Case 'BackdropTests.testTheMiddleColourIsTheMedianOfEachPart' passed (0.0 seconds)
+Test Suite 'BackdropTests' passed at 2026-12-16 23:52:13.990
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.003 (0.003) seconds
+Test Suite 'BadgesTests' started at 2026-12-16 23:52:13.990
+Test Case 'BadgesTests.testAKeptBadgeStaysEvenWhenItsCountFallsBack' started at 2026-12-16 23:52:13.990
+Test Case 'BadgesTests.testAKeptBadgeStaysEvenWhenItsCountFallsBack' passed (0.0 seconds)
+Test Case 'BadgesTests.testAKindWithEveryBadgeEarnedHasNoNext' started at 2026-12-16 23:52:13.991
+Test Case 'BadgesTests.testAKindWithEveryBadgeEarnedHasNoNext' passed (0.1 seconds)
+Test Case 'BadgesTests.testANewBadgeIsCheered' started at 2026-12-16 23:52:14.091
+Test Case 'BadgesTests.testANewBadgeIsCheered' passed (0.1 seconds)
+Test Case 'BadgesTests.testEachKindIsEarnedByItsOwnCount' started at 2026-12-16 23:52:14.191
+Test Case 'BadgesTests.testEachKindIsEarnedByItsOwnCount' passed (0.1 seconds)
+Test Case 'BadgesTests.testEarnedBadgesAreKeptInTheFileAndClearedWithIt' started at 2026-12-16 23:52:14.292
+Test Case 'BadgesTests.testEarnedBadgesAreKeptInTheFileAndClearedWithIt' passed (0.114 seconds)
+Test Case 'BadgesTests.testNothingIsEarnedAtTheStart' started at 2026-12-16 23:52:14.405
+Test Case 'BadgesTests.testNothingIsEarnedAtTheStart' passed (0.0 seconds)
+Test Case 'BadgesTests.testOnlyBadgesNotKeptYetAreNew' started at 2026-12-16 23:52:14.405
+Test Case 'BadgesTests.testOnlyBadgesNotKeptYetAreNew' passed (0.0 seconds)
+Test Case 'BadgesTests.testTheBadgesSayHowManyAndWhatComesNext' started at 2026-12-16 23:52:14.406
+Test Case 'BadgesTests.testTheBadgesSayHowManyAndWhatComesNext' passed (0.0 seconds)
+Test Case 'BadgesTests.testTheBoxGoesThroughJson' started at 2026-12-16 23:52:14.406
+Test Case 'BadgesTests.testTheBoxGoesThroughJson' passed (0.101 seconds)
+Test Case 'BadgesTests.testTheBoxOfTheHomeScreenTellsTodayAndTomorrow' started at 2026-12-16 23:52:14.506
+Test Case 'BadgesTests.testTheBoxOfTheHomeScreenTellsTodayAndTomorrow' passed (0.0 seconds)
+Test Case 'BadgesTests.testTheHomeScreenBoxTellsTheStreakAndToday' started at 2026-12-16 23:52:14.507
+Test Case 'BadgesTests.testTheHomeScreenBoxTellsTheStreakAndToday' passed (0.0 seconds)
+Test Case 'BadgesTests.testTheNextBadgeOfEachKindIsTheNearestOneNotEarned' started at 2026-12-16 23:52:14.507
+Test Case 'BadgesTests.testTheNextBadgeOfEachKindIsTheNearestOneNotEarned' passed (0.0 seconds)
+Test Case 'BadgesTests.testTheReminderIsOfferedOnceWhenItIsOff' started at 2026-12-16 23:52:14.507
+Test Case 'BadgesTests.testTheReminderIsOfferedOnceWhenItIsOff' passed (0.0 seconds)
+Test Case 'BadgesTests.testWithoutBadgesItSaysHowToEarnOne' started at 2026-12-16 23:52:14.507
+Test Case 'BadgesTests.testWithoutBadgesItSaysHowToEarnOne' passed (0.0 seconds)
+Test Suite 'BadgesTests' passed at 2026-12-16 23:52:14.507
+	 Executed 14 tests, with 0 failures (0 unexpected) in 0.516 (0.516) seconds
+Test Suite 'BlocksTests' started at 2026-12-16 23:52:14.507
+Test Case 'BlocksTests.testALineOnItsOwnKeepsItsHeight' started at 2026-12-16 23:52:14.507
+Test Case 'BlocksTests.testALineOnItsOwnKeepsItsHeight' passed (0.0 seconds)
+Test Case 'BlocksTests.testATitleOverItsTextStaysApart' started at 2026-12-16 23:52:14.507
+Test Case 'BlocksTests.testATitleOverItsTextStaysApart' passed (0.0 seconds)
+Test Case 'BlocksTests.testAWordCutInTwoIsJoinedWhole' started at 2026-12-16 23:52:14.507
+Test Case 'BlocksTests.testAWordCutInTwoIsJoinedWhole' passed (0.0 seconds)
+Test Case 'BlocksTests.testTextsFarApartStayApart' started at 2026-12-16 23:52:14.508
+Test Case 'BlocksTests.testTextsFarApartStayApart' passed (0.0 seconds)
+Test Case 'BlocksTests.testTheItemsOfAMenuStayApart' started at 2026-12-16 23:52:14.508
+Test Case 'BlocksTests.testTheItemsOfAMenuStayApart' passed (0.0 seconds)
+Test Case 'BlocksTests.testTheWrappedLinesOfOneTextBecomeOneBlock' started at 2026-12-16 23:52:14.508
+Test Case 'BlocksTests.testTheWrappedLinesOfOneTextBecomeOneBlock' passed (0.0 seconds)
+Test Case 'BlocksTests.testTwoColumnsStayApart' started at 2026-12-16 23:52:14.508
+Test Case 'BlocksTests.testTwoColumnsStayApart' passed (0.0 seconds)
+Test Suite 'BlocksTests' passed at 2026-12-16 23:52:14.508
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'BlurTests' started at 2026-12-16 23:52:14.508
+Test Case 'BlurTests.testAPlaceAtTheEdgeOfThePictureDoesNotBreak' started at 2026-12-16 23:52:14.508
+Test Case 'BlurTests.testAPlaceAtTheEdgeOfThePictureDoesNotBreak' passed (0.0 seconds)
+Test Case 'BlurTests.testAPlainBlurStaysPlain' started at 2026-12-16 23:52:14.508
+Test Case 'BlurTests.testAPlainBlurStaysPlain' passed (0.0 seconds)
+Test Case 'BlurTests.testAPlainFrameGivesAPlainSheet' started at 2026-12-16 23:52:14.508
+Test Case 'BlurTests.testAPlainFrameGivesAPlainSheet' passed (0.002 seconds)
+Test Case 'BlurTests.testATextGetsCellsAboutAThirdOfItsLineTall' started at 2026-12-16 23:52:14.511
+Test Case 'BlurTests.testATextGetsCellsAboutAThirdOfItsLineTall' passed (0.0 seconds)
+Test Case 'BlurTests.testEachCellIsTheAverageOfItsPlace' started at 2026-12-16 23:52:14.511
+Test Case 'BlurTests.testEachCellIsTheAverageOfItsPlace' passed (0.0 seconds)
+Test Case 'BlurTests.testItTravelsAsTextAndComesBackTheSame' started at 2026-12-16 23:52:14.511
+Test Case 'BlurTests.testItTravelsAsTextAndComesBackTheSame' passed (0.0 seconds)
+Test Case 'BlurTests.testOnlyThePlaceAskedIsTaken' started at 2026-12-16 23:52:14.511
+Test Case 'BlurTests.testOnlyThePlaceAskedIsTaken' passed (0.0 seconds)
+Test Case 'BlurTests.testStrangeTextGivesNoBlur' started at 2026-12-16 23:52:14.511
+Test Case 'BlurTests.testStrangeTextGivesNoBlur' passed (0.0 seconds)
+Test Case 'BlurTests.testTheBlurOfATextHasRoomForALongerTurkish' started at 2026-12-16 23:52:14.511
+Test Case 'BlurTests.testTheBlurOfATextHasRoomForALongerTurkish' passed (0.0 seconds)
+Test Case 'BlurTests.testTheSamplePictureIsSmallAndWhole' started at 2026-12-16 23:52:14.511
+Test Case 'BlurTests.testTheSamplePictureIsSmallAndWhole' passed (0.0 seconds)
+Test Case 'BlurTests.testTheSoftPictureIsBiggerAndGoesSmoothlyFromColourToColour' started at 2026-12-16 23:52:14.511
+Test Case 'BlurTests.testTheSoftPictureIsBiggerAndGoesSmoothlyFromColourToColour' passed (0.0 seconds)
+Test Suite 'BlurTests' passed at 2026-12-16 23:52:14.512
+	 Executed 11 tests, with 0 failures (0 unexpected) in 0.004 (0.004) seconds
+Test Suite 'ButtonNamesTests' started at 2026-12-16 23:52:14.512
+Test Case 'ButtonNamesTests.testAButtonInsideTheTextComesBackAsTheGameWritesIt' started at 2026-12-16 23:52:14.512
+Test Case 'ButtonNamesTests.testAButtonInsideTheTextComesBackAsTheGameWritesIt' passed (0.102 seconds)
+Test Case 'ButtonNamesTests.testACrumbOfTheButtonsPictureIsLeftOut' started at 2026-12-16 23:52:14.614
+Test Case 'ButtonNamesTests.testACrumbOfTheButtonsPictureIsLeftOut' passed (0.0 seconds)
+Test Case 'ButtonNamesTests.testAMenuUnderTheMiddleIsNoTalk' started at 2026-12-16 23:52:14.614
+Test Case 'ButtonNamesTests.testAMenuUnderTheMiddleIsNoTalk' passed (0.0 seconds)
+Test Case 'ButtonNamesTests.testATextIsCutIntoPiecesOfWordsAndButtons' started at 2026-12-16 23:52:14.614
+Test Case 'ButtonNamesTests.testATextIsCutIntoPiecesOfWordsAndButtons' passed (0.0 seconds)
+Test Case 'ButtonNamesTests.testATextWithoutButtonsInFrontStaysWhole' started at 2026-12-16 23:52:14.614
+Test Case 'ButtonNamesTests.testATextWithoutButtonsInFrontStaysWhole' passed (0.0 seconds)
+Test Case 'ButtonNamesTests.testGeminiIsToldToLeaveTheButtons' started at 2026-12-16 23:52:14.615
+Test Case 'ButtonNamesTests.testGeminiIsToldToLeaveTheButtons' passed (0.0 seconds)
+Test Case 'ButtonNamesTests.testOnlyButtonsAreNotTranslated' started at 2026-12-16 23:52:14.615
+Test Case 'ButtonNamesTests.testOnlyButtonsAreNotTranslated' passed (0.0 seconds)
+Test Case 'ButtonNamesTests.testOnlyButtonsLeaveNothingToTranslate' started at 2026-12-16 23:52:14.615
+Test Case 'ButtonNamesTests.testOnlyButtonsLeaveNothingToTranslate' passed (0.0 seconds)
+Test Case 'ButtonNamesTests.testTheButtonsBeforeTheWordsAreNotTranslated' started at 2026-12-16 23:52:14.615
+Test Case 'ButtonNamesTests.testTheButtonsBeforeTheWordsAreNotTranslated' passed (0.0 seconds)
+Test Case 'ButtonNamesTests.testTheButtonsInATurkishTextAreFoundForTheirColour' started at 2026-12-16 23:52:14.615
+Test Case 'ButtonNamesTests.testTheButtonsInATurkishTextAreFoundForTheirColour' passed (0.0 seconds)
+Test Case 'ButtonNamesTests.testTheButtonsInFrontAreNotSentToBeTranslated' started at 2026-12-16 23:52:14.615
+Test Case 'ButtonNamesTests.testTheButtonsInFrontAreNotSentToBeTranslated' passed (0.0 seconds)
+Test Case 'ButtonNamesTests.testTheButtonsStandOutOnEveryBackground' started at 2026-12-16 23:52:14.615
+Test Case 'ButtonNamesTests.testTheButtonsStandOutOnEveryBackground' passed (0.0 seconds)
+Test Case 'ButtonNamesTests.testTheMemoryKeepsTheWordsWithoutTheirButton' started at 2026-12-16 23:52:14.615
+Test Case 'ButtonNamesTests.testTheMemoryKeepsTheWordsWithoutTheirButton' passed (0.0 seconds)
+Test Case 'ButtonNamesTests.testTheMenuInTheSubtitlesPlaceIsTranslatedToo' started at 2026-12-16 23:52:14.616
+Test Case 'ButtonNamesTests.testTheMenuInTheSubtitlesPlaceIsTranslatedToo' passed (0.0 seconds)
+Test Case 'ButtonNamesTests.testTheTranslationGetsTheButtonsBackAsTheGamesWriteThem' started at 2026-12-16 23:52:14.616
+Test Case 'ButtonNamesTests.testTheTranslationGetsTheButtonsBackAsTheGamesWriteThem' passed (0.0 seconds)
+Test Case 'ButtonNamesTests.testTwoShortRowsThatAreSaidStayOneTalk' started at 2026-12-16 23:52:14.616
+Test Case 'ButtonNamesTests.testTwoShortRowsThatAreSaidStayOneTalk' passed (0.0 seconds)
+Test Suite 'ButtonNamesTests' passed at 2026-12-16 23:52:14.617
+	 Executed 16 tests, with 0 failures (0 unexpected) in 0.105 (0.105) seconds
+Test Suite 'ConsolesTests' started at 2026-12-16 23:52:14.617
+Test Case 'ConsolesTests.testAMovedConsoleIsFollowedByItsHostId' started at 2026-12-16 23:52:14.617
+Test Case 'ConsolesTests.testAMovedConsoleIsFollowedByItsHostId' passed (0.0 seconds)
+Test Case 'ConsolesTests.testANameIsNotEnoughToFollowAMove' started at 2026-12-16 23:52:14.617
+Test Case 'ConsolesTests.testANameIsNotEnoughToFollowAMove' passed (0.001 seconds)
+Test Suite 'ConsolesTests' passed at 2026-12-16 23:52:14.617
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'ConversationTests' started at 2026-12-16 23:52:14.618
+Test Case 'ConversationTests.testATalkWithoutAnAnswerDoesNotBlockForever' started at 2026-12-16 23:52:14.618
+Test Case 'ConversationTests.testATalkWithoutAnAnswerDoesNotBlockForever' passed (0.0 seconds)
+Test Case 'ConversationTests.testATurkishThatComesFarTooLateIsLeftOut' started at 2026-12-16 23:52:14.618
+Test Case 'ConversationTests.testATurkishThatComesFarTooLateIsLeftOut' passed (0.0 seconds)
+Test Case 'ConversationTests.testAnAnswerToAnOlderReadingIsKeptUntilTheNewOneComes' started at 2026-12-16 23:52:14.618
+Test Case 'ConversationTests.testAnAnswerToAnOlderReadingIsKeptUntilTheNewOneComes' passed (0.0 seconds)
+Test Case 'ConversationTests.testLateTurkishGetsTheSameTime' started at 2026-12-16 23:52:14.618
+Test Case 'ConversationTests.testLateTurkishGetsTheSameTime' passed (0.0 seconds)
+Test Case 'ConversationTests.testNothingThatWasSaidIsLost' started at 2026-12-16 23:52:14.618
+Test Case 'ConversationTests.testNothingThatWasSaidIsLost' passed (0.0 seconds)
+Test Case 'ConversationTests.testTheTurkishStaysAsLongAsTheEnglish' started at 2026-12-16 23:52:14.618
+Test Case 'ConversationTests.testTheTurkishStaysAsLongAsTheEnglish' passed (0.0 seconds)
+Test Case 'ConversationTests.testWhenTheGameIsAheadReadingTimeIsEnough' started at 2026-12-16 23:52:14.618
+Test Case 'ConversationTests.testWhenTheGameIsAheadReadingTimeIsEnough' passed (0.0 seconds)
+Test Suite 'ConversationTests' passed at 2026-12-16 23:52:14.618
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.0 (0.0) seconds
+Test Suite 'DubTests' started at 2026-12-16 23:52:14.618
+Test Case 'DubTests.testACharacterKeepsOneVoiceAndNeverTheNarrators' started at 2026-12-16 23:52:14.618
+Test Case 'DubTests.testACharacterKeepsOneVoiceAndNeverTheNarrators' passed (0.0 seconds)
+Test Case 'DubTests.testALateEndOfAnOldLineChangesNothing' started at 2026-12-16 23:52:14.618
+Test Case 'DubTests.testALateEndOfAnOldLineChangesNothing' passed (0.0 seconds)
+Test Case 'DubTests.testALineBeingSaidIsNeverCut' started at 2026-12-16 23:52:14.618
+Test Case 'DubTests.testALineBeingSaidIsNeverCut' passed (0.0 seconds)
+Test Case 'DubTests.testALineOfOnlySoundsSaysNothing' started at 2026-12-16 23:52:14.618
+Test Case 'DubTests.testALineOfOnlySoundsSaysNothing' passed (0.001 seconds)
+Test Case 'DubTests.testALineWhoseEndNeverCameIsTakenAsEnded' started at 2026-12-16 23:52:14.620
+Test Case 'DubTests.testALineWhoseEndNeverCameIsTakenAsEnded' passed (0.0 seconds)
+Test Case 'DubTests.testALineWithButtonsIsNotSaid' started at 2026-12-16 23:52:14.620
+Test Case 'DubTests.testALineWithButtonsIsNotSaid' passed (0.0 seconds)
+Test Case 'DubTests.testALineWithoutANameHasTheFirstVoice' started at 2026-12-16 23:52:14.620
+Test Case 'DubTests.testALineWithoutANameHasTheFirstVoice' passed (0.0 seconds)
+Test Case 'DubTests.testANameIsNotSaidEvenWhenTheEnglishHadNone' started at 2026-12-16 23:52:14.620
+Test Case 'DubTests.testANameIsNotSaidEvenWhenTheEnglishHadNone' passed (0.0 seconds)
+Test Case 'DubTests.testANameOnItsOwnLineOrBeforeTheSentenceIsNotSaid' started at 2026-12-16 23:52:14.620
+Test Case 'DubTests.testANameOnItsOwnLineOrBeforeTheSentenceIsNotSaid' passed (0.0 seconds)
+Test Case 'DubTests.testANewerTextOfAWaitingLineTakesItsPlace' started at 2026-12-16 23:52:14.620
+Test Case 'DubTests.testANewerTextOfAWaitingLineTakesItsPlace' passed (0.0 seconds)
+Test Case 'DubTests.testASentenceCutOverTwoLinesIsReadWhole' started at 2026-12-16 23:52:14.620
+Test Case 'DubTests.testASentenceCutOverTwoLinesIsReadWhole' passed (0.0 seconds)
+Test Case 'DubTests.testAStreamedWaveWithoutItsLengthIsReadToTheEnd' started at 2026-12-16 23:52:14.621
+Test Case 'DubTests.testAStreamedWaveWithoutItsLengthIsReadToTheEnd' passed (0.0 seconds)
+Test Case 'DubTests.testAWaveGivesItsRateAndSamples' started at 2026-12-16 23:52:14.621
+Test Case 'DubTests.testAWaveGivesItsRateAndSamples' passed (0.0 seconds)
+Test Case 'DubTests.testAWaveIsMadeForThePlayer' started at 2026-12-16 23:52:14.621
+Test Case 'DubTests.testAWaveIsMadeForThePlayer' passed (0.0 seconds)
+Test Case 'DubTests.testAnAnswerWithoutAudioHasNone' started at 2026-12-16 23:52:14.622
+Test Case 'DubTests.testAnAnswerWithoutAudioHasNone' passed (0.0 seconds)
+Test Case 'DubTests.testAnInlineAnswerIsReadToo' started at 2026-12-16 23:52:14.622
+Test Case 'DubTests.testAnInlineAnswerIsReadToo' passed (0.0 seconds)
+Test Case 'DubTests.testCatchingUpIsNeverFasterThanTwice' started at 2026-12-16 23:52:14.622
+Test Case 'DubTests.testCatchingUpIsNeverFasterThanTwice' passed (0.0 seconds)
+Test Case 'DubTests.testCharactersGetDifferentVoices' started at 2026-12-16 23:52:14.622
+Test Case 'DubTests.testCharactersGetDifferentVoices' passed (0.0 seconds)
+Test Case 'DubTests.testEachVoiceNumberHasItsPitch' started at 2026-12-16 23:52:14.623
+Test Case 'DubTests.testEachVoiceNumberHasItsPitch' passed (0.0 seconds)
+Test Case 'DubTests.testGooglesAnswersAreToldInWords' started at 2026-12-16 23:52:14.623
+Test Case 'DubTests.testGooglesAnswersAreToldInWords' passed (0.0 seconds)
+Test Case 'DubTests.testOneVoiceForAllWhenChosen' started at 2026-12-16 23:52:14.623
+Test Case 'DubTests.testOneVoiceForAllWhenChosen' passed (0.0 seconds)
+Test Case 'DubTests.testOnlyTheNewestTwoLinesWait' started at 2026-12-16 23:52:14.623
+Test Case 'DubTests.testOnlyTheNewestTwoLinesWait' passed (0.0 seconds)
+Test Case 'DubTests.testSoundNotesAreDropped' started at 2026-12-16 23:52:14.623
+Test Case 'DubTests.testSoundNotesAreDropped' passed (0.0 seconds)
+Test Case 'DubTests.testSoundWithoutAHeaderIsGooglesUsual' started at 2026-12-16 23:52:14.623
+Test Case 'DubTests.testSoundWithoutAHeaderIsGooglesUsual' passed (0.0 seconds)
+Test Case 'DubTests.testStoppingForgetsWhatWaits' started at 2026-12-16 23:52:14.623
+Test Case 'DubTests.testStoppingForgetsWhatWaits' passed (0.0 seconds)
+Test Case 'DubTests.testTheAudioIsFoundInTheLastModelOutput' started at 2026-12-16 23:52:14.623
+Test Case 'DubTests.testTheAudioIsFoundInTheLastModelOutput' passed (0.0 seconds)
+Test Case 'DubTests.testTheNameFoundInTheTurkishChoosesTheVoice' started at 2026-12-16 23:52:14.623
+Test Case 'DubTests.testTheNameFoundInTheTurkishChoosesTheVoice' passed (0.0 seconds)
+Test Case 'DubTests.testTheRequestAsksForAudioWithTheVoice' started at 2026-12-16 23:52:14.624
+Test Case 'DubTests.testTheRequestAsksForAudioWithTheVoice' passed (0.0 seconds)
+Test Case 'DubTests.testTheSameLineIsNotSaidTwice' started at 2026-12-16 23:52:14.624
+Test Case 'DubTests.testTheSameLineIsNotSaidTwice' passed (0.0 seconds)
+Test Case 'DubTests.testTheSpeakersNameIsNotSaid' started at 2026-12-16 23:52:14.624
+Test Case 'DubTests.testTheSpeakersNameIsNotSaid' passed (0.0 seconds)
+Test Case 'DubTests.testTheSpeedsOfTheDublajPage' started at 2026-12-16 23:52:14.624
+Test Case 'DubTests.testTheSpeedsOfTheDublajPage' passed (0.0 seconds)
+Test Case 'DubTests.testTheVoicesAreTheAndroidOnes' started at 2026-12-16 23:52:14.624
+Test Case 'DubTests.testTheVoicesAreTheAndroidOnes' passed (0.0 seconds)
+Test Case 'DubTests.testTwoNamedTalkersAreReadWithoutTheirNames' started at 2026-12-16 23:52:14.624
+Test Case 'DubTests.testTwoNamedTalkersAreReadWithoutTheirNames' passed (0.0 seconds)
+Test Case 'DubTests.testTwoTalkersOnOneLineAreReadOneAfterTheOther' started at 2026-12-16 23:52:14.624
+Test Case 'DubTests.testTwoTalkersOnOneLineAreReadOneAfterTheOther' passed (0.0 seconds)
+Test Case 'DubTests.testWhatIsNotASentenceIsNotSaid' started at 2026-12-16 23:52:14.624
+Test Case 'DubTests.testWhatIsNotASentenceIsNotSaid' passed (0.0 seconds)
+Test Suite 'DubTests' passed at 2026-12-16 23:52:14.625
+	 Executed 35 tests, with 0 failures (0 unexpected) in 0.006 (0.006) seconds
+Test Suite 'FrameColourTests' started at 2026-12-16 23:52:14.625
+Test Case 'FrameColourTests.testGraysStayGray' started at 2026-12-16 23:52:14.625
+Test Case 'FrameColourTests.testGraysStayGray' passed (0.0 seconds)
+Test Case 'FrameColourTests.testRedAndBlueComeBack' started at 2026-12-16 23:52:14.625
+Test Case 'FrameColourTests.testRedAndBlueComeBack' passed (0.0 seconds)
+Test Suite 'FrameColourTests' passed at 2026-12-16 23:52:14.625
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.0 (0.0) seconds
+Test Suite 'FreeTextTests' started at 2026-12-16 23:52:14.625
+Test Case 'FreeTextTests.testAForbiddingOrderBecomesAnOrderToo' started at 2026-12-16 23:52:14.625
+Test Case 'FreeTextTests.testAForbiddingOrderBecomesAnOrderToo' passed (0.003 seconds)
+Test Case 'FreeTextTests.testAPoliteOrderBecomesInformalWhenTheLineSaysSen' started at 2026-12-16 23:52:14.627
+Test Case 'FreeTextTests.testAPoliteOrderBecomesInformalWhenTheLineSaysSen' passed (0.004 seconds)
+Test Case 'FreeTextTests.testAShortPromptBecomesAnOrder' started at 2026-12-16 23:52:14.632
+Test Case 'FreeTextTests.testAShortPromptBecomesAnOrder' passed (0.0 seconds)
+Test Case 'FreeTextTests.testAnInfinitiveThatIsNoOrderStays' started at 2026-12-16 23:52:14.632
+Test Case 'FreeTextTests.testAnInfinitiveThatIsNoOrderStays' passed (0.001 seconds)
+Test Case 'FreeTextTests.testAnOrderTheMachineGaveAsAnInfinitiveBecomesAnOrder' started at 2026-12-16 23:52:14.633
+Test Case 'FreeTextTests.testAnOrderTheMachineGaveAsAnInfinitiveBecomesAnOrder' passed (0.001 seconds)
+Test Case 'FreeTextTests.testGameSlangIsMadePlainFirst' started at 2026-12-16 23:52:14.633
+Test Case 'FreeTextTests.testGameSlangIsMadePlainFirst' passed (0.0 seconds)
+Test Case 'FreeTextTests.testLetsBecomesLetUs' started at 2026-12-16 23:52:14.633
+Test Case 'FreeTextTests.testLetsBecomesLetUs' passed (0.001 seconds)
+Test Case 'FreeTextTests.testOnlyTheInfinitiveEndingAPartOfTheOrderChanges' started at 2026-12-16 23:52:14.634
+Test Case 'FreeTextTests.testOnlyTheInfinitiveEndingAPartOfTheOrderChanges' passed (0.0 seconds)
+Test Case 'FreeTextTests.testTheExclamationOfTheSourceIsKept' started at 2026-12-16 23:52:14.634
+Test Case 'FreeTextTests.testTheExclamationOfTheSourceIsKept' passed (0.0 seconds)
+Test Suite 'FreeTextTests' passed at 2026-12-16 23:52:14.634
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.009 (0.009) seconds
+Test Suite 'GameCatalogTests' started at 2026-12-16 23:52:14.634
+Test Case 'GameCatalogTests.testEveryGameKnowsItsPeopleAndPlaces' started at 2026-12-16 23:52:14.634
+Test Case 'GameCatalogTests.testEveryGameKnowsItsPeopleAndPlaces' passed (0.001 seconds)
+Test Case 'GameCatalogTests.testManyGamesComeWithTheApp' started at 2026-12-16 23:52:14.636
+Test Case 'GameCatalogTests.testManyGamesComeWithTheApp' passed (0.003 seconds)
+Test Case 'GameCatalogTests.testNoGameCarriesItsScript' started at 2026-12-16 23:52:14.639
+Test Case 'GameCatalogTests.testNoGameCarriesItsScript' passed (0.0 seconds)
+Test Case 'GameCatalogTests.testNoNameIsAnEverydayWord' started at 2026-12-16 23:52:14.639
+Test Case 'GameCatalogTests.testNoNameIsAnEverydayWord' passed (0.006 seconds)
+Test Case 'GameCatalogTests.testTheChosenGameIsFoundByItsName' started at 2026-12-16 23:52:14.645
+Test Case 'GameCatalogTests.testTheChosenGameIsFoundByItsName' passed (0.001 seconds)
+Test Case 'GameCatalogTests.testTheLaptopsGamesHaveTheSameNameHere' started at 2026-12-16 23:52:14.646
+Test Case 'GameCatalogTests.testTheLaptopsGamesHaveTheSameNameHere' passed (0.001 seconds)
+Test Suite 'GameCatalogTests' passed at 2026-12-16 23:52:14.647
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.012 (0.012) seconds
+Test Suite 'GamePackTests' started at 2026-12-16 23:52:14.647
+Test Case 'GamePackTests.testNamesReadBadlyAreRepaired' started at 2026-12-16 23:52:14.647
+Test Case 'GamePackTests.testNamesReadBadlyAreRepaired' passed (0.0 seconds)
+Test Case 'GamePackTests.testNamesTermsAndTheGameAreRead' started at 2026-12-16 23:52:14.647
+Test Case 'GamePackTests.testNamesTermsAndTheGameAreRead' passed (0.0 seconds)
+Test Case 'GamePackTests.testOneOrManyGamesAreRead' started at 2026-12-16 23:52:14.647
+Test Case 'GamePackTests.testOneOrManyGamesAreRead' passed (0.0 seconds)
+Test Suite 'GamePackTests' passed at 2026-12-16 23:52:14.647
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'GeminiRulesTests' started at 2026-12-16 23:52:14.647
+Test Case 'GeminiRulesTests.testTheBodyCarriesTheGamesRules' started at 2026-12-16 23:52:14.647
+Test Case 'GeminiRulesTests.testTheBodyCarriesTheGamesRules' passed (0.0 seconds)
+Test Case 'GeminiRulesTests.testTheGameItsNamesAndTermsAreTold' started at 2026-12-16 23:52:14.648
+Test Case 'GeminiRulesTests.testTheGameItsNamesAndTermsAreTold' passed (0.0 seconds)
+Test Case 'GeminiRulesTests.testWithoutAGameTheRulesStayAsBefore' started at 2026-12-16 23:52:14.648
+Test Case 'GeminiRulesTests.testWithoutAGameTheRulesStayAsBefore' passed (0.0 seconds)
+Test Suite 'GeminiRulesTests' passed at 2026-12-16 23:52:14.648
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'GlossaryTests' started at 2026-12-16 23:52:14.648
+Test Case 'GlossaryTests.testATermIsFoundOnlyAsAWholeWord' started at 2026-12-16 23:52:14.648
+Test Case 'GlossaryTests.testATermIsFoundOnlyAsAWholeWord' passed (0.0 seconds)
+Test Case 'GlossaryTests.testPackNamesAreKept' started at 2026-12-16 23:52:14.649
+Test Case 'GlossaryTests.testPackNamesAreKept' passed (0.0 seconds)
+Test Case 'GlossaryTests.testPackTermIsUsed' started at 2026-12-16 23:52:14.649
+Test Case 'GlossaryTests.testPackTermIsUsed' passed (0.0 seconds)
+Test Suite 'GlossaryTests' passed at 2026-12-16 23:52:14.649
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.0 (0.0) seconds
+Test Suite 'LearnProgressTests' started at 2026-12-16 23:52:14.649
+Test Case 'LearnProgressTests.testABrokenFileStartsAgainInsteadOfStoppingTheApp' started at 2026-12-16 23:52:14.649
+Test Case 'LearnProgressTests.testABrokenFileStartsAgainInsteadOfStoppingTheApp' passed (0.001 seconds)
+Test Case 'LearnProgressTests.testAMetGoalAndFreezesAreSaid' started at 2026-12-16 23:52:14.650
+Test Case 'LearnProgressTests.testAMetGoalAndFreezesAreSaid' passed (0.0 seconds)
+Test Case 'LearnProgressTests.testAMetGoalMovesThePlanToTomorrowWithTheStreakToKeep' started at 2026-12-16 23:52:14.650
+Test Case 'LearnProgressTests.testAMetGoalMovesThePlanToTomorrowWithTheStreakToKeep' passed (0.0 seconds)
+Test Case 'LearnProgressTests.testAMissedDayWithoutAFreezeEndsTheStreak' started at 2026-12-16 23:52:14.650
+Test Case 'LearnProgressTests.testAMissedDayWithoutAFreezeEndsTheStreak' passed (0.0 seconds)
+Test Case 'LearnProgressTests.testARightAnswerGivesTenPointsAndAWrongOneNone' started at 2026-12-16 23:52:14.650
+Test Case 'LearnProgressTests.testARightAnswerGivesTenPointsAndAWrongOneNone' passed (0.0 seconds)
+Test Case 'LearnProgressTests.testAStreakToKeepIsNamed' started at 2026-12-16 23:52:14.651
+Test Case 'LearnProgressTests.testAStreakToKeepIsNamed' passed (0.0 seconds)
+Test Case 'LearnProgressTests.testClearingStartsAgain' started at 2026-12-16 23:52:14.651
+Test Case 'LearnProgressTests.testClearingStartsAgain' passed (0.0 seconds)
+Test Case 'LearnProgressTests.testDaysInARowGrowTheStreakAndYesterdaysStillCountsThisMorning' started at 2026-12-16 23:52:14.651
+Test Case 'LearnProgressTests.testDaysInARowGrowTheStreakAndYesterdaysStillCountsThisMorning' passed (0.0 seconds)
+Test Case 'LearnProgressTests.testEverythingIsKeptInTheFile' started at 2026-12-16 23:52:14.651
+Test Case 'LearnProgressTests.testEverythingIsKeptInTheFile' passed (0.014 seconds)
+Test Case 'LearnProgressTests.testItRingsAtEightThisEveningOrTomorrowWhenThatHasPassed' started at 2026-12-16 23:52:14.665
+Test Case 'LearnProgressTests.testItRingsAtEightThisEveningOrTomorrowWhenThatHasPassed' passed (0.0 seconds)
+Test Case 'LearnProgressTests.testLateInTheEveningWithoutAStreakThePlanStartsTomorrow' started at 2026-12-16 23:52:14.665
+Test Case 'LearnProgressTests.testLateInTheEveningWithoutAStreakThePlanStartsTomorrow' passed (0.0 seconds)
+Test Case 'LearnProgressTests.testNoMoreThanTwoFreezesAreKept' started at 2026-12-16 23:52:14.666
+Test Case 'LearnProgressTests.testNoMoreThanTwoFreezesAreKept' passed (0.001 seconds)
+Test Case 'LearnProgressTests.testNothingIsSaidWhenTodaysGoalIsMet' started at 2026-12-16 23:52:14.667
+Test Case 'LearnProgressTests.testNothingIsSaidWhenTodaysGoalIsMet' passed (0.0 seconds)
+Test Case 'LearnProgressTests.testOnlyTheGoalsOfFiveTenAndTwentyAreTaken' started at 2026-12-16 23:52:14.667
+Test Case 'LearnProgressTests.testOnlyTheGoalsOfFiveTenAndTwentyAreTaken' passed (0.0 seconds)
+Test Case 'LearnProgressTests.testSevenDaysEarnAFreezeThatSavesOneMissedDay' started at 2026-12-16 23:52:14.667
+Test Case 'LearnProgressTests.testSevenDaysEarnAFreezeThatSavesOneMissedDay' passed (0.0 seconds)
+Test Case 'LearnProgressTests.testTheIPhonePlanStartsThisEveningWhenTheGoalIsOpen' started at 2026-12-16 23:52:14.667
+Test Case 'LearnProgressTests.testTheIPhonePlanStartsThisEveningWhenTheGoalIsOpen' passed (0.0 seconds)
+Test Case 'LearnProgressTests.testTheKindsTakeTurns' started at 2026-12-16 23:52:14.667
+Test Case 'LearnProgressTests.testTheKindsTakeTurns' passed (0.0 seconds)
+Test Case 'LearnProgressTests.testTheStreakStartsWhenTheDailyGoalIsReached' started at 2026-12-16 23:52:14.667
+Test Case 'LearnProgressTests.testTheStreakStartsWhenTheDailyGoalIsReached' passed (0.0 seconds)
+Test Case 'LearnProgressTests.testTheWeekSumsTheLastSevenDays' started at 2026-12-16 23:52:14.667
+Test Case 'LearnProgressTests.testTheWeekSumsTheLastSevenDays' passed (0.0 seconds)
+Test Case 'LearnProgressTests.testTheWeekTellsNewAndLearnedWordsAndPoints' started at 2026-12-16 23:52:14.667
+Test Case 'LearnProgressTests.testTheWeekTellsNewAndLearnedWordsAndPoints' passed (0.0 seconds)
+Test Case 'LearnProgressTests.testTodayTellsTheStreakTheGoalAndThePoints' started at 2026-12-16 23:52:14.668
+Test Case 'LearnProgressTests.testTodayTellsTheStreakTheGoalAndThePoints' passed (0.0 seconds)
+Test Case 'LearnProgressTests.testWithTooFewWordsThereIsNoMatching' started at 2026-12-16 23:52:14.668
+Test Case 'LearnProgressTests.testWithTooFewWordsThereIsNoMatching' passed (0.0 seconds)
+Test Case 'LearnProgressTests.testWithoutAStreakItInvitesToStartOne' started at 2026-12-16 23:52:14.668
+Test Case 'LearnProgressTests.testWithoutAStreakItInvitesToStartOne' passed (0.0 seconds)
+Test Case 'LearnProgressTests.testWithoutAStreakItSaysHowToStartOne' started at 2026-12-16 23:52:14.668
+Test Case 'LearnProgressTests.testWithoutAStreakItSaysHowToStartOne' passed (0.0 seconds)
+Test Case 'LearnProgressTests.testWithoutAnEnglishVoiceThereIsNoListening' started at 2026-12-16 23:52:14.668
+Test Case 'LearnProgressTests.testWithoutAnEnglishVoiceThereIsNoListening' passed (0.0 seconds)
+Test Suite 'LearnProgressTests' passed at 2026-12-16 23:52:14.668
+	 Executed 25 tests, with 0 failures (0 unexpected) in 0.019 (0.019) seconds
+Test Suite 'LessonBookTests' started at 2026-12-16 23:52:14.668
+Test Case 'LessonBookTests.testABrokenFileStartsAnEmptyBook' started at 2026-12-16 23:52:14.668
+Test Case 'LessonBookTests.testABrokenFileStartsAnEmptyBook' passed (0.007 seconds)
+Test Case 'LessonBookTests.testACurlyApostropheIsAnApostrophe' started at 2026-12-16 23:52:14.675
+Test Case 'LessonBookTests.testACurlyApostropheIsAnApostrophe' passed (0.0 seconds)
+Test Case 'LessonBookTests.testALineIsKeptWithoutItsSpeaker' started at 2026-12-16 23:52:14.675
+Test Case 'LessonBookTests.testALineIsKeptWithoutItsSpeaker' passed (0.0 seconds)
+Test Case 'LessonBookTests.testALineThatGrewTakesThePlaceOfItsStart' started at 2026-12-16 23:52:14.675
+Test Case 'LessonBookTests.testALineThatGrewTakesThePlaceOfItsStart' passed (0.0 seconds)
+Test Case 'LessonBookTests.testALineWithoutWordsToLearnOrWithoutTurkishIsNotKept' started at 2026-12-16 23:52:14.676
+Test Case 'LessonBookTests.testALineWithoutWordsToLearnOrWithoutTurkishIsNotKept' passed (0.0 seconds)
+Test Case 'LessonBookTests.testANewerTurkishOfTheSameLineTakesThePlaceOfTheOldOne' started at 2026-12-16 23:52:14.676
+Test Case 'LessonBookTests.testANewerTurkishOfTheSameLineTakesThePlaceOfTheOldOne' passed (0.0 seconds)
+Test Case 'LessonBookTests.testARightAnswerWaitsLongerEachTimeAndAWrongOneComesBackNow' started at 2026-12-16 23:52:14.676
+Test Case 'LessonBookTests.testARightAnswerWaitsLongerEachTimeAndAWrongOneComesBackNow' passed (0.0 seconds)
+Test Case 'LessonBookTests.testAShoutedLineStillHasWords' started at 2026-12-16 23:52:14.676
+Test Case 'LessonBookTests.testAShoutedLineStillHasWords' passed (0.0 seconds)
+Test Case 'LessonBookTests.testAWordAnsweredWrongIsAskedFirst' started at 2026-12-16 23:52:14.676
+Test Case 'LessonBookTests.testAWordAnsweredWrongIsAskedFirst' passed (0.0 seconds)
+Test Case 'LessonBookTests.testAWordTheTranslatorKeepsAsItIsHasNoMeaning' started at 2026-12-16 23:52:14.677
+Test Case 'LessonBookTests.testAWordTheTranslatorKeepsAsItIsHasNoMeaning' passed (0.0 seconds)
+Test Case 'LessonBookTests.testAmongNewWordsTheMostSeenIsAskedFirst' started at 2026-12-16 23:52:14.677
+Test Case 'LessonBookTests.testAmongNewWordsTheMostSeenIsAskedFirst' passed (0.0 seconds)
+Test Case 'LessonBookTests.testAnAnswerTellsWhenTheWordIsJustLearned' started at 2026-12-16 23:52:14.677
+Test Case 'LessonBookTests.testAnAnswerTellsWhenTheWordIsJustLearned' passed (0.0 seconds)
+Test Case 'LessonBookTests.testAnotherLineWithTheSameStartMuchLaterIsKeptOnItsOwn' started at 2026-12-16 23:52:14.678
+Test Case 'LessonBookTests.testAnotherLineWithTheSameStartMuchLaterIsKeptOnItsOwn' passed (0.0 seconds)
+Test Case 'LessonBookTests.testClearingEmptiesTheBookAndItsFile' started at 2026-12-16 23:52:14.678
+Test Case 'LessonBookTests.testClearingEmptiesTheBookAndItsFile' passed (0.001 seconds)
+Test Case 'LessonBookTests.testEveryWordOfTheLineIsShownInOrder' started at 2026-12-16 23:52:14.679
+Test Case 'LessonBookTests.testEveryWordOfTheLineIsShownInOrder' passed (0.0 seconds)
+Test Case 'LessonBookTests.testLittleWordsAndNamesAreNotWordsToLearn' started at 2026-12-16 23:52:14.679
+Test Case 'LessonBookTests.testLittleWordsAndNamesAreNotWordsToLearn' passed (0.0 seconds)
+Test Case 'LessonBookTests.testMatchingTakesFiveWordsWithDifferentMeaningsTheWeakOnesFirst' started at 2026-12-16 23:52:14.679
+Test Case 'LessonBookTests.testMatchingTakesFiveWordsWithDifferentMeaningsTheWeakOnesFirst' passed (0.0 seconds)
+Test Case 'LessonBookTests.testNewWordsLeaveOutTheMostCommonOnes' started at 2026-12-16 23:52:14.680
+Test Case 'LessonBookTests.testNewWordsLeaveOutTheMostCommonOnes' passed (0.0 seconds)
+Test Case 'LessonBookTests.testNoMatchingWithFewerThanFourMeanings' started at 2026-12-16 23:52:14.680
+Test Case 'LessonBookTests.testNoMatchingWithFewerThanFourMeanings' passed (0.0 seconds)
+Test Case 'LessonBookTests.testNoQuizWithFewerThanFourMeanings' started at 2026-12-16 23:52:14.680
+Test Case 'LessonBookTests.testNoQuizWithFewerThanFourMeanings' passed (0.0 seconds)
+Test Case 'LessonBookTests.testOnlyATurkishOfTheEnglishAsItStandsNowIsAnAnswerToIt' started at 2026-12-16 23:52:14.680
+Test Case 'LessonBookTests.testOnlyATurkishOfTheEnglishAsItStandsNowIsAnAnswerToIt' passed (0.0 seconds)
+Test Case 'LessonBookTests.testOnlyWordsNotYetAskedOfTheTranslatorAreMissing' started at 2026-12-16 23:52:14.680
+Test Case 'LessonBookTests.testOnlyWordsNotYetAskedOfTheTranslatorAreMissing' passed (0.0 seconds)
+Test Case 'LessonBookTests.testTheBookStaysOnThePhoneBetweenRuns' started at 2026-12-16 23:52:14.680
+Test Case 'LessonBookTests.testTheBookStaysOnThePhoneBetweenRuns' passed (0.002 seconds)
+Test Case 'LessonBookTests.testTheCardsAreTheWordsWithAMeaningAndALineToShowThem' started at 2026-12-16 23:52:14.683
+Test Case 'LessonBookTests.testTheCardsAreTheWordsWithAMeaningAndALineToShowThem' passed (0.0 seconds)
+Test Case 'LessonBookTests.testTheLastLineShowsFourWordsTheLessCommonFirst' started at 2026-12-16 23:52:14.683
+Test Case 'LessonBookTests.testTheLastLineShowsFourWordsTheLessCommonFirst' passed (0.0 seconds)
+Test Case 'LessonBookTests.testTheMostHeardWordsLeaveOutTheCommonOnes' started at 2026-12-16 23:52:14.683
+Test Case 'LessonBookTests.testTheMostHeardWordsLeaveOutTheCommonOnes' passed (0.0 seconds)
+Test Case 'LessonBookTests.testTheNewWordsOfTheWeekAreTheOnesFirstHeardSinceThen' started at 2026-12-16 23:52:14.683
+Test Case 'LessonBookTests.testTheNewWordsOfTheWeekAreTheOnesFirstHeardSinceThen' passed (0.0 seconds)
+Test Case 'LessonBookTests.testTheOldestLinesGoWhenTheBookIsFull' started at 2026-12-16 23:52:14.684
+Test Case 'LessonBookTests.testTheOldestLinesGoWhenTheBookIsFull' passed (0.118 seconds)
+Test Case 'LessonBookTests.testTheQuizAsksAWordWithThreeOtherMeanings' started at 2026-12-16 23:52:14.802
+Test Case 'LessonBookTests.testTheQuizAsksAWordWithThreeOtherMeanings' passed (0.0 seconds)
+Test Case 'LessonBookTests.testTheSameLineTwiceIsKeptOnce' started at 2026-12-16 23:52:14.802
+Test Case 'LessonBookTests.testTheSameLineTwiceIsKeptOnce' passed (0.0 seconds)
+Test Case 'LessonBookTests.testTheTallyCountsLinesWordsAndLearnedWords' started at 2026-12-16 23:52:14.803
+Test Case 'LessonBookTests.testTheTallyCountsLinesWordsAndLearnedWords' passed (0.0 seconds)
+Test Case 'LessonBookTests.testTheWordJustAskedIsNotAskedAgainAtOnce' started at 2026-12-16 23:52:14.803
+Test Case 'LessonBookTests.testTheWordJustAskedIsNotAskedAgainAtOnce' passed (0.0 seconds)
+Test Case 'LessonBookTests.testTheWordsWithAMeaningAreCounted' started at 2026-12-16 23:52:14.803
+Test Case 'LessonBookTests.testTheWordsWithAMeaningAreCounted' passed (0.0 seconds)
+Test Case 'LessonBookTests.testWordsWithoutMeaningComeMostSeenFirst' started at 2026-12-16 23:52:14.803
+Test Case 'LessonBookTests.testWordsWithoutMeaningComeMostSeenFirst' passed (0.0 seconds)
+Test Suite 'LessonBookTests' passed at 2026-12-16 23:52:14.804
+	 Executed 34 tests, with 0 failures (0 unexpected) in 0.135 (0.135) seconds
+Test Suite 'LessonTeachTests' started at 2026-12-16 23:52:14.804
+Test Case 'LessonTeachTests.testABookWithoutTheTeacherLoadsAsBefore' started at 2026-12-16 23:52:14.804
+Test Case 'LessonTeachTests.testABookWithoutTheTeacherLoadsAsBefore' passed (0.001 seconds)
+Test Case 'LessonTeachTests.testACardTellsTheKindAndTheBaseOfItsWord' started at 2026-12-16 23:52:14.805
+Test Case 'LessonTeachTests.testACardTellsTheKindAndTheBaseOfItsWord' passed (0.0 seconds)
+Test Case 'LessonTeachTests.testALineIsFoundByItsEnglish' started at 2026-12-16 23:52:14.805
+Test Case 'LessonTeachTests.testALineIsFoundByItsEnglish' passed (0.0 seconds)
+Test Case 'LessonTeachTests.testALineTheBookDoesNotHaveIsNotTaught' started at 2026-12-16 23:52:14.806
+Test Case 'LessonTeachTests.testALineTheBookDoesNotHaveIsNotTaught' passed (0.0 seconds)
+Test Case 'LessonTeachTests.testATaughtLineGivesItsWordsTheirMeaningInIt' started at 2026-12-16 23:52:14.806
+Test Case 'LessonTeachTests.testATaughtLineGivesItsWordsTheirMeaningInIt' passed (0.0 seconds)
+Test Case 'LessonTeachTests.testAnEmptyTurkishFromTheTeacherKeepsTheOldOne' started at 2026-12-16 23:52:14.806
+Test Case 'LessonTeachTests.testAnEmptyTurkishFromTheTeacherKeepsTheOldOne' passed (0.0 seconds)
+Test Case 'LessonTeachTests.testAnUntaughtWordOfATaughtLineKeepsThePhonesMeaning' started at 2026-12-16 23:52:14.806
+Test Case 'LessonTeachTests.testAnUntaughtWordOfATaughtLineKeepsThePhonesMeaning' passed (0.0 seconds)
+Test Case 'LessonTeachTests.testOnceFourMeaningsAreSureOnlyThoseAreAsked' started at 2026-12-16 23:52:14.806
+Test Case 'LessonTeachTests.testOnceFourMeaningsAreSureOnlyThoseAreAsked' passed (0.002 seconds)
+Test Case 'LessonTeachTests.testTheLinesOfWordsAreTheirLastUncheckedOnes' started at 2026-12-16 23:52:14.808
+Test Case 'LessonTeachTests.testTheLinesOfWordsAreTheirLastUncheckedOnes' passed (0.001 seconds)
+Test Case 'LessonTeachTests.testThePhoneDoesNotOverwriteASureMeaning' started at 2026-12-16 23:52:14.809
+Test Case 'LessonTeachTests.testThePhoneDoesNotOverwriteASureMeaning' passed (0.0 seconds)
+Test Case 'LessonTeachTests.testTheQuizAsksTheMeaningTheWordHasInItsLine' started at 2026-12-16 23:52:14.809
+Test Case 'LessonTeachTests.testTheQuizAsksTheMeaningTheWordHasInItsLine' passed (0.001 seconds)
+Test Case 'LessonTeachTests.testTheSameWordMeansWhatItsOwnLineSays' started at 2026-12-16 23:52:14.810
+Test Case 'LessonTeachTests.testTheSameWordMeansWhatItsOwnLineSays' passed (0.0 seconds)
+Test Case 'LessonTeachTests.testTheTeacherOverwritesAMeaningOfThePhone' started at 2026-12-16 23:52:14.810
+Test Case 'LessonTeachTests.testTheTeacherOverwritesAMeaningOfThePhone' passed (0.0 seconds)
+Test Case 'LessonTeachTests.testTheTeachersTurkishStaysWhenTheLineComesAgain' started at 2026-12-16 23:52:14.810
+Test Case 'LessonTeachTests.testTheTeachersTurkishStaysWhenTheLineComesAgain' passed (0.0 seconds)
+Test Case 'LessonTeachTests.testTheUncheckedLinesComeNewestFirst' started at 2026-12-16 23:52:14.811
+Test Case 'LessonTeachTests.testTheUncheckedLinesComeNewestFirst' passed (0.0 seconds)
+Test Case 'LessonTeachTests.testTheWordsWithoutASureMeaningAreUnsure' started at 2026-12-16 23:52:14.811
+Test Case 'LessonTeachTests.testTheWordsWithoutASureMeaningAreUnsure' passed (0.0 seconds)
+Test Case 'LessonTeachTests.testWhatTheTeacherSaidIsKept' started at 2026-12-16 23:52:14.811
+Test Case 'LessonTeachTests.testWhatTheTeacherSaidIsKept' passed (0.002 seconds)
+Test Suite 'LessonTeachTests' passed at 2026-12-16 23:52:14.813
+	 Executed 17 tests, with 0 failures (0 unexpected) in 0.009 (0.009) seconds
+Test Suite 'LicensesTests' started at 2026-12-16 23:52:14.813
+Test Case 'LicensesTests.testAMissingTextIsLeftOut' started at 2026-12-16 23:52:14.813
+Test Case 'LicensesTests.testAMissingTextIsLeftOut' passed (0.201 seconds)
+Test Case 'LicensesTests.testThePageHasTheSummaryTheNoticesAndTheWholeLicence' started at 2026-12-16 23:52:15.014
+Test Case 'LicensesTests.testThePageHasTheSummaryTheNoticesAndTheWholeLicence' passed (0.003 seconds)
+Test Case 'LicensesTests.testTheSceneSaysItsTalksInTurnAndOverAgain' started at 2026-12-16 23:52:15.016
+Test Case 'LicensesTests.testTheSceneSaysItsTalksInTurnAndOverAgain' passed (0.0 seconds)
+Test Case 'LicensesTests.testTheSummaryNamesTheLicenceTheSourceAndWhoseWorkIsCarried' started at 2026-12-16 23:52:15.017
+Test Case 'LicensesTests.testTheSummaryNamesTheLicenceTheSourceAndWhoseWorkIsCarried' passed (0.0 seconds)
+Test Suite 'LicensesTests' passed at 2026-12-16 23:52:15.017
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.204 (0.204) seconds
+Test Suite 'LineCleanerTests' started at 2026-12-16 23:52:15.017
+Test Case 'LineCleanerTests.testActionLabelsAreNotSubtitles' started at 2026-12-16 23:52:15.017
+Test Case 'LineCleanerTests.testActionLabelsAreNotSubtitles' passed (0.005 seconds)
+Test Case 'LineCleanerTests.testBoxIsKept' started at 2026-12-16 23:52:15.021
+Test Case 'LineCleanerTests.testBoxIsKept' passed (0.001 seconds)
+Test Case 'LineCleanerTests.testButtonPromptsAreNotSubtitles' started at 2026-12-16 23:52:15.022
+Test Case 'LineCleanerTests.testButtonPromptsAreNotSubtitles' passed (0.002 seconds)
+Test Case 'LineCleanerTests.testGarbledWordsAreRemoved' started at 2026-12-16 23:52:15.024
+Test Case 'LineCleanerTests.testGarbledWordsAreRemoved' passed (0.001 seconds)
+Test Case 'LineCleanerTests.testGlyphReadAsDigitIsAPrompt' started at 2026-12-16 23:52:15.025
+Test Case 'LineCleanerTests.testGlyphReadAsDigitIsAPrompt' passed (0.001 seconds)
+Test Case 'LineCleanerTests.testMisreadPronounBecomesI' started at 2026-12-16 23:52:15.026
+Test Case 'LineCleanerTests.testMisreadPronounBecomesI' passed (0.0 seconds)
+Test Case 'LineCleanerTests.testReadingDropsLinesThatWereOnlyNoise' started at 2026-12-16 23:52:15.026
+Test Case 'LineCleanerTests.testReadingDropsLinesThatWereOnlyNoise' passed (0.0 seconds)
+Test Case 'LineCleanerTests.testRealPunctuationIsKept' started at 2026-12-16 23:52:15.026
+Test Case 'LineCleanerTests.testRealPunctuationIsKept' passed (0.001 seconds)
+Test Case 'LineCleanerTests.testStrayPunctuationAndBoxEdgesAreRemoved' started at 2026-12-16 23:52:15.027
+Test Case 'LineCleanerTests.testStrayPunctuationAndBoxEdgesAreRemoved' passed (0.0 seconds)
+Test Case 'LineCleanerTests.testUsualTokensAreKept' started at 2026-12-16 23:52:15.027
+Test Case 'LineCleanerTests.testUsualTokensAreKept' passed (0.001 seconds)
+Test Suite 'LineCleanerTests' passed at 2026-12-16 23:52:15.028
+	 Executed 10 tests, with 0 failures (0 unexpected) in 0.011 (0.011) seconds
+Test Suite 'LiveScreenTests' started at 2026-12-16 23:52:15.028
+Test Case 'LiveScreenTests.testANewReadingWaitsForItsTime' started at 2026-12-16 23:52:15.028
+Test Case 'LiveScreenTests.testANewReadingWaitsForItsTime' passed (0.0 seconds)
+Test Case 'LiveScreenTests.testAPhoneThatCannotKeepUpIsNoticed' started at 2026-12-16 23:52:15.028
+Test Case 'LiveScreenTests.testAPhoneThatCannotKeepUpIsNoticed' passed (0.0 seconds)
+Test Case 'LiveScreenTests.testAScreenFullOfTextsIsCut' started at 2026-12-16 23:52:15.028
+Test Case 'LiveScreenTests.testAScreenFullOfTextsIsCut' passed (0.019 seconds)
+Test Case 'LiveScreenTests.testNewTextsGoOutAtOnce' started at 2026-12-16 23:52:15.047
+Test Case 'LiveScreenTests.testNewTextsGoOutAtOnce' passed (0.0 seconds)
+Test Case 'LiveScreenTests.testShortAndTurkishTextsAreLeftOut' started at 2026-12-16 23:52:15.047
+Test Case 'LiveScreenTests.testShortAndTurkishTextsAreLeftOut' passed (0.0 seconds)
+Test Case 'LiveScreenTests.testTextsThatWentAwayAreTakenAwayOnce' started at 2026-12-16 23:52:15.047
+Test Case 'LiveScreenTests.testTextsThatWentAwayAreTakenAwayOnce' passed (0.0 seconds)
+Test Case 'LiveScreenTests.testTheSameTextsGoOutAgainOnlyToStayOnTheTelevision' started at 2026-12-16 23:52:15.047
+Test Case 'LiveScreenTests.testTheSameTextsGoOutAgainOnlyToStayOnTheTelevision' passed (0.0 seconds)
+Test Case 'LiveScreenTests.testTheSubtitlesAreLeftToTheirOwnTurkish' started at 2026-12-16 23:52:15.048
+Test Case 'LiveScreenTests.testTheSubtitlesAreLeftToTheirOwnTurkish' passed (0.0 seconds)
+Test Suite 'LiveScreenTests' passed at 2026-12-16 23:52:15.048
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.02 (0.02) seconds
+Test Suite 'MemoryFilesTests' started at 2026-12-16 23:52:15.048
+Test Case 'MemoryFilesTests.testAnEmptyPhoneHasNoMemory' started at 2026-12-16 23:52:15.048
+Test Case 'MemoryFilesTests.testAnEmptyPhoneHasNoMemory' passed (0.0 seconds)
+Test Case 'MemoryFilesTests.testTheMemoryIsCountedAndClearedWithoutTouchingTheRest' started at 2026-12-16 23:52:15.048
+Test Case 'MemoryFilesTests.testTheMemoryIsCountedAndClearedWithoutTouchingTheRest' passed (0.003 seconds)
+Test Suite 'MemoryFilesTests' passed at 2026-12-16 23:52:15.051
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.003 (0.003) seconds
+Test Suite 'PatchLookTests' started at 2026-12-16 23:52:15.051
+Test Case 'PatchLookTests.testALetterColourThatDoesNotReadIsLeftOut' started at 2026-12-16 23:52:15.051
+Test Case 'PatchLookTests.testALetterColourThatDoesNotReadIsLeftOut' passed (0.0 seconds)
+Test Case 'PatchLookTests.testLettersAreWhiteOnADarkGameAndDarkOnALightOne' started at 2026-12-16 23:52:15.051
+Test Case 'PatchLookTests.testLettersAreWhiteOnADarkGameAndDarkOnALightOne' passed (0.1 seconds)
+Test Case 'PatchLookTests.testLuminanceGoesFromBlackToWhite' started at 2026-12-16 23:52:15.151
+Test Case 'PatchLookTests.testLuminanceGoesFromBlackToWhite' passed (0.0 seconds)
+Test Case 'PatchLookTests.testTheBlurDecidesWhatLiesBehind' started at 2026-12-16 23:52:15.152
+Test Case 'PatchLookTests.testTheBlurDecidesWhatLiesBehind' passed (0.0 seconds)
+Test Case 'PatchLookTests.testTheEnglishStandsOnThePlainBox' started at 2026-12-16 23:52:15.152
+Test Case 'PatchLookTests.testTheEnglishStandsOnThePlainBox' passed (0.0 seconds)
+Test Case 'PatchLookTests.testTheGamesOwnLetterColourStaysWhenItReads' started at 2026-12-16 23:52:15.152
+Test Case 'PatchLookTests.testTheGamesOwnLetterColourStaysWhenItReads' passed (0.0 seconds)
+Test Case 'PatchLookTests.testTheLettersAreAsTallAsTheGamesButNeverHuge' started at 2026-12-16 23:52:15.152
+Test Case 'PatchLookTests.testTheLettersAreAsTallAsTheGamesButNeverHuge' passed (0.0 seconds)
+Test Suite 'PatchLookTests' passed at 2026-12-16 23:52:15.152
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.101 (0.101) seconds
+Test Suite 'PatchesTests' started at 2026-12-16 23:52:15.152
+Test Case 'PatchesTests.testABrokenPieceIsLeftOut' started at 2026-12-16 23:52:15.152
+Test Case 'PatchesTests.testABrokenPieceIsLeftOut' passed (0.0 seconds)
+Test Case 'PatchesTests.testAScreenCarriesAtMostSixtyShortTexts' started at 2026-12-16 23:52:15.152
+Test Case 'PatchesTests.testAScreenCarriesAtMostSixtyShortTexts' passed (0.007 seconds)
+Test Case 'PatchesTests.testAStrangeBlurIsLeftOutButTheTextStays' started at 2026-12-16 23:52:15.160
+Test Case 'PatchesTests.testAStrangeBlurIsLeftOutButTheTextStays' passed (0.0 seconds)
+Test Case 'PatchesTests.testColoursTravelAsTheAndroidNumbers' started at 2026-12-16 23:52:15.160
+Test Case 'PatchesTests.testColoursTravelAsTheAndroidNumbers' passed (0.0 seconds)
+Test Case 'PatchesTests.testNothingComesFromNothing' started at 2026-12-16 23:52:15.160
+Test Case 'PatchesTests.testNothingComesFromNothing' passed (0.0 seconds)
+Test Case 'PatchesTests.testStrangeBackgroundsAreLeftOut' started at 2026-12-16 23:52:15.160
+Test Case 'PatchesTests.testStrangeBackgroundsAreLeftOut' passed (0.0 seconds)
+Test Case 'PatchesTests.testTheBackgroundAndTheLetterColourTravelToo' started at 2026-12-16 23:52:15.160
+Test Case 'PatchesTests.testTheBackgroundAndTheLetterColourTravelToo' passed (0.0 seconds)
+Test Case 'PatchesTests.testTheBlurOfTheEnglishTravelsToo' started at 2026-12-16 23:52:15.160
+Test Case 'PatchesTests.testTheBlurOfTheEnglishTravelsToo' passed (0.0 seconds)
+Test Case 'PatchesTests.testTheBlurredFrameGoesWithTheSubtitle' started at 2026-12-16 23:52:15.161
+Test Case 'PatchesTests.testTheBlurredFrameGoesWithTheSubtitle' passed (0.0 seconds)
+Test Case 'PatchesTests.testTheEnglishStaysOnThePhone' started at 2026-12-16 23:52:15.161
+Test Case 'PatchesTests.testTheEnglishStaysOnThePhone' passed (0.0 seconds)
+Test Case 'PatchesTests.testTheScreenGoesToTheTelevisionForAWhile' started at 2026-12-16 23:52:15.161
+Test Case 'PatchesTests.testTheScreenGoesToTheTelevisionForAWhile' passed (0.0 seconds)
+Test Case 'PatchesTests.testTheTranslatedTextsReachTheTelevisionAsTheyWere' started at 2026-12-16 23:52:15.161
+Test Case 'PatchesTests.testTheTranslatedTextsReachTheTelevisionAsTheyWere' passed (0.0 seconds)
+Test Suite 'PatchesTests' passed at 2026-12-16 23:52:15.161
+	 Executed 12 tests, with 0 failures (0 unexpected) in 0.009 (0.009) seconds
+Test Suite 'PhoneEngineTests' started at 2026-12-16 23:52:15.161
+Test Case 'PhoneEngineTests.testALostTermIsTranslatedAgainWithoutProtection' started at 2026-12-16 23:52:15.161
+Test Case 'PhoneEngineTests.testALostTermIsTranslatedAgainWithoutProtection' passed (0.001 seconds)
+Test Case 'PhoneEngineTests.testAllCapsLineGoesInSentenceCase' started at 2026-12-16 23:52:15.162
+Test Case 'PhoneEngineTests.testAllCapsLineGoesInSentenceCase' passed (0.0 seconds)
+Test Case 'PhoneEngineTests.testKeptNameIsNotGivenToTheMachine' started at 2026-12-16 23:52:15.163
+Test Case 'PhoneEngineTests.testKeptNameIsNotGivenToTheMachine' passed (0.001 seconds)
+Test Case 'PhoneEngineTests.testMachineFailureGivesNull' started at 2026-12-16 23:52:15.164
+Test Case 'PhoneEngineTests.testMachineFailureGivesNull' passed (0.0 seconds)
+Test Case 'PhoneEngineTests.testShortSentenceGetsContext' started at 2026-12-16 23:52:15.164
+Test Case 'PhoneEngineTests.testShortSentenceGetsContext' passed (0.0 seconds)
+Test Case 'PhoneEngineTests.testSpeakerNameIsNotTranslated' started at 2026-12-16 23:52:15.164
+Test Case 'PhoneEngineTests.testSpeakerNameIsNotTranslated' passed (0.0 seconds)
+Test Case 'PhoneEngineTests.testTextsOfOneCallAreNotEachOthersContext' started at 2026-12-16 23:52:15.164
+Test Case 'PhoneEngineTests.testTextsOfOneCallAreNotEachOthersContext' passed (0.0 seconds)
+Test Case 'PhoneEngineTests.testTheNameIsTelefonSoItsAnswersAreKept' started at 2026-12-16 23:52:15.164
+Test Case 'PhoneEngineTests.testTheNameIsTelefonSoItsAnswersAreKept' passed (0.0 seconds)
+Test Case 'PhoneEngineTests.testTheSeparatorAnswerIsTakenOnlyWhenItIsClear' started at 2026-12-16 23:52:15.164
+Test Case 'PhoneEngineTests.testTheSeparatorAnswerIsTakenOnlyWhenItIsClear' passed (0.0 seconds)
+Test Suite 'PhoneEngineTests' passed at 2026-12-16 23:52:15.165
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.003 (0.003) seconds
+Test Suite 'PlaceTests' started at 2026-12-16 23:52:15.165
+Test Case 'PlaceTests.testAFixedPlaceDoesNotCareAboutTheEnglish' started at 2026-12-16 23:52:15.165
+Test Case 'PlaceTests.testAFixedPlaceDoesNotCareAboutTheEnglish' passed (0.1 seconds)
+Test Case 'PlaceTests.testAMoveShiftsIt' started at 2026-12-16 23:52:15.265
+Test Case 'PlaceTests.testAMoveShiftsIt' passed (0.0 seconds)
+Test Case 'PlaceTests.testAboveEndsBeforeTheEnglish' started at 2026-12-16 23:52:15.265
+Test Case 'PlaceTests.testAboveEndsBeforeTheEnglish' passed (0.0 seconds)
+Test Case 'PlaceTests.testAboveKeepsRoomForALongerSentence' started at 2026-12-16 23:52:15.265
+Test Case 'PlaceTests.testAboveKeepsRoomForALongerSentence' passed (0.0 seconds)
+Test Case 'PlaceTests.testBelowNeverCoversTheEnglishWhenThereIsNoRoom' started at 2026-12-16 23:52:15.265
+Test Case 'PlaceTests.testBelowNeverCoversTheEnglishWhenThereIsNoRoom' passed (0.0 seconds)
+Test Case 'PlaceTests.testBelowStandsRightUnderTheEnglish' started at 2026-12-16 23:52:15.265
+Test Case 'PlaceTests.testBelowStandsRightUnderTheEnglish' passed (0.0 seconds)
+Test Case 'PlaceTests.testEveryPlaceStaysOnTheScreen' started at 2026-12-16 23:52:15.265
+Test Case 'PlaceTests.testEveryPlaceStaysOnTheScreen' passed (0.0 seconds)
+Test Case 'PlaceTests.testWhatTheLaptopSendsIsChecked' started at 2026-12-16 23:52:15.265
+Test Case 'PlaceTests.testWhatTheLaptopSendsIsChecked' passed (0.0 seconds)
+Test Case 'PlaceTests.testWithoutAPlaceOfTheEnglishItStandsAtTheBottom' started at 2026-12-16 23:52:15.266
+Test Case 'PlaceTests.testWithoutAPlaceOfTheEnglishItStandsAtTheBottom' passed (0.0 seconds)
+Test Suite 'PlaceTests' passed at 2026-12-16 23:52:15.266
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.101 (0.101) seconds
+Test Suite 'PlacingTests' started at 2026-12-16 23:52:15.266
+Test Case 'PlacingTests.testAFixedPlaceStaysWhereItWasLeftWhereverTheEnglishIs' started at 2026-12-16 23:52:15.266
+Test Case 'PlacingTests.testAFixedPlaceStaysWhereItWasLeftWhereverTheEnglishIs' passed (0.0 seconds)
+Test Case 'PlacingTests.testALookTravelsToTheTelevision' started at 2026-12-16 23:52:15.266
+Test Case 'PlacingTests.testALookTravelsToTheTelevision' passed (0.0 seconds)
+Test Case 'PlacingTests.testASenderWithoutALookLeavesTheTelevisionItsOwn' started at 2026-12-16 23:52:15.266
+Test Case 'PlacingTests.testASenderWithoutALookLeavesTheTelevisionItsOwn' passed (0.0 seconds)
+Test Case 'PlacingTests.testAStrangeColourIsIgnored' started at 2026-12-16 23:52:15.266
+Test Case 'PlacingTests.testAStrangeColourIsIgnored' passed (0.0 seconds)
+Test Case 'PlacingTests.testAStrangeLookIsIgnored' started at 2026-12-16 23:52:15.266
+Test Case 'PlacingTests.testAStrangeLookIsIgnored' passed (0.0 seconds)
+Test Case 'PlacingTests.testDraggedOverTheEnglishItGoesAboveIt' started at 2026-12-16 23:52:15.266
+Test Case 'PlacingTests.testDraggedOverTheEnglishItGoesAboveIt' passed (0.0 seconds)
+Test Case 'PlacingTests.testDraggedUnderTheEnglishItStaysThatFarUnderIt' started at 2026-12-16 23:52:15.266
+Test Case 'PlacingTests.testDraggedUnderTheEnglishItStaysThatFarUnderIt' passed (0.0 seconds)
+Test Case 'PlacingTests.testFollowingNeverCoversTheEnglish' started at 2026-12-16 23:52:15.266
+Test Case 'PlacingTests.testFollowingNeverCoversTheEnglish' passed (0.0 seconds)
+Test Case 'PlacingTests.testFollowingStaysOnTheScreen' started at 2026-12-16 23:52:15.266
+Test Case 'PlacingTests.testFollowingStaysOnTheScreen' passed (0.0 seconds)
+Test Case 'PlacingTests.testTheArrowsCarryTheTurkishOverTheEnglish' started at 2026-12-16 23:52:15.267
+Test Case 'PlacingTests.testTheArrowsCarryTheTurkishOverTheEnglish' passed (0.0 seconds)
+Test Case 'PlacingTests.testTheArrowsMoveAFixedPlaceStepByStep' started at 2026-12-16 23:52:15.267
+Test Case 'PlacingTests.testTheArrowsMoveAFixedPlaceStepByStep' passed (0.0 seconds)
+Test Case 'PlacingTests.testTheColoursTravelToTheTelevision' started at 2026-12-16 23:52:15.267
+Test Case 'PlacingTests.testTheColoursTravelToTheTelevision' passed (0.0 seconds)
+Test Case 'PlacingTests.testTheOldTopAndBottomChoicesBecomeFixedPlaces' started at 2026-12-16 23:52:15.267
+Test Case 'PlacingTests.testTheOldTopAndBottomChoicesBecomeFixedPlaces' passed (0.0 seconds)
+Test Case 'PlacingTests.testTheRowSaysWhereAndHowBig' started at 2026-12-16 23:52:15.267
+Test Case 'PlacingTests.testTheRowSaysWhereAndHowBig' passed (0.0 seconds)
+Test Case 'PlacingTests.testTheSizeStaysBetweenSmallAndHuge' started at 2026-12-16 23:52:15.267
+Test Case 'PlacingTests.testTheSizeStaysBetweenSmallAndHuge' passed (0.0 seconds)
+Test Case 'PlacingTests.testTheTelevisionGetsThePlaceAndTheLookWithTheLine' started at 2026-12-16 23:52:15.267
+Test Case 'PlacingTests.testTheTelevisionGetsThePlaceAndTheLookWithTheLine' passed (0.0 seconds)
+Test Case 'PlacingTests.testWithoutAChoiceTheLineStandsUnderTheEnglish' started at 2026-12-16 23:52:15.268
+Test Case 'PlacingTests.testWithoutAChoiceTheLineStandsUnderTheEnglish' passed (0.1 seconds)
+Test Suite 'PlacingTests' passed at 2026-12-16 23:52:15.368
+	 Executed 17 tests, with 0 failures (0 unexpected) in 0.102 (0.102) seconds
+Test Suite 'PlayStatusTests' started at 2026-12-16 23:52:15.368
+Test Case 'PlayStatusTests.testConnectingLine' started at 2026-12-16 23:52:15.368
+Test Case 'PlayStatusTests.testConnectingLine' passed (0.0 seconds)
+Test Case 'PlayStatusTests.testStoppedLineSaysWhatToDo' started at 2026-12-16 23:52:15.368
+Test Case 'PlayStatusTests.testStoppedLineSaysWhatToDo' passed (0.0 seconds)
+Test Case 'PlayStatusTests.testStreamingLine' started at 2026-12-16 23:52:15.368
+Test Case 'PlayStatusTests.testStreamingLine' passed (0.0 seconds)
+Test Case 'PlayStatusTests.testTelevisionPartFollows' started at 2026-12-16 23:52:15.368
+Test Case 'PlayStatusTests.testTelevisionPartFollows' passed (0.0 seconds)
+Test Case 'PlayStatusTests.testWaitingLineSaysWhyAndWhen' started at 2026-12-16 23:52:15.368
+Test Case 'PlayStatusTests.testWaitingLineSaysWhyAndWhen' passed (0.0 seconds)
+Test Case 'PlayStatusTests.testWaitingSecondsAreRoundedUp' started at 2026-12-16 23:52:15.369
+Test Case 'PlayStatusTests.testWaitingSecondsAreRoundedUp' passed (0.0 seconds)
+Test Suite 'PlayStatusTests' passed at 2026-12-16 23:52:15.369
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'PracticeRoundTests' started at 2026-12-16 23:52:15.369
+Test Case 'PracticeRoundTests.testARoundIsFiveExercises' started at 2026-12-16 23:52:15.369
+Test Case 'PracticeRoundTests.testARoundIsFiveExercises' passed (0.0 seconds)
+Test Case 'PracticeRoundTests.testOneMoreRoundStartsFromTheFirst' started at 2026-12-16 23:52:15.369
+Test Case 'PracticeRoundTests.testOneMoreRoundStartsFromTheFirst' passed (0.0 seconds)
+Test Case 'PracticeRoundTests.testPracticeSaysTheRoundAndTheWordsLearned' started at 2026-12-16 23:52:15.369
+Test Case 'PracticeRoundTests.testPracticeSaysTheRoundAndTheWordsLearned' passed (0.0 seconds)
+Test Case 'PracticeRoundTests.testRightAnswersAfterTheEndAreNotCounted' started at 2026-12-16 23:52:15.369
+Test Case 'PracticeRoundTests.testRightAnswersAfterTheEndAreNotCounted' passed (0.0 seconds)
+Test Case 'PracticeRoundTests.testTheCounterNeverGoesPastTheEnd' started at 2026-12-16 23:52:15.369
+Test Case 'PracticeRoundTests.testTheCounterNeverGoesPastTheEnd' passed (0.0 seconds)
+Test Case 'PracticeRoundTests.testTheCounterShowsTheExerciseOnTheScreen' started at 2026-12-16 23:52:15.369
+Test Case 'PracticeRoundTests.testTheCounterShowsTheExerciseOnTheScreen' passed (0.0 seconds)
+Test Case 'PracticeRoundTests.testTheTeacherIsSaidWithWhatLeavesThePhone' started at 2026-12-16 23:52:15.369
+Test Case 'PracticeRoundTests.testTheTeacherIsSaidWithWhatLeavesThePhone' passed (0.0 seconds)
+Test Suite 'PracticeRoundTests' passed at 2026-12-16 23:52:15.369
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.0 (0.0) seconds
+Test Suite 'PsnTests' started at 2026-12-16 23:52:15.369
+Test Case 'PsnTests.testAuthorizeUrlAsksSonyToComeBackToTheRedirect' started at 2026-12-16 23:52:15.369
+Test Case 'PsnTests.testAuthorizeUrlAsksSonyToComeBackToTheRedirect' passed (0.0 seconds)
+Test Case 'PsnTests.testBase64AccountIdAcceptsEightBytesAndTrimsWhitespace' started at 2026-12-16 23:52:15.369
+Test Case 'PsnTests.testBase64AccountIdAcceptsEightBytesAndTrimsWhitespace' passed (0.0 seconds)
+Test Case 'PsnTests.testBase64AccountIdRoundTripsWithDecimalUserId' started at 2026-12-16 23:52:15.370
+Test Case 'PsnTests.testBase64AccountIdRoundTripsWithDecimalUserId' passed (0.0 seconds)
+Test Case 'PsnTests.testInvalidBase64AccountIdIsRejected' started at 2026-12-16 23:52:15.370
+Test Case 'PsnTests.testInvalidBase64AccountIdIsRejected' passed (0.0 seconds)
+Test Case 'PsnTests.testRedirectCodeIsTaken' started at 2026-12-16 23:52:15.370
+Test Case 'PsnTests.testRedirectCodeIsTaken' passed (0.0 seconds)
+Test Suite 'PsnTests' passed at 2026-12-16 23:52:15.370
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'RecentLinesTests' started at 2026-12-16 23:52:15.370
+Test Case 'RecentLinesTests.testTheLineBeforeIsTheContextUntilItIsOld' started at 2026-12-16 23:52:15.370
+Test Case 'RecentLinesTests.testTheLineBeforeIsTheContextUntilItIsOld' passed (0.0 seconds)
+Test Suite 'RecentLinesTests' passed at 2026-12-16 23:52:15.370
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.0 (0.0) seconds
+Test Suite 'ScreenMemoryTests' started at 2026-12-16 23:52:15.370
+Test Case 'ScreenMemoryTests.testAFewChangedPlacesMakeAnotherScreen' started at 2026-12-16 23:52:15.370
+Test Case 'ScreenMemoryTests.testAFewChangedPlacesMakeAnotherScreen' passed (0.001 seconds)
+Test Case 'ScreenMemoryTests.testAKnownScreenComesBackAtOnce' started at 2026-12-16 23:52:15.371
+Test Case 'ScreenMemoryTests.testAKnownScreenComesBackAtOnce' passed (0.001 seconds)
+Test Case 'ScreenMemoryTests.testALittleNoiseIsStillTheSameScreen' started at 2026-12-16 23:52:15.373
+Test Case 'ScreenMemoryTests.testALittleNoiseIsStillTheSameScreen' passed (0.001 seconds)
+Test Case 'ScreenMemoryTests.testAScreenWithoutTextsIsNotKept' started at 2026-12-16 23:52:15.374
+Test Case 'ScreenMemoryTests.testAScreenWithoutTextsIsNotKept' passed (0.101 seconds)
+Test Case 'ScreenMemoryTests.testAnotherScreenIsNotMistaken' started at 2026-12-16 23:52:15.475
+Test Case 'ScreenMemoryTests.testAnotherScreenIsNotMistaken' passed (0.001 seconds)
+Test Case 'ScreenMemoryTests.testClearingForgetsEverything' started at 2026-12-16 23:52:15.475
+Test Case 'ScreenMemoryTests.testClearingForgetsEverything' passed (0.102 seconds)
+Test Case 'ScreenMemoryTests.testEachGameHasItsOwnPlainFileName' started at 2026-12-16 23:52:15.578
+Test Case 'ScreenMemoryTests.testEachGameHasItsOwnPlainFileName' passed (0.0 seconds)
+Test Case 'ScreenMemoryTests.testTheLongestUnusedScreenGoesFirst' started at 2026-12-16 23:52:15.578
+Test Case 'ScreenMemoryTests.testTheLongestUnusedScreenGoesFirst' passed (0.002 seconds)
+Test Case 'ScreenMemoryTests.testTheMemoryStaysBetweenTwoStarts' started at 2026-12-16 23:52:15.581
+Test Case 'ScreenMemoryTests.testTheMemoryStaysBetweenTwoStarts' passed (0.002 seconds)
+Test Case 'ScreenMemoryTests.testTheSameScreenAgainIsReplaced' started at 2026-12-16 23:52:15.582
+Test Case 'ScreenMemoryTests.testTheSameScreenAgainIsReplaced' passed (0.001 seconds)
+Test Suite 'ScreenMemoryTests' passed at 2026-12-16 23:52:15.584
+	 Executed 10 tests, with 0 failures (0 unexpected) in 0.213 (0.213) seconds
+Test Suite 'SentencesTests' started at 2026-12-16 23:52:15.584
+Test Case 'SentencesTests.testALabelAndADashStayOutOfTheTranslation' started at 2026-12-16 23:52:15.584
+Test Case 'SentencesTests.testALabelAndADashStayOutOfTheTranslation' passed (0.0 seconds)
+Test Case 'SentencesTests.testAReplyBelowIsItsOwnTalk' started at 2026-12-16 23:52:15.584
+Test Case 'SentencesTests.testAReplyBelowIsItsOwnTalk' passed (0.0 seconds)
+Test Case 'SentencesTests.testAbbreviationsAndSmallLettersDoNotEndASentence' started at 2026-12-16 23:52:15.584
+Test Case 'SentencesTests.testAbbreviationsAndSmallLettersDoNotEndASentence' passed (0.0 seconds)
+Test Case 'SentencesTests.testAllCapitalsBecomeSentenceCaseButNamesStayCapital' started at 2026-12-16 23:52:15.584
+Test Case 'SentencesTests.testAllCapitalsBecomeSentenceCaseButNamesStayCapital' passed (0.0 seconds)
+Test Case 'SentencesTests.testSentencesAreSplitAtTheirEnds' started at 2026-12-16 23:52:15.584
+Test Case 'SentencesTests.testSentencesAreSplitAtTheirEnds' passed (0.0 seconds)
+Test Suite 'SentencesTests' passed at 2026-12-16 23:52:15.584
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'SpeakerNameGuardTests' started at 2026-12-16 23:52:15.584
+Test Case 'SpeakerNameGuardTests.testLearnedSpeakerNameIsKeptInsideSentences' started at 2026-12-16 23:52:15.584
+Test Case 'SpeakerNameGuardTests.testLearnedSpeakerNameIsKeptInsideSentences' passed (0.003 seconds)
+Test Case 'SpeakerNameGuardTests.testSpeakerNamesAreKeptOnlyWhenWrittenAsNames' started at 2026-12-16 23:52:15.587
+Test Case 'SpeakerNameGuardTests.testSpeakerNamesAreKeptOnlyWhenWrittenAsNames' passed (0.0 seconds)
+Test Suite 'SpeakerNameGuardTests' passed at 2026-12-16 23:52:15.587
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.003 (0.003) seconds
+Test Suite 'TalkColorsTests' started at 2026-12-16 23:52:15.587
+Test Case 'TalkColorsTests.testAnUnknownColourFallsBackToTheUsualOne' started at 2026-12-16 23:52:15.587
+Test Case 'TalkColorsTests.testAnUnknownColourFallsBackToTheUsualOne' passed (0.0 seconds)
+Test Case 'TalkColorsTests.testBlurIsABackgroundWithABoxForWhenThereIsNoPicture' started at 2026-12-16 23:52:15.587
+Test Case 'TalkColorsTests.testBlurIsABackgroundWithABoxForWhenThereIsNoPicture' passed (0.0 seconds)
+Test Case 'TalkColorsTests.testEveryBoxButNoneIsSeeThroughALittle' started at 2026-12-16 23:52:15.587
+Test Case 'TalkColorsTests.testEveryBoxButNoneIsSeeThroughALittle' passed (0.0 seconds)
+Test Case 'TalkColorsTests.testEveryChoiceHasItsOwnSolidColour' started at 2026-12-16 23:52:15.588
+Test Case 'TalkColorsTests.testEveryChoiceHasItsOwnSolidColour' passed (0.0 seconds)
+Test Case 'TalkColorsTests.testNoneLeavesTheLettersWithoutABox' started at 2026-12-16 23:52:15.588
+Test Case 'TalkColorsTests.testNoneLeavesTheLettersWithoutABox' passed (0.0 seconds)
+Test Case 'TalkColorsTests.testOnlyKnownKeysAreTaken' started at 2026-12-16 23:52:15.588
+Test Case 'TalkColorsTests.testOnlyKnownKeysAreTaken' passed (0.0 seconds)
+Test Case 'TalkColorsTests.testTheBackgroundRowJoinsTheBoxAndTheNotebookPaper' started at 2026-12-16 23:52:15.588
+Test Case 'TalkColorsTests.testTheBackgroundRowJoinsTheBoxAndTheNotebookPaper' passed (0.0 seconds)
+Test Case 'TalkColorsTests.testTheLabelsAreShortAndTurkish' started at 2026-12-16 23:52:15.588
+Test Case 'TalkColorsTests.testTheLabelsAreShortAndTurkish' passed (0.0 seconds)
+Test Case 'TalkColorsTests.testTheUsualColoursStayAsTheyWere' started at 2026-12-16 23:52:15.588
+Test Case 'TalkColorsTests.testTheUsualColoursStayAsTheyWere' passed (0.0 seconds)
+Test Suite 'TalkColorsTests' passed at 2026-12-16 23:52:15.588
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'TalkContextTests' started at 2026-12-16 23:52:15.588
+Test Case 'TalkContextTests.testALineSaidAgainIsKeptOnce' started at 2026-12-16 23:52:15.588
+Test Case 'TalkContextTests.testALineSaidAgainIsKeptOnce' passed (0.0 seconds)
+Test Case 'TalkContextTests.testALineThatGrewReplacesItsBeginning' started at 2026-12-16 23:52:15.588
+Test Case 'TalkContextTests.testALineThatGrewReplacesItsBeginning' passed (0.0 seconds)
+Test Case 'TalkContextTests.testAnotherGameStartsWithoutContext' started at 2026-12-16 23:52:15.588
+Test Case 'TalkContextTests.testAnotherGameStartsWithoutContext' passed (0.0 seconds)
+Test Case 'TalkContextTests.testNoiseAndSingleWordsAreNotContext' started at 2026-12-16 23:52:15.589
+Test Case 'TalkContextTests.testNoiseAndSingleWordsAreNotContext' passed (0.0 seconds)
+Test Case 'TalkContextTests.testOnlyTheNewestLinesAreKept' started at 2026-12-16 23:52:15.589
+Test Case 'TalkContextTests.testOnlyTheNewestLinesAreKept' passed (0.0 seconds)
+Test Case 'TalkContextTests.testTheGeminiRequestCarriesTheContext' started at 2026-12-16 23:52:15.589
+Test Case 'TalkContextTests.testTheGeminiRequestCarriesTheContext' passed (0.0 seconds)
+Test Case 'TalkContextTests.testTheLineBeingTranslatedIsNotItsOwnContext' started at 2026-12-16 23:52:15.589
+Test Case 'TalkContextTests.testTheLineBeingTranslatedIsNotItsOwnContext' passed (0.0 seconds)
+Test Case 'TalkContextTests.testTheQuestionNamesTheContextAndTheTextsApart' started at 2026-12-16 23:52:15.589
+Test Case 'TalkContextTests.testTheQuestionNamesTheContextAndTheTextsApart' passed (0.0 seconds)
+Test Case 'TalkContextTests.testTheRulesSayTheContextIsNotTranslated' started at 2026-12-16 23:52:15.589
+Test Case 'TalkContextTests.testTheRulesSayTheContextIsNotTranslated' passed (0.0 seconds)
+Test Suite 'TalkContextTests' passed at 2026-12-16 23:52:15.590
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.002 (0.002) seconds
+Test Suite 'TalkTrackerTests' started at 2026-12-16 23:52:15.590
+Test Case 'TalkTrackerTests.testANewTextEndsTheOldOne' started at 2026-12-16 23:52:15.590
+Test Case 'TalkTrackerTests.testANewTextEndsTheOldOne' passed (0.001 seconds)
+Test Case 'TalkTrackerTests.testASlowDeviceTakesAWholeSentenceAtTheFirstLook' started at 2026-12-16 23:52:15.590
+Test Case 'TalkTrackerTests.testASlowDeviceTakesAWholeSentenceAtTheFirstLook' passed (0.0 seconds)
+Test Case 'TalkTrackerTests.testATextIsTakenWhenItStandsStill' started at 2026-12-16 23:52:15.591
+Test Case 'TalkTrackerTests.testATextIsTakenWhenItStandsStill' passed (0.0 seconds)
+Test Case 'TalkTrackerTests.testATextThatGrewIsTheSameTalkWithMoreWords' started at 2026-12-16 23:52:15.591
+Test Case 'TalkTrackerTests.testATextThatGrewIsTheSameTalkWithMoreWords' passed (0.001 seconds)
+Test Case 'TalkTrackerTests.testFinishedSentenceGoesOutOnFirstLook' started at 2026-12-16 23:52:15.592
+Test Case 'TalkTrackerTests.testFinishedSentenceGoesOutOnFirstLook' passed (0.0 seconds)
+Test Case 'TalkTrackerTests.testFlickeringHudDoesNotSpam' started at 2026-12-16 23:52:15.592
+Test Case 'TalkTrackerTests.testFlickeringHudDoesNotSpam' passed (0.003 seconds)
+Test Case 'TalkTrackerTests.testFlickeringMarkDoesNotSpam' started at 2026-12-16 23:52:15.595
+Test Case 'TalkTrackerTests.testFlickeringMarkDoesNotSpam' passed (0.002 seconds)
+Test Case 'TalkTrackerTests.testItIsTakenOnlyOnce' started at 2026-12-16 23:52:15.598
+Test Case 'TalkTrackerTests.testItIsTakenOnlyOnce' passed (0.0 seconds)
+Test Case 'TalkTrackerTests.testMeaningChangingRereadIsANewTalk' started at 2026-12-16 23:52:15.598
+Test Case 'TalkTrackerTests.testMeaningChangingRereadIsANewTalk' passed (0.0 seconds)
+Test Case 'TalkTrackerTests.testOneMissedReadingIsForgiven' started at 2026-12-16 23:52:15.598
+Test Case 'TalkTrackerTests.testOneMissedReadingIsForgiven' passed (0.0 seconds)
+Test Case 'TalkTrackerTests.testOurOwnTurkishIsNotReadBack' started at 2026-12-16 23:52:15.599
+Test Case 'TalkTrackerTests.testOurOwnTurkishIsNotReadBack' passed (0.0 seconds)
+Test Case 'TalkTrackerTests.testOurOwnTurkishOfAMomentAgoIsNotReadBackEither' started at 2026-12-16 23:52:15.599
+Test Case 'TalkTrackerTests.testOurOwnTurkishOfAMomentAgoIsNotReadBackEither' passed (0.0 seconds)
+Test Case 'TalkTrackerTests.testSpellingNoiseIsNotANewTalk' started at 2026-12-16 23:52:15.599
+Test Case 'TalkTrackerTests.testSpellingNoiseIsNotANewTalk' passed (0.0 seconds)
+Test Case 'TalkTrackerTests.testTheOldTalkEndsWhenTheMeaningChanged' started at 2026-12-16 23:52:15.599
+Test Case 'TalkTrackerTests.testTheOldTalkEndsWhenTheMeaningChanged' passed (0.0 seconds)
+Test Case 'TalkTrackerTests.testTheSameSentenceLaterIsANewTalk' started at 2026-12-16 23:52:15.600
+Test Case 'TalkTrackerTests.testTheSameSentenceLaterIsANewTalk' passed (0.0 seconds)
+Test Case 'TalkTrackerTests.testTwoSpeakersWithOverlappingWordsAreBothTranslated' started at 2026-12-16 23:52:15.600
+Test Case 'TalkTrackerTests.testTwoSpeakersWithOverlappingWordsAreBothTranslated' passed (0.008 seconds)
+Test Case 'TalkTrackerTests.testUnfinishedLineWaitsForSecondLook' started at 2026-12-16 23:52:15.608
+Test Case 'TalkTrackerTests.testUnfinishedLineWaitsForSecondLook' passed (0.0 seconds)
+Test Suite 'TalkTrackerTests' passed at 2026-12-16 23:52:15.608
+	 Executed 17 tests, with 0 failures (0 unexpected) in 0.018 (0.018) seconds
+Test Suite 'TeachQueueTests' started at 2026-12-16 23:52:15.608
+Test Case 'TeachQueueTests.testAFailurePausesTheTeacherAndItsLinesCanBeAskedAgain' started at 2026-12-16 23:52:15.608
+Test Case 'TeachQueueTests.testAFailurePausesTheTeacherAndItsLinesCanBeAskedAgain' passed (0.0 seconds)
+Test Case 'TeachQueueTests.testALineIsAskedOnce' started at 2026-12-16 23:52:15.608
+Test Case 'TeachQueueTests.testALineIsAskedOnce' passed (0.0 seconds)
+Test Case 'TeachQueueTests.testALineWantedAgainMovesFirst' started at 2026-12-16 23:52:15.608
+Test Case 'TeachQueueTests.testALineWantedAgainMovesFirst' passed (0.0 seconds)
+Test Case 'TeachQueueTests.testARefusalForTooManyQuestionsPausesLonger' started at 2026-12-16 23:52:15.608
+Test Case 'TeachQueueTests.testARefusalForTooManyQuestionsPausesLonger' passed (0.0 seconds)
+Test Case 'TeachQueueTests.testTheLinesWantedLastGoFirst' started at 2026-12-16 23:52:15.608
+Test Case 'TeachQueueTests.testTheLinesWantedLastGoFirst' passed (0.0 seconds)
+Test Case 'TeachQueueTests.testTheTeacherWaitsLongerWhileTheGameIsBeingRead' started at 2026-12-16 23:52:15.609
+Test Case 'TeachQueueTests.testTheTeacherWaitsLongerWhileTheGameIsBeingRead' passed (0.0 seconds)
+Test Suite 'TeachQueueTests' passed at 2026-12-16 23:52:15.609
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'TeacherTests' started at 2026-12-16 23:52:15.609
+Test Case 'TeacherTests.testABrokenItemIsSkippedAndTheOthersKept' started at 2026-12-16 23:52:15.609
+Test Case 'TeacherTests.testABrokenItemIsSkippedAndTheOthersKept' passed (0.0 seconds)
+Test Case 'TeacherTests.testAWordWithoutTurkishGetsAnEmptyMeaning' started at 2026-12-16 23:52:15.609
+Test Case 'TeacherTests.testAWordWithoutTurkishGetsAnEmptyMeaning' passed (0.0 seconds)
+Test Case 'TeacherTests.testAnAnswerForOtherLinesIsRefused' started at 2026-12-16 23:52:15.609
+Test Case 'TeacherTests.testAnAnswerForOtherLinesIsRefused' passed (0.0 seconds)
+Test Case 'TeacherTests.testAnAnswerThatIsNoListIsRefused' started at 2026-12-16 23:52:15.609
+Test Case 'TeacherTests.testAnAnswerThatIsNoListIsRefused' passed (0.0 seconds)
+Test Case 'TeacherTests.testAnUnknownKindIsLeftEmpty' started at 2026-12-16 23:52:15.609
+Test Case 'TeacherTests.testAnUnknownKindIsLeftEmpty' passed (0.0 seconds)
+Test Case 'TeacherTests.testGeminisWholeAnswerIsRead' started at 2026-12-16 23:52:15.609
+Test Case 'TeacherTests.testGeminisWholeAnswerIsRead' passed (0.0 seconds)
+Test Case 'TeacherTests.testTheAnswerGivesEachLineItsTurkishAndEachWordItsSense' started at 2026-12-16 23:52:15.610
+Test Case 'TeacherTests.testTheAnswerGivesEachLineItsTurkishAndEachWordItsSense' passed (0.0 seconds)
+Test Case 'TeacherTests.testTheQuestionCarriesEachLineWithItsWords' started at 2026-12-16 23:52:15.610
+Test Case 'TeacherTests.testTheQuestionCarriesEachLineWithItsWords' passed (0.0 seconds)
+Test Case 'TeacherTests.testTheRulesAskForTheMeaningInTheLineNotTheFirstOneOfTheDictionary' started at 2026-12-16 23:52:15.610
+Test Case 'TeacherTests.testTheRulesAskForTheMeaningInTheLineNotTheFirstOneOfTheDictionary' passed (0.0 seconds)
+Test Case 'TeacherTests.testWordsNotAskedAreLeftOutAndAskedOnesFoundInAnyCase' started at 2026-12-16 23:52:15.611
+Test Case 'TeacherTests.testWordsNotAskedAreLeftOutAndAskedOnesFoundInAnyCase' passed (0.0 seconds)
+Test Suite 'TeacherTests' passed at 2026-12-16 23:52:15.611
+	 Executed 10 tests, with 0 failures (0 unexpected) in 0.002 (0.002) seconds
+Test Suite 'TeacherTextTests' started at 2026-12-16 23:52:15.611
+Test Case 'TeacherTextTests.testATaughtWordTellsItsBaseKindMeaningAndNote' started at 2026-12-16 23:52:15.611
+Test Case 'TeacherTextTests.testATaughtWordTellsItsBaseKindMeaningAndNote' passed (0.0 seconds)
+Test Case 'TeacherTextTests.testAWordFromThePhoneSaysWhereItsMeaningCameFrom' started at 2026-12-16 23:52:15.611
+Test Case 'TeacherTextTests.testAWordFromThePhoneSaysWhereItsMeaningCameFrom' passed (0.0 seconds)
+Test Case 'TeacherTextTests.testAWordThatIsItsOwnBaseTellsOnlyItsKindAndMeaning' started at 2026-12-16 23:52:15.611
+Test Case 'TeacherTextTests.testAWordThatIsItsOwnBaseTellsOnlyItsKindAndMeaning' passed (0.0 seconds)
+Test Case 'TeacherTextTests.testAWordWithoutMeaningSaysSo' started at 2026-12-16 23:52:15.611
+Test Case 'TeacherTextTests.testAWordWithoutMeaningSaysSo' passed (0.0 seconds)
+Test Case 'TeacherTextTests.testTheReaderSaysWhereItsMeaningsComeFrom' started at 2026-12-16 23:52:15.611
+Test Case 'TeacherTextTests.testTheReaderSaysWhereItsMeaningsComeFrom' passed (0.0 seconds)
+Test Case 'TeacherTextTests.testTheTeacherSaysWhatItDoesAndWhatLeavesThePhone' started at 2026-12-16 23:52:15.611
+Test Case 'TeacherTextTests.testTheTeacherSaysWhatItDoesAndWhatLeavesThePhone' passed (0.0 seconds)
+Test Suite 'TeacherTextTests' passed at 2026-12-16 23:52:15.611
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.0 (0.0) seconds
+Test Suite 'TermProtectorTests' started at 2026-12-16 23:52:15.611
+Test Case 'TermProtectorTests.testAPackTermGoesInItsTurkish' started at 2026-12-16 23:52:15.611
+Test Case 'TermProtectorTests.testAPackTermGoesInItsTurkish' passed (0.001 seconds)
+Test Case 'TermProtectorTests.testAPlaceholderAlreadyInTheTextIsNotUsed' started at 2026-12-16 23:52:15.612
+Test Case 'TermProtectorTests.testAPlaceholderAlreadyInTheTextIsNotUsed' passed (0.0 seconds)
+Test Case 'TermProtectorTests.testLostPlaceholderGivesNull' started at 2026-12-16 23:52:15.612
+Test Case 'TermProtectorTests.testLostPlaceholderGivesNull' passed (0.002 seconds)
+Test Case 'TermProtectorTests.testProtectedTermComesBack' started at 2026-12-16 23:52:15.614
+Test Case 'TermProtectorTests.testProtectedTermComesBack' passed (0.001 seconds)
+Test Case 'TermProtectorTests.testTheSuffixIsMadeAgainForTheRealName' started at 2026-12-16 23:52:15.616
+Test Case 'TermProtectorTests.testTheSuffixIsMadeAgainForTheRealName' passed (0.001 seconds)
+Test Suite 'TermProtectorTests' passed at 2026-12-16 23:52:15.617
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.005 (0.005) seconds
+Test Suite 'TranslatorTests' started at 2026-12-16 23:52:15.617
+Test Case 'TranslatorTests.testAnAnswerThatIsStillEnglishIsNone' started at 2026-12-16 23:52:15.617
+Test Case 'TranslatorTests.testAnAnswerThatIsStillEnglishIsNone' passed (0.0 seconds)
+Test Case 'TranslatorTests.testAnEngineThatFailedRestsForAWhile' started at 2026-12-16 23:52:15.617
+Test Case 'TranslatorTests.testAnEngineThatFailedRestsForAWhile' passed (0.101 seconds)
+Test Case 'TranslatorTests.testTheBestEngineThatAnswersIsTaken' started at 2026-12-16 23:52:15.718
+Test Case 'TranslatorTests.testTheBestEngineThatAnswersIsTaken' passed (0.0 seconds)
+Test Case 'TranslatorTests.testTheCacheNeedsNoEngine' started at 2026-12-16 23:52:15.718
+Test Case 'TranslatorTests.testTheCacheNeedsNoEngine' passed (0.0 seconds)
+Test Case 'TranslatorTests.testTheEngineOrderFallsBackToThePhone' started at 2026-12-16 23:52:15.718
+Test Case 'TranslatorTests.testTheEngineOrderFallsBackToThePhone' passed (0.0 seconds)
+Test Case 'TranslatorTests.testTheRoughDeviceAnswerIsNotKeptForever' started at 2026-12-16 23:52:15.718
+Test Case 'TranslatorTests.testTheRoughDeviceAnswerIsNotKeptForever' passed (0.0 seconds)
+Test Case 'TranslatorTests.testTheSpeakerIsNotTranslated' started at 2026-12-16 23:52:15.718
+Test Case 'TranslatorTests.testTheSpeakerIsNotTranslated' passed (0.0 seconds)
+Test Suite 'TranslatorTests' passed at 2026-12-16 23:52:15.718
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.101 (0.101) seconds
+Test Suite 'TurkishSuffixTests' started at 2026-12-16 23:52:15.718
+Test Case 'TurkishSuffixTests.testACommonNounIsJoinedAndSoftened' started at 2026-12-16 23:52:15.718
+Test Case 'TurkishSuffixTests.testACommonNounIsJoinedAndSoftened' passed (0.0 seconds)
+Test Case 'TurkishSuffixTests.testAVoicelessEndHardensTheD' started at 2026-12-16 23:52:15.718
+Test Case 'TurkishSuffixTests.testAVoicelessEndHardensTheD' passed (0.0 seconds)
+Test Case 'TurkishSuffixTests.testAVowelEndGetsItsBufferLetter' started at 2026-12-16 23:52:15.718
+Test Case 'TurkishSuffixTests.testAVowelEndGetsItsBufferLetter' passed (0.0 seconds)
+Test Case 'TurkishSuffixTests.testSuffixFollowsTheName' started at 2026-12-16 23:52:15.719
+Test Case 'TurkishSuffixTests.testSuffixFollowsTheName' passed (0.0 seconds)
+Test Suite 'TurkishSuffixTests' passed at 2026-12-16 23:52:15.719
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.0 (0.0) seconds
+Test Suite 'TvAddressTests' started at 2026-12-16 23:52:15.719
+Test Case 'TvAddressTests.testNonsenseIsNoAddress' started at 2026-12-16 23:52:15.719
+Test Case 'TvAddressTests.testNonsenseIsNoAddress' passed (0.0 seconds)
+Test Case 'TvAddressTests.testTheTypedAddressGetsTheUsualPort' started at 2026-12-16 23:52:15.719
+Test Case 'TvAddressTests.testTheTypedAddressGetsTheUsualPort' passed (0.001 seconds)
+Test Suite 'TvAddressTests' passed at 2026-12-16 23:52:15.720
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'TvLeaseTests' started at 2026-12-16 23:52:15.720
+Test Case 'TvLeaseTests.testALostLineStaysAtMostASecondAndBearsTwoLostRenewals' started at 2026-12-16 23:52:15.720
+Test Case 'TvLeaseTests.testALostLineStaysAtMostASecondAndBearsTwoLostRenewals' passed (0.0 seconds)
+Test Case 'TvLeaseTests.testAStampCarriesTheSenderTheOrderAndTheLease' started at 2026-12-16 23:52:15.720
+Test Case 'TvLeaseTests.testAStampCarriesTheSenderTheOrderAndTheLease' passed (0.0 seconds)
+Test Case 'TvLeaseTests.testTheRunsSenderGoesOnWithOneOrder' started at 2026-12-16 23:52:15.720
+Test Case 'TvLeaseTests.testTheRunsSenderGoesOnWithOneOrder' passed (0.0 seconds)
+Test Case 'TvLeaseTests.testTwoStampsAreTwoSenders' started at 2026-12-16 23:52:15.720
+Test Case 'TvLeaseTests.testTwoStampsAreTwoSenders' passed (0.0 seconds)
+Test Suite 'TvLeaseTests' passed at 2026-12-16 23:52:15.720
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.0 (0.0) seconds
+Test Suite 'debug.xctest' passed at 2026-12-16 23:52:15.720
+	 Executed 398 tests, with 0 failures (0 unexpected) in 1.832 (1.832) seconds
+Test Suite 'All tests' passed at 2026-12-16 23:52:15.720
+	 Executed 398 tests, with 0 failures (0 unexpected) in 1.832 (1.832) seconds
+◇ Test run started.
+↳ Testing Library Version: 6.0.3 (18c42c19cac3faf)
+✔ Test run with 0 tests passed after 0.001 seconds.
