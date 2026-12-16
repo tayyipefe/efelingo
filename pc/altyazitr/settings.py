@@ -6,7 +6,7 @@ from pathlib import Path
 
 APP_NAME = "Efelingo"
 # the same number as the phone (versionName) and the iPhone (MARKETING_VERSION); raise all three with every handover
-VERSION = "2.8"
+VERSION = "2.9"
 APP_DIR = Path(os.environ.get("APPDATA", Path.home())) / "AltyaziTR"
 
 def version_label() -> str:
