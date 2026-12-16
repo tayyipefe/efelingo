@@ -1,4 +1,4 @@
-# Efelingo 2.6: inceleme için özet
+# Efelingo 2.7: inceleme için özet
 
 Bu belge, Efelingo'yu ilk kez görecek birinin (bir insanın ya da başka bir yapay zekânın) projeyi hızlıca anlaması ve eksikleri bulması için yazıldı. Kaynak kod: https://github.com/tayyipefe/efelingo (AGPL-3.0).
 
@@ -18,9 +18,9 @@ PS5'e hiçbir şey kurulmaz. Telefon, PS5'e ev ağından **Uzaktan Oynatma** (Re
 | **Android telefon** (ana uygulama) | PS5'e kendisi bağlanır, altyazıyı okur ve çevirir, Türkçeyi telefonda gösterir, istenirse TV'ye gönderir. Öğren bölümü burada. | APK (Android 8+, 64 bit). Play Store'da kapalı test aşamasında. |
 | **Android TV** | Türkçeyi oyunun üstünde, televizyonda gösterir. Çeviriyi telefondan ya da bilgisayardan alır. | APK. Play Store'da yok; kurulumu şimdilik zor (bkz. eksikler). |
 | **iPhone** | Android telefonla aynı özellikler (Apple'ın kendi yazı tanıma ve çevirisiyle). | IPA, Sideloadly ile. Ücretsiz Apple hesabıyla 7 günde bir yeniden kurulmalı. App Store'da yok. |
-| **Windows bilgisayar** | PS Remote Play penceresini okur, Türkçeyi ekranın üstünde gösterir, televizyona da gönderebilir. | Kurulum sihirbazı (`Efelingo-PC-Kurulum-2.6.exe`, yaklaşık 316 MB, kurulunca 1,1 GB). Yönetici izni istemez. |
+| **Windows bilgisayar** | PS Remote Play penceresini okur, Türkçeyi ekranın üstünde gösterir, televizyona da gönderebilir. | Kurulum sihirbazı (`Efelingo-PC-Kurulum-2.7.exe`, yaklaşık 316 MB, kurulunca 1,1 GB). Yönetici izni istemez. |
 
-Dört platformun sürüm numarası aynı: **2.6**.
+Dört platformun sürüm numarası aynı: **2.7**.
 
 ## Özellikler
 
