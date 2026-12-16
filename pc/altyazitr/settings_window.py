@@ -19,6 +19,7 @@ from .page_subtitle import SubtitlePage
 from .page_translation import TranslationPage
 from .page_tv import TvPage
 from .paper_book import Knob, Plan, Tab, Turn
+from .feedback import FeedbackBook
 from .records import Records
 from .saves import Saves
 from .settings import APP_NAME, Settings, version_label
@@ -42,7 +43,7 @@ class SettingsWindow(QWidget):
 
     def __init__(self, settings: Settings, book: Notebook, history: History, saves: Saves,
                  records: Records | None = None, learning: Learning | None = None, speaker: Speaker | None = None,
-                 memory: TranslationCache | None = None):
+                 memory: TranslationCache | None = None, feedback: FeedbackBook | None = None):
         super().__init__()
         self.settings, self.book, self.history = settings, book, history
         self.setWindowTitle(APP_NAME)
@@ -67,7 +68,7 @@ class SettingsWindow(QWidget):
         self.translation = TranslationPage(settings, memory)
         self.tv = TvPage(settings)
         self.saves = SavesPage(settings, saves)
-        self.check = CheckPage(records or Records())
+        self.check = CheckPage(records or Records(), feedback, game=lambda: settings.profile["game"])
         self.tabs: list[Tab] = []
         self._build_pages()
         self._connect()
