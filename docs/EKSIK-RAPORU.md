@@ -1,4 +1,4 @@
-# Efelingo 2.7: eksikler raporu
+# Efelingo 2.8: eksikler raporu
 
 Başka bir yapay zekânın hazırladığı uzun istek listesi (gerçek zamanlı altyazı, kalite, önbellek, öğrenme, platformlar) koda göre tek tek kontrol edildi. Bu belgede yalnızca kodda kanıtı olan şeyler yazıyor. Her sayının yanında nasıl elde edildiği belirtildi.
 
@@ -43,12 +43,8 @@ Başka bir yapay zekânın hazırladığı uzun istek listesi (gerçek zamanlı 
 
 ## 3. Bulunan ama henüz düzeltilmeyen eksikler
 
-1. **Bağlantı koparsa TV son çeviriyi ekranda bırakıyor.**
-   - TV (`EyeService.received("/subtitle")`) yeni mesaj gelene kadar son yazıyı gösteriyor.
-   - Telefon ve bilgisayar yalnız yazı değişince mesaj atıyor; "hâlâ buradayım" sinyali yok.
-   - Düzeltmek için üç platformda birlikte değişiklik gerekiyor: gönderenler birkaç saniyede bir tekrar etmeli, TV sessiz kalan bağlantıda yazıyı silmeli.
-2. **Gemini'ye önceki konuşma gönderilmiyor.** `build_prompt` oyunun adını, korunan adları, terimleri ve notları veriyor; son birkaç satırı vermiyor. Uzun konuşmalarda "o, onu" gibi bağlam kaybı olabilir.
-3. **Kullanıcı geri bildirimi yok.** Bir çeviriyi "daha iyi / aynı / daha kötü" diye işaretleme düğmesi ve bunun kaydedildiği bir kalite dosyası yok.
+İlk üç eksik 2.8'de kapatıldı (aşağıdaki "2.8'de eklenenler" bölümüne bak).
+
 4. **Paketteki benzer satırı bulma sınırlı.** Tek harf OCR hatasıyla okunan 357 satırın 81'i (%23) pakette bulunamıyor ve Gemini'ye soruluyor. Yanlış satır seçilmiyor (0); kaçan satırlar yalnızca soru harcatıyor.
 5. **Telefonda ve iPhone'da aşama ölçümü yok.** Ölçüm bu sürümde yalnız bilgisayara eklendi.
 6. **Kendi ekran kartında model (Ollama) için bellek kuralı.** Oyun bitince `rest()` çağrılıyor. Ekran kartı belleğinin gerçekten boşaldığı ölçülmedi.
@@ -104,8 +100,25 @@ Gemini, "We need to find the boat." için "Üzgünüm, bu metni çeviremem." diy
 3. Sıradaki motor çalışır (yerel model ya da Argos). Ekrana Türkçe bir yazı gelir.
 4. Aynı satır bir daha görüldüğünde Gemini'ye yeniden sorulur, çünkü kötü cevap saklanmadı.
 
-## 7. Sıradaki en önemli 3 iş
+## 7. 2.8'de eklenenler
 
-1. TV'de bağlantı kopunca eski yazının silinmesi (üç platform).
-2. Gemini'ye son 3–5 satırın bağlam olarak gönderilmesi; yalnız uzun konuşmalarda, dakikalık sınırı aşmadan.
-3. Ekranı kapatmayan küçük bir "daha iyi / aynı / daha kötü" işareti ve yalnız cihazda tutulan kalite dosyası. Kötü işaretlenen çeviri bellekten silinir.
+1. **TV'de eski yazı kalmıyor.** Gönderen her satıra kimlik (`sid`, programın bir çalışması), sıra (`seq`) ve süre
+   (`lease`, 1 sn) ekliyor; yazı ekrandayken 0,25 saniyede bir tekrar ediyor. Gönderen susarsa yazısı son sözünden
+   en geç 1 saniye sonra kalkıyor; arka arkaya iki kayıp tekrar yazıyı kaldırmıyor. Ekranın tek sahibi var: o anki
+   yazının göndereni. Başka bir gönderen ekranı yalnız kendi yeni satırıyla (hemen) ya da sahibin süresi bitince
+   alıyor; sahip buradayken onun tekrarları ve "gizle" mesajı sahibin yazısına dokunmuyor. Süreli engel yok:
+   telefon ile bilgisayar arasında hemen geçilebiliyor. Aynı programın yeni bağlantısı aynı kimlik ve sırayla
+   sürdüğü için eski bağlantının geç gelen mesajı düşüyor. Kimliksiz (2.8'den eski) gönderen eskisi gibi çalışır.
+   Bilgisayar ve Android'de test edildi; iPhone'da derleme ve testler yalnız iOS CI'da çalışır.
+2. **Gemini'ye konuşma bağlamı.** Aynı oyundaki son en çok 4 konuşma satırı (toplam 500 harf) "yalnız bağlam"
+   diye ayrı veriliyor. Menüler, tek kelimeler ve gizli adlı satırlar girmiyor; oyun değişince ve program kapanınca
+   siliniyor. Yalnız Gemini seçiliyken gidiyor.
+3. **Çeviri puanı.** Bilgisayarın Kontrol sayfasında seçilen satıra "Daha iyi / Aynı / Daha kötü". Yalnız
+   `geri-bildirim.json` dosyasında (sürümlü; bozuksa kenara alınır), "Puanları sil" ile silinir. Telefonlarda son
+   satırlar listesi olmadığı için orada yok.
+
+## 8. Sıradaki en önemli işler
+
+1. Paketteki benzer satırı bulmayı iyileştirmek (tek harf OCR hatası).
+2. Telefonda ve iPhone'da aşama ölçümü.
+3. Bağlantı kopunca TV'de yazının gerçekten 1 saniye içinde kalktığının gerçek cihazda ölçülmesi.
