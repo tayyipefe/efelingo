@@ -51,6 +51,12 @@ final class TalkContextTests: XCTestCase {
         XCTAssertEqual(TalkContext.question("[]", []), "[]")
     }
 
+    func testTheRulesSayTheContextIsNotTranslated() {
+        let rules = GeminiRequest.rules(GamePack())
+        XCTAssertTrue(rules.contains("Önceki satırlar"), rules)
+        XCTAssertTrue(rules.hasSuffix("onları da çevir."), rules)
+    }
+
     func testTheGeminiRequestCarriesTheContext() throws {
         let body = GeminiRequest.body(["Where is it?"], context: ["We need to find the boat."])
         let text = String(data: body, encoding: .utf8) ?? ""
