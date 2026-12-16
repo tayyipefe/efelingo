@@ -3,6 +3,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QListWidgetItem, QVBoxLayout, QWidget
 
 from .ink import Button, Choice, Rows
+from .measure import STAGES
 from .records import Record, Records, seconds
 from .window_parts import note
 
@@ -53,7 +54,7 @@ class CheckPage(QWidget):
         bar = self.list.verticalScrollBar()
         place = bar.value() if self._shown and self._shown[1] == state[1] else 0
         self._shown = state
-        self.summary.setText(self._records.summary())
+        self.summary.setText(f"{self._records.summary()}\nGenelde: {STAGES.line()}")
         self.list.clear()
         for record in self._records.chosen(state[1]):
             item = QListWidgetItem(in_words(record))

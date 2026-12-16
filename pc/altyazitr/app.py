@@ -32,6 +32,7 @@ from .progress import evening_reminder
 from .recall_card import RecallCard
 from .records import Records
 from .saves import Saves
+from .measure import STAGES
 from .settings import APP_DIR, APP_NAME, GENERAL, Settings
 from .settings_window import SettingsWindow
 from .single_instance import SingleInstance
@@ -635,6 +636,10 @@ def main() -> int:
     begin(altyazi, sys.argv)
     code = app.exec()
     altyazi.close()
+    try:
+        STAGES.save(APP_DIR / "olcumler.json")
+    except OSError:
+        log.warning("Ölçümler yazılamadı")
     note_end(APP_DIR / "acik")
     single.leave()
     return code
