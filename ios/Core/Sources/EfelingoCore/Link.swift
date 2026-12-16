@@ -22,6 +22,33 @@ public enum TvAnswer {
     case unreachable
 }
 
+/// A line stands on the television only while its sender is there (TvLease.kt on the television, tv_link.py on the
+/// laptop): every /subtitle carries "sid" (this run), "seq" (its order) and "lease" (seconds it may stand), and a shown
+/// line is said again every `renew` seconds with "renew": true.
+public final class LeaseStamp {
+    /// A lost sender's line stands at most a second; two lost renewals in a row do not take it away (TvLease.kt).
+    public static let lease = 1.0
+    public static let renew = 0.25
+    /// This iPhone as a sender: one for the whole run, so a new connection goes on with the same order.
+    public static let shared = LeaseStamp()
+    private let sid: String
+    private var seq = 0
+    private let lock = NSLock()
+
+    public init(sid: String = String(UUID().uuidString.prefix(12))) { self.sid = sid }
+
+    public func stamp(_ body: [String: Any]) -> [String: Any] {
+        lock.lock()
+        defer { lock.unlock() }
+        seq += 1
+        var out = body
+        out["sid"] = sid
+        out["seq"] = seq
+        out["lease"] = LeaseStamp.lease
+        return out
+    }
+}
+
 public enum TvLink {
     /// What the player should know after something was sent to the television.
     public static func state(_ answer: TvAnswer) -> String {

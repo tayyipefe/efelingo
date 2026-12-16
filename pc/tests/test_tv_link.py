@@ -248,3 +248,51 @@ def test_a_pack_takes_the_patch_along(tmp_path):
 
 def test_a_game_without_texts_has_nothing_to_send():
     assert pack_for_tv(GamePack()) is None
+
+
+def test_every_line_carries_its_sender_order_and_lease(tv):
+    link = Link()
+    link.use("127.0.0.1", tv.port, "4321")
+    link.show("Run!", "Koş!", None)
+    until(lambda: len(tv.subtitles()) == 1)
+    link.show("", "", None)
+    until(lambda: len(tv.subtitles()) == 2)
+    link.close()
+    first, second = tv.subtitles()
+    assert first["sid"] == second["sid"] and second["seq"] > first["seq"]
+    assert first["lease"] == tv_link.LEASE
+
+
+def test_a_shown_line_is_said_again_until_it_is_hidden(tv):
+    link = Link(renew=0.1)
+    link.use("127.0.0.1", tv.port, "4321")
+    link.show("Run!", "Koş!", None)
+    until(lambda: len(tv.subtitles()) >= 4)
+    link.show("", "", None)
+    until(lambda: tv.subtitles()[-1].get("hide") is True)
+    count = len(tv.subtitles())
+    time.sleep(0.35)
+    link.close()
+    again = tv.subtitles()[1:4]
+    assert all(b["renew"] is True and b["turkish"] == "Koş!" for b in again)
+    assert [b["seq"] for b in tv.subtitles()] == sorted(b["seq"] for b in tv.subtitles())
+    assert len(tv.subtitles()) == count          # nothing is said again after the hide
+
+
+def test_a_new_connection_goes_on_with_the_same_sender_and_order(tv):
+    # a late word of the old connection then has a smaller order, and the television drops it
+    link = Link()
+    link.use("127.0.0.1", tv.port, "4321")
+    link.show("", "Bir", None)
+    until(lambda: len(tv.subtitles()) == 1)
+    link.use("127.0.0.1", tv.port, "4321")
+    link.show("", "İki", None)
+    until(lambda: len(tv.subtitles()) == 2)
+    link.close()
+    first, second = tv.subtitles()
+    assert first["sid"] == second["sid"] and second["seq"] > first["seq"]
+
+
+def test_the_lease_keeps_a_lost_line_at_most_a_second_and_bears_two_lost_renewals():
+    assert tv_link.LEASE <= 1.0
+    assert tv_link.LEASE > 3 * tv_link.RENEW
