@@ -18,6 +18,8 @@ struct LearnPage: View {
     @State private var remindDenied = false
     /// Gemini was picked for the meanings without a key: the Çeviri page has to get one first.
     @State private var needsKey = false
+    /// "Defter ve ayarlar" is open: the goal, the reminder, the meanings, the most heard words, Anki and clearing.
+    @State private var more = false
 
     private struct Frequent: Identifiable {
         let word: String
@@ -34,6 +36,31 @@ struct LearnPage: View {
         NavigationStack {
             List {
                 Section {
+                    if tally.lines == 0 {
+                        Text("Oyunda geçen her cümle bu iPhone'daki bir deftere yazılır; her kelimenin Türkçesi altında durur.")
+                            .font(Hand.font(16))
+                            .foregroundStyle(Ink.faint)
+                    }
+                    Text(LearnText.today(lessons.progress.today())).font(Hand.font(17)).foregroundStyle(Ink.pencil)
+                    Button {
+                        quizzing = true
+                    } label: {
+                        Text("Kısa pratik").font(Hand.font(26, bold: true)).foregroundStyle(Ink.blue)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(MarkerButtonStyle(on: false))
+                    Button {
+                        lessons.askGame = true
+                    } label: {
+                        Label("Oyuna dön", systemImage: "gamecontroller")
+                    }
+                } header: {
+                    Heading(text: "Bugün")
+                } footer: {
+                    Hint(text: LearnText.practice(learned: tally.learned) + ". Oyuna dön Başla sayfasını açar.")
+                }
+
+                Section {
                     HStack {
                         TallyBox(name: "Cümle", count: tally.lines)
                         TallyBox(name: "Kelime", count: tally.words)
@@ -49,6 +76,19 @@ struct LearnPage: View {
                     case .idle:
                         EmptyView()
                     }
+                    Button {
+                        reading = true
+                    } label: {
+                        Label("Kelime kelime oku", systemImage: "text.word.spacing")
+                    }
+                    Text(LearnText.week(lessons.progress.week(),
+                                        newWords: lessons.book.newWords(since: Int64(Date().timeIntervalSince1970 * 1000) - 7 * 86_400_000)))
+                        .font(Hand.font(16))
+                        .foregroundStyle(Ink.pencil)
+                    let stats = lessons.badgeStats()
+                    let kept = lessons.progress.badges()
+                    Text(LearnText.badges(stats, kept: kept)).font(Hand.font(16)).foregroundStyle(Ink.pencil)
+                    BadgeRows(shown: Set(Badges.shown(stats, kept: kept).map(\.id)))
                 } header: {
                     Heading(text: "Defterim")
                 } footer: {
@@ -56,112 +96,97 @@ struct LearnPage: View {
                 }
 
                 Section {
-                    HStack(spacing: 8) {
-                        Chip(text: "Gemini öğretmen", chosen: lessons.teacherOn) {
-                            if Settings().geminiKey.isEmpty { needsKey = true; return }
-                            Settings().meanings = "gemini"
-                            lessons.changed()
-                            lessons.catchUp()
-                        }
-                        Chip(text: "Telefon", chosen: !lessons.teacherOn) {
-                            Settings().meanings = "phone"
-                            lessons.changed()
-                        }
-                    }
-                } header: {
-                    Heading(text: "Kelime anlamları")
-                } footer: {
-                    Hint(text: LearnText.meanings(lessons.teacherOn))
-                }
-
-                Section {
-                    Button {
-                        reading = true
-                    } label: {
-                        Label("Kelime kelime oku", systemImage: "text.word.spacing")
+                    if lessons.teacherOn && !more {
+                        Text(LearnText.teacherOn).font(Hand.font(15)).foregroundStyle(Ink.faint)
                     }
                     Button {
-                        quizzing = true
+                        more.toggle()
                     } label: {
-                        Label("Kelime sına", systemImage: "checkmark.square")
+                        Label(more ? "Defter ve ayarları gizle" : "Defter ve ayarlar",
+                              systemImage: more ? "chevron.up" : "chevron.down")
                     }
-                } header: {
-                    Heading(text: "Çalış")
-                }
-
-                Section {
-                    Text(LearnText.today(lessons.progress.today())).font(Hand.font(17)).foregroundStyle(Ink.pencil)
-                    HStack(spacing: 8) {
-                        Text("Günlük hedef").font(Hand.font(17)).foregroundStyle(Ink.pencil)
-                        Spacer(minLength: 4)
-                        ForEach(LearnProgress.GOALS, id: \.self) { goal in
-                            Chip(text: "\(goal)", chosen: lessons.goal == goal) { lessons.goal = goal }
-                        }
-                    }
-                    Text(LearnText.week(lessons.progress.week(),
-                                        newWords: lessons.book.newWords(since: Int64(Date().timeIntervalSince1970 * 1000) - 7 * 86_400_000)))
-                        .font(Hand.font(16))
-                        .foregroundStyle(Ink.pencil)
-                    Toggle(isOn: Binding(get: { remind }, set: { on in
-                        EveningReminder.set(on) { now in
-                            remind = now
-                            if on && !now { remindDenied = true }
-                        }
-                    })) {
-                        Text("Akşam 8'de hatırlat").font(Hand.font(17)).foregroundStyle(Ink.pencil)
-                    }
-                    .tint(Ink.green)
-                } header: {
-                    Heading(text: "Seri ve hedef")
                 } footer: {
-                    Hint(text: "Kelime sına'da günlük hedefi tutturdukça seri büyür; 7 günde bir, kaçan bir günü kurtaran seri koruyucu kazanırsın. Hatırlatma yalnız hedef tamam değilse gelir.")
+                    if !more { Hint(text: "Günlük hedef, hatırlatma, kelime anlamları, en çok geçenler, Anki ve defteri silme burada.") }
                 }
 
-                Section {
-                    let stats = lessons.badgeStats()
-                    let kept = lessons.progress.badges()
-                    Text(LearnText.badges(stats, kept: kept)).font(Hand.font(16)).foregroundStyle(Ink.pencil)
-                    BadgeRows(shown: Set(Badges.shown(stats, kept: kept).map(\.id)))
-                } header: {
-                    Heading(text: "Rozetler")
-                } footer: {
-                    Hint(text: "Seri kutusunu ana ekrana eklemek için ana ekranda boş bir yere basılı tut, sol üstteki + ile Efelingo'yu seç. Kutu serini ve bugünkü hedefini gösterir; dokununca kelime sınavı açılır.")
-                }
-
-                if !frequent.isEmpty {
+                if more {
                     Section {
-                        ForEach(frequent) { item in
-                            Button {
-                                lessons.speak(item.word)
-                            } label: {
-                                HStack {
-                                    Text(item.word).font(Hand.font(18, bold: true)).foregroundStyle(Ink.blue)
-                                    Spacer()
-                                    Text(item.meaning ?? "…").foregroundStyle(Ink.pencil)
-                                    Text("\(item.count)×").font(Hand.font(14)).foregroundStyle(Ink.faint)
-                                }
+                        HStack(spacing: 8) {
+                            Text("Günlük hedef").font(Hand.font(17)).foregroundStyle(Ink.pencil)
+                            Spacer(minLength: 4)
+                            ForEach(LearnProgress.GOALS, id: \.self) { goal in
+                                Chip(text: "\(goal)", chosen: lessons.goal == goal) { lessons.goal = goal }
+                            }
+                        }
+                        Toggle(isOn: Binding(get: { remind }, set: { on in
+                            EveningReminder.set(on) { now in
+                                remind = now
+                                if on && !now { remindDenied = true }
+                            }
+                        })) {
+                            Text("Akşam 8'de hatırlat").font(Hand.font(17)).foregroundStyle(Ink.pencil)
+                        }
+                        .tint(Ink.green)
+                    } header: {
+                        Heading(text: "Seri ve hedef")
+                    } footer: {
+                        Hint(text: "Kelime sına'da günlük hedefi tutturdukça seri büyür; 7 günde bir, kaçan bir günü kurtaran seri koruyucu kazanırsın. Hatırlatma yalnız hedef tamam değilse gelir. Seri kutusunu ana ekrana eklemek için ana ekranda boş bir yere basılı tut, sol üstteki + ile Efelingo'yu seç. Kutu serini ve bugünkü hedefini gösterir; dokununca kelime sınavı açılır.")
+                    }
+
+                    Section {
+                        HStack(spacing: 8) {
+                            Chip(text: "Gemini öğretmen", chosen: lessons.teacherOn) {
+                                if Settings().geminiKey.isEmpty { needsKey = true; return }
+                                Settings().meanings = "gemini"
+                                lessons.changed()
+                                lessons.catchUp()
+                            }
+                            Chip(text: "Telefon", chosen: !lessons.teacherOn) {
+                                Settings().meanings = "phone"
+                                lessons.changed()
                             }
                         }
                     } header: {
-                        Heading(text: "En çok geçenler")
+                        Heading(text: "Kelime anlamları")
                     } footer: {
-                        Hint(text: "Kelimeye dokununca sesli okunur.")
+                        Hint(text: LearnText.meanings(lessons.teacherOn))
                     }
-                }
 
-                Section {
-                    Button {
-                        if let url = lessons.ankiFile() { sharing = SharedFile(url: url) } else { noCards = true }
-                    } label: {
-                        Label("Anki'ye aktar", systemImage: "square.and.arrow.up")
+                    if !frequent.isEmpty {
+                        Section {
+                            ForEach(frequent) { item in
+                                Button {
+                                    lessons.speak(item.word)
+                                } label: {
+                                    HStack {
+                                        Text(item.word).font(Hand.font(18, bold: true)).foregroundStyle(Ink.blue)
+                                        Spacer()
+                                        Text(item.meaning ?? "…").foregroundStyle(Ink.pencil)
+                                        Text("\(item.count)×").font(Hand.font(14)).foregroundStyle(Ink.faint)
+                                    }
+                                }
+                            }
+                        } header: {
+                            Heading(text: "En çok geçenler")
+                        } footer: {
+                            Hint(text: "Kelimeye dokununca sesli okunur.")
+                        }
                     }
-                    Button(role: .destructive) {
-                        confirmClear = true
-                    } label: {
-                        Label("Defteri sil", systemImage: "trash")
+
+                    Section {
+                        Button {
+                            if let url = lessons.ankiFile() { sharing = SharedFile(url: url) } else { noCards = true }
+                        } label: {
+                            Label("Anki'ye aktar", systemImage: "square.and.arrow.up")
+                        }
+                        Button(role: .destructive) {
+                            confirmClear = true
+                        } label: {
+                            Label("Defteri sil", systemImage: "trash")
+                        }
+                    } footer: {
+                        Hint(text: "Anki dosyası anlamı bilinen kelimeleri, geçtikleri cümleyle birlikte taşır.")
                     }
-                } footer: {
-                    Hint(text: "Anki dosyası anlamı bilinen kelimeleri, geçtikleri cümleyle birlikte taşır.")
                 }
             }
             .onPaper()
@@ -422,6 +447,9 @@ struct QuizView: View {
     @State private var right = 0
     @State private var wrong = 0
     @State private var started = false
+    /// Kısa pratik: five exercises, then the stop with Oyuna dön and Bir tur daha.
+    @State private var round = PracticeRound()
+    @State private var roundOver = false
 
     var body: some View {
         let tally = lessons.book.tally()
@@ -429,10 +457,16 @@ struct QuizView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     GoalBar(today: lessons.progress.today())
+                    if !roundOver {
+                        let waiting = (pairs != nil && matchSeconds == nil) || (quiz != nil && picked == nil)
+                        Hint(text: "Soru \(round.shown(waiting: waiting))")
+                    }
                     if !cheer.isEmpty {
                         Text(cheer).font(Hand.font(20, bold: true)).foregroundStyle(Ink.green)
                     }
-                    if let pairs {
+                    if roundOver {
+                        roundEnd
+                    } else if let pairs {
                         matching(pairs)
                     } else if let quiz {
                         card(quiz)
@@ -580,6 +614,35 @@ struct QuizView: View {
         .buttonStyle(.plain)
     }
 
+    /// The stop after a round: how it went and today's goal, then the game or one more round.
+    private var roundEnd: some View {
+        let today = lessons.progress.today()
+        return VStack(alignment: .leading, spacing: 14) {
+            Text(round.summary()).font(Hand.font(26, bold: true)).foregroundStyle(Ink.blue)
+            Text(today.right >= today.goal ? "Bugünkü hedef tamam: \(today.right) / \(today.goal) doğru."
+                 : "Bugün \(today.right) / \(today.goal) doğru.")
+                .font(Hand.font(18))
+                .foregroundStyle(Ink.pencil)
+            Button {
+                dismiss()
+                lessons.askGame = true
+            } label: {
+                Text("Oyuna dön").font(Hand.font(24, bold: true)).foregroundStyle(Ink.blue)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+            }
+            .buttonStyle(MarkerButtonStyle(on: false))
+            Button {
+                round.again()
+                roundOver = false
+                next()
+            } label: {
+                Text("Bir tur daha").font(Hand.font(20)).foregroundStyle(Ink.blue)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+            }
+            .buttonStyle(.bordered)
+        }
+    }
+
     private var nextButton: some View {
         Button {
             next()
@@ -600,7 +663,8 @@ struct QuizView: View {
         guard let quiz, picked == nil else { return }
         picked = option
         let ok = option == quiz.answer
-        if ok { right += 1 } else { wrong += 1 }
+        if ok { right += 1; round.rightAnswer() } else { wrong += 1 }
+        round.finish()
         celebrate(lessons.answer(quiz.word, right: ok))
     }
 
@@ -621,10 +685,13 @@ struct QuizView: View {
         if n == chosen {
             matched.insert(n)
             let firstTry = !missed.contains(n)
-            if firstTry { right += 1 }
+            if firstTry { right += 1; round.rightAnswer() }
             celebrate(lessons.answer(pairs[n].word, right: firstTry))
             selected = nil
-            if matched.count == pairs.count { matchSeconds = Int(Date().timeIntervalSince(matchStart)) }
+            if matched.count == pairs.count {
+                matchSeconds = Int(Date().timeIntervalSince(matchStart))
+                round.finish()
+            }
         } else {
             missed.insert(chosen)
             wrong += 1
@@ -641,6 +708,13 @@ struct QuizView: View {
     }
 
     private func next() {
+        if round.over {
+            roundOver = true
+            quiz = nil
+            pairs = nil
+            picked = nil
+            return
+        }
         lessons.want(lessons.book.undefined(30))
         lessons.study(lessons.book.unchecked(TeachQueue.BATCH))
         var random = SystemRandomNumberGenerator()

@@ -71,6 +71,9 @@ struct RootView: View {
         .onReceive(lessons.$askQuiz) { ask in
             if ask { tab = .learn }          // a touched evening reminder opens the quiz
         }
+        .onReceive(lessons.$askGame) { ask in
+            if ask { lessons.askGame = false; tab = .start }     // Öğren's "Oyuna dön"
+        }
         .onOpenURL { url in
             // efelingo://sina from the home screen box
             if url.scheme == "efelingo" && url.host == "sina" { lessons.askQuiz = true }

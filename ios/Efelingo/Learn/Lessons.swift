@@ -36,6 +36,8 @@ final class Lessons: ObservableObject {
     var reading: () -> Bool = { false }
     /// Set by a touched evening reminder or the home screen box: the Öğren page opens "Kelime sına".
     @Published var askQuiz = false
+    /// Set by Öğren's "Oyuna dön" (on the page or at the end of a round): the Başla page, with the game, comes back.
+    @Published var askGame = false
     /// Set when the day's goal is met for the first time with the reminder off: the quiz asks about it once.
     @Published var offerReminder = false
 
