@@ -102,11 +102,11 @@ class Engine:
     def __init__(self):
         self.pictures = []
 
-    def read_many(self, pictures):
+    def read_many(self, pictures, context=()):
         self.pictures += pictures
         return [("Might I ask for your assistance?", "Yardımınızı isteyebilir miyim?") for _ in pictures]
 
-    def translate(self, text):
+    def translate(self, text, context=()):
         return "G " + text
 
 

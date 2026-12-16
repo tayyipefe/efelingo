@@ -531,7 +531,7 @@ class SubtitleWorker(QThread):
         try:
             result = None
             if speech.piece is not None:
-                result = service.read_many([speech.piece], [text])[0]
+                result = service.read_many([speech.piece], [text], talk=True)[0]
             if result is not None:
                 engine = "önbellek" if result.cached else result.engine
                 turkish = result.text
@@ -913,8 +913,9 @@ class SubtitleWorker(QThread):
 
         def job():
             asked_at = time.monotonic()
-            result = service.read_many([piece], [text])[0] if piece else None
-            result = result or service.translate(text)
+            # a subtitle is said: its earlier lines help Gemini understand it
+            result = service.read_many([piece], [text], talk=True)[0] if piece else None
+            result = result or service.translate(text, talk=True)
             if generation != self._generation or not result.text:
                 return  # a newer subtitle is already on screen
             self.translated.emit(result.text, result.offline, spot)

@@ -50,7 +50,7 @@ class Engine:
     def __init__(self):
         self.pictures = []
 
-    def read_many(self, pictures):
+    def read_many(self, pictures, context=()):
         self.pictures += pictures
         return [("Something", "Bir şey") for _ in pictures]
 
@@ -58,7 +58,7 @@ class Engine:
         self.pictures += texts
         return ["YAZI" for _ in texts]
 
-    def translate(self, text):
+    def translate(self, text, context=()):
         self.pictures.append(text)
         return "YAZI"
 

@@ -163,7 +163,7 @@ def test_stuck_offline_answer_with_a_button_is_dropped(tmp_path):
     from altyazitr.translation import TranslationService
 
     class Stuck:
-        def translate(self, text):
+        def translate(self, text, context=()):
             return "blok blok blok blok"
     cache = TranslationCache(tmp_path / "c.db")
     assert TranslationService(None, Stuck(), cache).translate_offline("Hold [L2] to block").text == ""
@@ -175,7 +175,7 @@ def test_button_marks_survive_the_whole_way_to_gemini_and_back(tmp_path):
     from altyazitr.translation import TranslationService
 
     class Reader:
-        def read_many(self, pictures):
+        def read_many(self, pictures, context=()):
             return [("Hold L2 to block", "Blok için [L2] düğmesini basılı tut") for _ in pictures]
     cache = TranslationCache(tmp_path / "c.db")
     answer = TranslationService(Reader(), Reader(), cache, pictures=True).read_many([b"p"], ["Hold @ to block"])[0]

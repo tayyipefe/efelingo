@@ -47,6 +47,8 @@ final class Eye {
     private var sentText: String?
     /// This iPhone as a sender to the television; a shown line is said again every LeaseStamp.renew (TvLease.kt).
     private let tvStamp = LeaseStamp.shared
+    /// The last lines said in this game, for Gemini only (TalkContext.swift).
+    private let talkContext = TalkContext()
     private var tvRenewal: [String: Any]?
     private var tvRenewals = 0
     private var status = ""
@@ -312,8 +314,11 @@ final class Eye {
         // a speaker read badly ("CAI - Run") becomes the game's name ("Cal: Run"), as on Android
         let english = Games.shared.current.fixSpeaker(talk.english)
         let begun = now()
+        let game = Games.shared.current.game
         pool.async { [self] in
-            let answer = translator.translate(english)
+            talkContext.follow(game: game)
+            let answer = translator.translate(english, context: talkContext.lines(leaving: [english]))
+            if answer?.text.isEmpty == false { talkContext.add(english) }
             conversation.answer(talk, answer?.text ?? "", version)
             // Google's voice is asked at once, so the sound is there when the line is shown
             if let turkish = answer?.text { locked({ dubber })?.prepare(turkish, speaker: splitSpeaker(english).speaker) }

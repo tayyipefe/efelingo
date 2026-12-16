@@ -73,6 +73,8 @@ class EyeService : Service() {
     /** This device's own translation, the way CouchSubs does it; it keeps the speakers it learned all along. */
     private val phone = PhoneEngine({ text -> device?.machine(text) ?: throw IOException("ML Kit is not there") }, { glossary })
     @Volatile private var conversation = Conversation()
+    /** The last lines said in this game, for Gemini only (TalkContext.kt). */
+    private val talkContext = TalkContext()
     private val pool = ThreadPoolExecutor(3, 3, 1, TimeUnit.MINUTES, ArrayBlockingQueue(64), ThreadPoolExecutor.DiscardOldestPolicy())
     private val sender = ThreadPoolExecutor(1, 1, 1, TimeUnit.MINUTES, ArrayBlockingQueue(8), ThreadPoolExecutor.DiscardOldestPolicy())
     @Volatile private var lastPicture: Bitmap? = null
@@ -230,6 +232,7 @@ class EyeService : Service() {
     }
 
     private fun chooseEngines() {
+        talkContext.clear()          // another game, or another start: the talk begins anew
         glossary = Glossary.of(pack)
         val laptop = settings.laptop.takeIf { it.contains(':') && settings.laptopToken.isNotEmpty() }
         val order = engineOrder(settings.translator, laptop != null, settings.geminiKey.isNotEmpty())
@@ -478,7 +481,8 @@ class EyeService : Service() {
         speaker?.let(phone::noteSpeaker)      // the translator gives the phone only what is said
         val begun = now()
         pool.execute {
-            val answer = runCatching { translator?.translate(english) }.getOrNull()
+            val answer = runCatching { translator?.translate(english, talkContext.lines(listOf(english))) }.getOrNull()
+            if (!answer?.text.isNullOrEmpty()) talkContext.add(english)
             conversation.answer(talk, answer?.text ?: "", version)
             answer?.text?.let { dubber?.prepare(it, speaker) }
             Log.i(TAG, "KONUŞMA ${answer?.engine ?: "cevap yok"} | ${"%.2f".format(now() - begun)} sn | $english => ${answer?.text ?: "-"}")
