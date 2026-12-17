@@ -12,6 +12,7 @@ import numpy as np
 from PySide6.QtCore import QThread, Signal
 
 from .captions import ASK_AGAIN, EXTRA_ROOM, ROOM, Answer, Caption, CaptionTracker
+from .answer_check import differs
 from .buttons import find_icons, plain, tidy, trim_icons
 from .capture import ScreenCapture, is_black
 from .language import english_share, looks_turkish, repair_words
@@ -23,7 +24,8 @@ from .packs import squeeze
 from .private import KEEP, SAME_PLACE, paint_over
 from .placement import Slots
 from .reading import reread, steady_picture
-from .records import Records
+from .measure import STAGES
+from .records import ENGINES, Records
 from .soft_patch import soft_patch
 from .beside import scene_around
 from .talk import TalkPlaces, spoken_line
@@ -56,7 +58,6 @@ QUIET_REST = 1.4         # rest after a reading, compared with the reading itsel
 LIVELY_REST = 0.4        # the same while texts are on the screen
 DOUBT_GAP = 4.0          # seconds without doubtful questions after an empty answer, doubled
 MAX_DOUBT_GAP = 20.0     # each time it happens again
-MAX_LEFT_ENGLISH = 0.34  # share of words a translation may leave in English
 QUICK_AFTER = 0.7        # the same when the local model can translate it
 NO_CHANGE_AFTER = 1.2    # seconds of reading after which a text is not replaced any more
 ROUGH_AFTER = 1.5        # seconds a clear text waits before a rough translation shows
@@ -89,19 +90,6 @@ def cut_icon(picture, box):
     cv2.circle(mask, (wide - radius - 1, tall // 2), radius, 255, -1, cv2.LINE_AA)
     piece[:, :, 3] = mask
     return piece
-
-
-def differs(turkish: str, english: str) -> bool:
-    """A translation that leaves much of the English as it is is no translation."""
-    if not turkish.strip() or squeeze(turkish) == squeeze(english):
-        return False
-    # names stay as they are: capital letters inside a normal sentence
-    names = set() if english.isupper() else {
-        squeeze(w) for w in english.split()[1:] if w[:1].isupper()}
-    known = {squeeze(w) for w in english.split()} - names
-    words = [squeeze(w) for w in turkish.split() if len(squeeze(w)) >= 4]
-    left = sum(w in known for w in words)
-    return not words or left <= MAX_LEFT_ENGLISH * len(words)
 
 
 def cut_text(picture, box, line_height: float) -> bytes:
@@ -543,7 +531,7 @@ class SubtitleWorker(QThread):
         try:
             result = None
             if speech.piece is not None:
-                result = service.read_many([speech.piece], [text])[0]
+                result = service.read_many([speech.piece], [text], talk=True)[0]
             if result is not None:
                 engine = "önbellek" if result.cached else result.engine
                 turkish = result.text
@@ -854,6 +842,9 @@ class SubtitleWorker(QThread):
         log.info("%s %s | OCR %.0f ms, çeviri %.2f sn | %s => %s", kind.upper(), engine, read_ms,
                  took, text, result.text)
         self.records.add(kind, read, text, result.text, engine, read_ms, took)
+        STAGES.add("okuma", read_ms)
+        STAGES.add("çeviri", took * 1000)
+        STAGES.count(ENGINES.get(engine, engine))
 
     def _emit_screen(self, shape) -> None:
         height, width = self._size = shape[:2]
@@ -922,8 +913,9 @@ class SubtitleWorker(QThread):
 
         def job():
             asked_at = time.monotonic()
-            result = service.read_many([piece], [text])[0] if piece else None
-            result = result or service.translate(text)
+            # a subtitle is said: its earlier lines help Gemini understand it
+            result = service.read_many([piece], [text], talk=True)[0] if piece else None
+            result = result or service.translate(text, talk=True)
             if generation != self._generation or not result.text:
                 return  # a newer subtitle is already on screen
             self.translated.emit(result.text, result.offline, spot)
@@ -931,6 +923,7 @@ class SubtitleWorker(QThread):
             self.said.emit(text, result.text, spot.box if spot else None)
             self.talked.emit(f"{generation}-{id(service)}", text, result.text)
             log.info("toplam %.2f sn", time.monotonic() - first_seen)
+            STAGES.add("toplam", (time.monotonic() - first_seen) * 1000)
             self._note("Altyazı", text, getattr(result, "source", text), result, service, ocr_ms,
                        asked_at)
 

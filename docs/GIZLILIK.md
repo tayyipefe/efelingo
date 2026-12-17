@@ -1,6 +1,6 @@
 # Efelingo Gizlilik Politikası
 
-Son güncelleme: 9 Aralık 2026
+Son güncelleme: 17 Aralık 2026
 
 Efelingo, PS5 oyunlarındaki İngilizce altyazıyı okuyup Türkçesini gösteren ve oyun oynarken İngilizce
 öğrenmeye yardım eden ücretsiz, açık kaynaklı bir uygulamadır. Hesap açtırmaz, reklam göstermez,
@@ -39,7 +39,10 @@ PS5'e bağlanmak için kullanılır.
   başkalarıyla paylaşmadığını ve şifreli gönderdiğini söylüyor.
 - **Gemini (isteğe bağlı):** Kendi Google AI Studio anahtarını girip bu çeviriciyi seçersen, çevrilecek altyazı
   yazıları Google'ın Gemini hizmetine gönderilir. Daha doğru çeviri için seçtiğin oyunun karakter adları ve
-  terimleri de eklenir. Google, ücretsiz anahtarlarla gönderilen yazıları kendi kurallarına göre ürünlerini
+  terimleri de eklenir. Konuşmalarda "o, onu" gibi sözlerin doğru anlaşılması için aynı oyundaki son birkaç
+  konuşma satırı (en çok 4 satır, toplam 500 harf) da yalnız bağlam olarak eklenir. Menü yazıları, tek kelimeler
+  ve gizlediğin adları içeren satırlar bu bağlama girmez. Bağlam yalnız bellekte durur; oyun değişince ya da
+  uygulama kapanınca silinir. Gemini seçili değilse hiçbir yere gitmez. Google, ücretsiz anahtarlarla gönderilen yazıları kendi kurallarına göre ürünlerini
   geliştirmek için kullanabilir. Gemini anahtarın yalnızca telefonunda saklanır.
 - **Laptop (isteğe bağlı):** Yazılar ev ağındaki kendi bilgisayarındaki Efelingo'ya gider.
 
@@ -65,6 +68,14 @@ Google'ın Gemini hizmetine gönderilir; kelimelerin o cümledeki anlamı ve cü
 saklanır. Görüntü gönderilmez. Google, ücretsiz anahtarlarla gönderilen yazıları kendi kurallarına göre
 kullanabilir.
 
+### Çeviri puanları (yalnız bilgisayar uygulaması)
+
+Bilgisayardaki Efelingo'nun Kontrol sayfasında bir satırı seçip çevirisine "Daha iyi", "Aynı" ya da "Daha kötü"
+diyebilirsin. Oyun sırasında bunu hiçbir şey sormaz. Puan verirsen şunlar yalnız bilgisayarındaki
+`%APPDATA%\AltyaziTR\geri-bildirim.json` dosyasına yazılır: İngilizce satır, gösterilen Türkçe, çeviren motor,
+oyunun adı, puan, tarih, okuma ve cevap süresi. Görüntü ya da anahtar yazılmaz. Bu dosya hiçbir yere gönderilmez.
+Aynı satıra yeniden puan verirsen eskisi değişir. "Puanları sil" düğmesi hepsini siler.
+
 ### Ev ağı
 
 Efelingo televizyonu, laptopu ve PS5'i ev ağında arar. Bu trafik ev ağından çıkmaz. Televizyondaki Efelingo'yu
@@ -87,7 +98,7 @@ Bilgilerini satmayız ve kimseyle paylaşmayız. Yukarıda yazılanlar dışınd
 ## Silme
 
 Uygulamanın içindeki şu düğmelerle silebilirsin: "Hafızayı sil", "Defteri sil", "PS5 eşlemesini sil" ve Gemini
-anahtarı penceresindeki "Sil".
+anahtarı penceresindeki "Sil". Bilgisayar uygulamasında çeviri puanlarını Kontrol sayfasındaki "Puanları sil" siler.
 
 Uygulamayı kaldırınca telefondaki bütün Efelingo bilgileri silinir.
 
@@ -106,7 +117,7 @@ Kaynak kodun tamamı: https://github.com/tayyipefe/efelingo
 
 # Efelingo Privacy Policy (English summary)
 
-Last updated: 9 December 2026
+Last updated: 17 December 2026
 
 Efelingo is a free, open-source app that reads the English subtitles of PS5 games, shows them in Turkish and helps
 players learn English. It has no accounts, no ads, no analytics of its own and no server of its own.
@@ -119,7 +130,9 @@ players learn English. It has no accounts, no ads, no analytics of its own and n
 - **Translation:** by default on the device with Google ML Kit (subtitles do not leave the phone; ML Kit downloads
   language models and sends Google technical diagnostics: device and app version, chosen languages, errors and
   performance, and a random installation ID). If the user enters their own Gemini API key and picks
-  Gemini, subtitle text plus the chosen game's names and terms is sent to Google's Gemini API; Google may use text
+  Gemini, subtitle text plus the chosen game's names and terms is sent to Google's Gemini API, together with up to
+  4 earlier spoken lines of the same game (500 characters at most, never menus or lines with hidden names) as
+  context only; that context lives in memory and is cleared when the game changes or the app closes; Google may use text
   sent with free keys under its own terms. The key stays on the phone. A "Laptop" option sends text only to the
   user's own computer on the home network.
 - **Dubbing (off by default):** "Cihazın sesi" reads the Turkish aloud with the device's own text-to-speech engine;
@@ -131,6 +144,9 @@ players learn English. It has no accounts, no ads, no analytics of its own and n
 - **Learning notebook and translation memory:** stored on the phone only; exported to Anki only when the user asks.
   If the user picks "Gemini öğretmen" for word meanings, the notebook's English lines (with the game's name) are sent
   to Google's Gemini API with the user's own key, to get each word's meaning in its line; no picture is sent.
+- **Translation scores (computer app only):** a "Daha iyi / Aynı / Daha kötü" score the user gives on the
+  Kontrol page is stored only in `%APPDATA%\AltyaziTR\geri-bildirim.json` (English line, shown Turkish, engine,
+  game, score, date, reading and answer time), never sent anywhere, and deleted with "Puanları sil".
 - **Sharing:** no data is sold or shared beyond what is described above.
 - **Deletion:** in-app delete options for memory, notebook, PS5 pairing and the Gemini key; uninstalling removes
   everything.

@@ -73,6 +73,8 @@ class EyeService : Service() {
     /** This device's own translation, the way CouchSubs does it; it keeps the speakers it learned all along. */
     private val phone = PhoneEngine({ text -> device?.machine(text) ?: throw IOException("ML Kit is not there") }, { glossary })
     @Volatile private var conversation = Conversation()
+    /** The last lines said in this game, for Gemini only (TalkContext.kt). */
+    private val talkContext = TalkContext()
     private val pool = ThreadPoolExecutor(3, 3, 1, TimeUnit.MINUTES, ArrayBlockingQueue(64), ThreadPoolExecutor.DiscardOldestPolicy())
     private val sender = ThreadPoolExecutor(1, 1, 1, TimeUnit.MINUTES, ArrayBlockingQueue(8), ThreadPoolExecutor.DiscardOldestPolicy())
     @Volatile private var lastPicture: Bitmap? = null
@@ -89,6 +91,12 @@ class EyeService : Service() {
     @Volatile private var talkSheet: Blur? = null
     private val blurTalk get() = settings.boxColor == TalkColors.BLUR && settings.style != "paper"
     private var sentText = ""
+    /** This run's stamp on every line for a television, and the line said again while it stands (TvLease.kt). */
+    @Volatile private var tvRenewal: JSONObject? = null
+    private val renewTv = Runnable { renewTv() }
+    /** A television's side: the line a phone or laptop sent goes away when its sender is gone. */
+    private val leaseKeeper = LeaseKeeper()
+    private val leaseCheck = Runnable { checkLease() }
     private var overlaid = ""
     /** The Turkish last put into the lesson book. */
     private var studied = ""
@@ -224,6 +232,7 @@ class EyeService : Service() {
     }
 
     private fun chooseEngines() {
+        talkContext.clear()          // another game, or another start: the talk begins anew
         glossary = Glossary.of(pack)
         val laptop = settings.laptop.takeIf { it.contains(':') && settings.laptopToken.isNotEmpty() }
         val order = engineOrder(settings.translator, laptop != null, settings.geminiKey.isNotEmpty())
@@ -472,7 +481,8 @@ class EyeService : Service() {
         speaker?.let(phone::noteSpeaker)      // the translator gives the phone only what is said
         val begun = now()
         pool.execute {
-            val answer = runCatching { translator?.translate(english) }.getOrNull()
+            val answer = runCatching { translator?.translate(english, talkContext.lines(listOf(english))) }.getOrNull()
+            if (!answer?.text.isNullOrEmpty()) talkContext.add(english)
             conversation.answer(talk, answer?.text ?: "", version)
             answer?.text?.let { dubber?.prepare(it, speaker) }
             Log.i(TAG, "KONUŞMA ${answer?.engine ?: "cevap yok"} | ${"%.2f".format(now() - begun)} sn | $english => ${answer?.text ?: "-"}")
@@ -510,11 +520,37 @@ class EyeService : Service() {
         if (turkish == sentText) return
         sentText = turkish
         val body = subtitle(talk?.english ?: "", turkish, talk?.box)
+        keepOnTv(body, turkish)
         val shown = talk?.takeIf { turkish.isNotEmpty() }
         sender.execute {
             val sent = toTv("/subtitle", body)
             if (shown != null && sent.isSuccess) timed(shown, "tv")
             tellTv(tvState(sent))
+        }
+    }
+
+    /** A shown line is said again every RENEW_SECONDS, so the television knows this phone is still there. */
+    private fun keepOnTv(body: JSONObject, turkish: String) {
+        tvRenewal = if (turkish.isEmpty()) null else JSONObject(body.toString()).put("renew", true)
+        ui.removeCallbacks(renewTv)
+        if (tvRenewal != null) ui.postDelayed(renewTv, (RENEW_SECONDS * 1000).toLong())
+    }
+
+    private fun renewTv() {
+        val line = tvRenewal ?: return
+        // a slow television: what waits to be sent says it anyway, renewals must not pile up
+        if (sender.queue.isEmpty()) sender.execute { toTv("/subtitle", JSONObject(line.toString())) }
+        ui.postDelayed(renewTv, (RENEW_SECONDS * 1000).toLong())
+    }
+
+    /** The sender of the line on this television said nothing for its whole lease: the line goes. */
+    private fun checkLease() {
+        if (leaseKeeper.expired(now())) {
+            sent = Sent()
+            refresh()
+            Log.i(TAG, "TV: gönderen sustu, altyazı kalktı")
+        } else {
+            leaseKeeper.left(now())?.let { ui.postDelayed(leaseCheck, (it * 1000).toLong() + 20) }
         }
     }
 
@@ -535,6 +571,7 @@ class EyeService : Service() {
     }
 
     private fun toTv(path: String, body: JSONObject): Result<JSONObject> = runCatching {
+        if (path == "/subtitle") tvStamp.stamp(body)
         post(settings.tv.substringBefore(':'), settings.tv.substringAfter(':', "").toIntOrNull() ?: LINK_PORT, path, body.put("code", settings.tvCode))
     }
 
@@ -572,6 +609,8 @@ class EyeService : Service() {
 
     /** Nobody would take the last words away from the television. */
     private fun leaveTv() {
+        tvRenewal = null
+        ui.removeCallbacks(renewTv)
         if (sentText.isEmpty()) return
         sentText = ""
         Thread { toTv("/subtitle", JSONObject().put("hide", true)) }.start()
@@ -804,6 +843,12 @@ class EyeService : Service() {
         when (path) {
             "/subtitle" -> {
                 if (settings.task != "screen") return JSONObject().put("ok", false).put("solo", true)
+                // a late message, or another sender's renewal or hiding while the owner's line stands (TvLease.kt)
+                if (!leaseKeeper.take(body, now())) return JSONObject().put("ok", true).put("late", true).put("waiting", !settings.playing)
+                ui.post { ui.removeCallbacks(leaseCheck); checkLease() }
+                // the same line said again only keeps it standing
+                if (body.optBoolean("renew") && body.optString("turkish").take(600) == sent.turkish && sent.turkish.isNotEmpty())
+                    return JSONObject().put("ok", true).put("waiting", !settings.playing)
                 val turkish = if (body.optBoolean("hide")) "" else body.optString("turkish").take(600)
                 val english = body.optString("english").take(600)
                 if (turkish.isNotEmpty()) last = english to turkish
@@ -881,6 +926,8 @@ class EyeService : Service() {
     }
 
     override fun onDestroy() {
+        ui.removeCallbacks(renewTv)
+        ui.removeCallbacks(leaseCheck)
         running = false
         self = null
         server?.stop()
@@ -904,6 +951,8 @@ class EyeService : Service() {
     }
 
     companion object {
+        /** This phone as a sender to the television: one for the whole run, so a restart of reading keeps its order. */
+        private val tvStamp = LeaseStamp()
         const val STOP = "com.efe.altyazitr.STOP"
         const val WHOLE = "com.efe.altyazitr.WHOLE"
         /** Reading the game's picture straight from the PS5; no screen recording is asked for. */
@@ -978,6 +1027,7 @@ class EyeService : Service() {
             if (!service.forTv) return
             service.sentText = turkish
             val body = service.subtitle(english, turkish, box)
+            service.keepOnTv(body, turkish)
             service.sender.execute { service.toTv("/subtitle", body) }
         }
 

@@ -85,10 +85,10 @@ def test_article_a_in_a_sentence_is_never_a_button():
 
 # the subtitle band -----------------------------------------------------------
 class Engine:
-    def read_many(self, pictures):
+    def read_many(self, pictures, context=()):
         return [(LINE, "Yanımda kal") for _ in pictures]
 
-    def translate(self, text):
+    def translate(self, text, context=()):
         return ""
 
 
@@ -144,7 +144,7 @@ class Local:
     def __init__(self):
         self.texts = []
 
-    def translate(self, text):
+    def translate(self, text, context=()):
         self.texts.append(text)
         time.sleep(0.2)
         return "TR"

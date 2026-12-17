@@ -39,12 +39,14 @@ final class GeminiEngine: Engine {
         self.pack = pack
     }
 
-    func translate(_ texts: [String]) throws -> [String?] {
+    func translate(_ texts: [String]) throws -> [String?] { try translate(texts, context: []) }
+
+    func translate(_ texts: [String], context: [String]) throws -> [String?] {
         var request = URLRequest(url: URL(string: GeminiRequest.URL_TEXT)!, timeoutInterval: 9)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(key, forHTTPHeaderField: "x-goog-api-key")
-        request.httpBody = GeminiRequest.body(texts, pack: pack())
+        request.httpBody = GeminiRequest.body(texts, pack: pack(), context: context)
         let (data, status) = try send(request)
         if status != 200 { throw EngineProblem.refused(status) }
         return try GeminiRequest.parse(data, count: texts.count)

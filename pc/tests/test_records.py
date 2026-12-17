@@ -138,6 +138,8 @@ def wait_for(records, seconds=6.0):
 
 def test_whole_screen_is_written_down(make):
     worker = make()
+    # Gemini answers in Turkish; an answer left in English would be dropped as no translation
+    worker._service._online.translate_many = lambda texts: [f"TR menü {n}" for n, _ in enumerate(texts)]
     press(worker, menu())
     finish(worker, menu())
     found = wait_for(worker.records)
@@ -147,7 +149,7 @@ def test_whole_screen_is_written_down(make):
 
 def test_talk_is_written_down(make):
     class Reader(Engine):
-        def read_many(self, pictures):
+        def read_many(self, pictures, context=()):
             return [(ONE, "Gizli haritayı bulmalıyız.") for _ in pictures]
     worker = make(pictures=True)
     worker._service._online = Reader()
@@ -244,3 +246,56 @@ def test_list_can_be_emptied(app):
 def test_page_says_that_the_list_stays_here(app):
     notes = " ".join(w.text() for w in CheckPage(some()).findChildren(QLabel))
     assert "bu bilgisayarda" in notes
+
+
+# feedback ----------------------------------------------------------------------------------
+def rated_page(tmp_path):
+    from altyazitr.feedback import FeedbackBook
+    book = FeedbackBook(tmp_path / "geri-bildirim.json")
+    return CheckPage(some(), book, game=lambda: "Jedi"), book
+
+
+def test_without_a_chosen_line_there_is_nothing_to_rate(app, tmp_path):
+    page, _ = rated_page(tmp_path)
+    assert not any(b.isEnabled() for b in page.scores.values())
+
+
+def test_a_line_without_turkish_cannot_be_rated(app, tmp_path):
+    page, _ = rated_page(tmp_path)
+    page.choice.button("none").click()
+    page.list.setCurrentRow(0)
+    assert not any(b.isEnabled() for b in page.scores.values())
+
+
+def test_the_rating_goes_to_the_chosen_line(app, tmp_path):
+    page, book = rated_page(tmp_path)
+    page.list.setCurrentRow(0)
+    record = page.list.item(0).data(Qt.UserRole)
+    page.scores["Daha kötü"].click()
+    assert book.score_of("Jedi", record.corrected or record.read, record.turkish) == "Daha kötü"
+    saved = book.all()[0]
+    assert saved["motor"] == record.engine and saved["oyun"] == "Jedi"
+    assert "Senin puanın: Daha kötü" in texts(page)[0]
+    assert all("Senin puanın" not in t for t in texts(page)[1:])
+
+
+def test_a_new_rating_changes_the_old_one(app, tmp_path):
+    page, book = rated_page(tmp_path)
+    page.list.setCurrentRow(0)
+    page.scores["Daha kötü"].click()
+    page.list.setCurrentRow(0)
+    page.scores["Aynı"].click()
+    assert len(book.all()) == 1 and "Senin puanın: Aynı" in texts(page)[0]
+
+
+def test_ratings_are_deleted_only_when_the_player_says_yes(app, tmp_path, monkeypatch):
+    from altyazitr import page_check
+    page, book = rated_page(tmp_path)
+    page.list.setCurrentRow(0)
+    page.scores["Daha iyi"].click()
+    monkeypatch.setattr(page_check, "ask_yes", lambda parent, text: False)
+    page.forget.click()
+    assert len(book.all()) == 1
+    monkeypatch.setattr(page_check, "ask_yes", lambda parent, text: True)
+    page.forget.click()
+    assert book.all() == [] and "Senin puanın" not in texts(page)[0]

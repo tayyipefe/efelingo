@@ -67,3 +67,24 @@ def test_wiping_from_the_page_asks_first(app, tmp_path, cache, monkeypatch):
 def test_without_a_memory_the_page_shows_no_memory_rows(app, tmp_path):
     page = TranslationPage(Settings.load(tmp_path / "s.json"))
     assert page.memory.isHidden() and page.forget.isHidden()
+
+
+def test_a_broken_memory_file_is_put_aside(tmp_path):
+    from altyazitr.cache import TranslationCache
+    path = tmp_path / "cache.db"
+    path.write_bytes(b"this is not a database at all" * 100)
+    cache = TranslationCache(path)
+    cache.put("g", "Grab the crate.", "Sandığı al.")
+    assert cache.get("g", "Grab the crate.") == "Sandığı al."
+    cache.close()
+    assert list(tmp_path.glob("cache.db.bozuk*"))
+
+
+def test_the_memory_keeps_only_the_newest_lines(tmp_path):
+    from altyazitr.cache import TranslationCache
+    cache = TranslationCache(tmp_path / "cache.db", most=3)
+    for n in range(5):
+        cache.put("g", f"Line {n}", f"Satır {n}")
+    assert cache.get("g", "Line 0") is None and cache.get("g", "Line 4") == "Satır 4"
+    assert cache.count() == 3
+    cache.close()

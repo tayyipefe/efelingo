@@ -28,11 +28,11 @@ class Engine:
         self.asked.append(list(texts))
         return [f"TR {text}" for text in texts]
 
-    def read_many(self, pictures):
+    def read_many(self, pictures, context=()):
         self.read.append(len(pictures))
         return [("", "") for _ in pictures]
 
-    def translate(self, text):
+    def translate(self, text, context=()):
         return f"TR {text}"
 
 

@@ -93,4 +93,18 @@ class TranslatorTest {
         val t = Translator(GamePack(), TextCache(null), listOf(Fake("Cihaz", "We have to go.")))
         assertNull(t.translate("We have to go."))
     }
+
+    @Test fun aNoteOfTheModelIsNeitherShownNorKept() {
+        val gemini = Fake("Gemini", "Üzgünüm, bu metni çeviremem.")
+        val cache = TextCache(null)
+        val t = Translator(GamePack(), cache, listOf(gemini))
+        assertNull(t.translate("We have to go."))
+        assertNull(cache.get("We have to go."))
+    }
+
+    @Test fun aNoteInEnglishOrALabelIsNoTranslationEither() {
+        for (note in listOf("I cannot translate this.", "Çeviri: Gitmeliyiz.", "As an AI language model I can't."))
+            assertEquals(false, differs(note, "We have to go."))
+        assertEquals(true, differs("Gitmeliyiz.", "We have to go."))
+    }
 }

@@ -15,6 +15,7 @@ from .ink import TEXT, Button, seed_of
 from .learning import Learning
 from .lessons import LessonBook, Quiz
 from .log import get_logger
+from .practice_round import Round
 from .progress import LISTEN, MATCH, Today, drill_kind
 from .sketch import BLUE, FAINT, MARKER, PENCIL, RED
 from .teacher import TeachQueue, sense_text, source_text
@@ -341,8 +342,10 @@ class ReadView(QWidget):
 
 class QuizView(QWidget):
     """The words asked in turns of exercises; a word answered wrong comes back soon, a known one rarely, and right
-    answers give points towards the day's goal and the streak."""
+    answers give points towards the day's goal and the streak. Kısa pratik: five exercises make a round, then a
+    stop offers the game or one more round."""
     closed = Signal()
+    game_requested = Signal()       # "Oyuna dön" at the end of a round
 
     def __init__(self, learning: Learning, speaker: Speaker, chance: random.Random | None = None):
         super().__init__()
@@ -360,7 +363,10 @@ class QuizView(QWidget):
         self.selected: int | None = None
         self.flash: int | None = None
         self._match_start, self.match_seconds = 0.0, None
+        self.round, self.round_over = Round(), False
         self.goal, self.close_button = GoalBar(), Button("Kapat")
+        self.counter = _label(color=FAINT)
+        self.counter.setWordWrap(False)
         self.cheer, self.hint = _label(size=18, bold=True, color=GREEN), _label(color=FAINT)
         self.close_button.clicked.connect(self.closed)
         self.pages = QStackedWidget()
@@ -373,12 +379,15 @@ class QuizView(QWidget):
         empty_column.addWidget(self.empty)
         empty_column.addStretch(1)
         self.pages.addWidget(empty_page)
+        self.pages.addWidget(self._end_page())
         inside = QWidget()
         column = QVBoxLayout(inside)
         column.setContentsMargins(2, 0, 10, 8)
         column.setSpacing(8)
         top = QHBoxLayout()
         top.addWidget(self.goal, 1)
+        top.addSpacing(14)
+        top.addWidget(self.counter)
         top.addSpacing(14)
         top.addWidget(self.close_button)
         column.addLayout(top)
@@ -469,15 +478,50 @@ class QuizView(QWidget):
         column.addLayout(next_row)
         return page
 
+    def _end_page(self) -> QWidget:
+        """The stop after a round: how it went and today's goal, then the game or one more round."""
+        page = QWidget()
+        column = QVBoxLayout(page)
+        column.setContentsMargins(0, 12, 0, 0)
+        column.setSpacing(10)
+        self.summary, self.summary_day = _label(size=24, bold=True, color=BLUE), _label(size=17)
+        self.back_button, self.again_button = Button("Oyuna dön", main=True), Button("Bir tur daha")
+        self.back_button.clicked.connect(self.game_requested)
+        self.again_button.clicked.connect(self.again)
+        column.addWidget(self.summary)
+        column.addWidget(self.summary_day)
+        buttons = QHBoxLayout()
+        buttons.addWidget(self.back_button)
+        buttons.addWidget(self.again_button)
+        buttons.addStretch(1)
+        column.addLayout(buttons)
+        column.addStretch(1)
+        return page
+
     # the turns ---------------------------------------------------------------------------------
     def start(self) -> None:
+        self.round.again()
+        self.round_over = False
         self.drills = self.right = self.wrong = 0
         self._recent.clear()
         self.cheer.hide()
         self.next()
         self.setFocus()
 
+    def again(self) -> None:
+        """Bir tur daha: the counter starts again; the turns of the exercises go on where they were."""
+        self.round.again()
+        self.round_over = False
+        self.next()
+        self.setFocus()
+
     def next(self) -> None:
+        if self.round.over:
+            self.round_over = True
+            self.quiz, self.picked, self.pairs = None, None, None
+            self._clock.stop()
+            self.refresh()
+            return
         book = self._learning.book
         self._learning.meanings.want(book.undefined(30))
         self._learning.meanings.study(book.unchecked(TeachQueue.BATCH))
@@ -515,8 +559,10 @@ class QuizView(QWidget):
         good = option == self.quiz.answer
         if good:
             self.right += 1
+            self.round.right_answer()
         else:
             self.wrong += 1
+        self.round.finish()
         self._celebrate(self._learning.answer(self.quiz.word, good))
         self.refresh()
 
@@ -540,11 +586,13 @@ class QuizView(QWidget):
             first = n not in self.missed
             if first:
                 self.right += 1
+                self.round.right_answer()
             self._celebrate(self._learning.answer(self.pairs[n][0], first))
             self.selected = None
             if len(self.matched) == len(self.pairs):
                 self.match_seconds = int(time.monotonic() - self._match_start)
                 self._clock.stop()
+                self.round.finish()
         else:
             self.missed.add(self.selected)
             self.wrong += 1
@@ -570,7 +618,16 @@ class QuizView(QWidget):
         self.goal.show_today(self._learning.progress.today())
         self.hint.setText(f"Bu sefer {self.right} doğru, {self.wrong} yanlış. Öğrenilen kelime: "
                           f"{tally.learned} / {tally.words}")
-        if self.pairs is not None:
+        waiting = (self.pairs is not None and self.match_seconds is None) or (
+            self.quiz is not None and self.picked is None)
+        self.counter.setText("" if self.round_over else f"Soru {self.round.shown(waiting)}")
+        if self.round_over:
+            self.pages.setCurrentIndex(3)
+            today = self._learning.progress.today()
+            self.summary.setText(self.round.summary())
+            self.summary_day.setText(f"Bugünkü hedef tamam: {today.right} / {today.goal} doğru."
+                                     if today.right >= today.goal else f"Bugün {today.right} / {today.goal} doğru.")
+        elif self.pairs is not None:
             self.pages.setCurrentIndex(1)
             self._show_match()
         elif self.quiz is not None:
@@ -633,7 +690,9 @@ class QuizView(QWidget):
 
     def keyPressEvent(self, event):
         key = event.key()
-        if Qt.Key_1 <= key <= Qt.Key_4 and self.quiz is not None and self.pairs is None:
+        if self.round_over and key in (Qt.Key_Return, Qt.Key_Enter):
+            self.game_requested.emit()
+        elif Qt.Key_1 <= key <= Qt.Key_4 and self.quiz is not None and self.pairs is None:
             self.choose(key - Qt.Key_1)
         elif key in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space) and (
                 self.picked is not None or self.match_seconds is not None):

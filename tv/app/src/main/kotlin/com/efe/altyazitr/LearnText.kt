@@ -46,6 +46,13 @@ object LearnText {
         }
         return if (meaning == null) "$key: anlamı henüz yok" else "$key: $meaning (telefonun sözlüğünden, cümleye bakmadan)"
     }
+    /** The value next to Kısa pratik: a round of Kelime sına, and the words learned so far when there are some. */
+    fun practice(learned: Int): String =
+        "${Round.SIZE} soru, kelime sına" + if (learned > 0) "; $learned kelime öğrenildi" else ""
+
+    /** Said on Öğren while "Defter ve ayarlar" is closed, so it stays seen that the lines leave the phone. */
+    const val TEACHER_ON = "Kelime anlamlarını Gemini öğretmen buluyor; cümlelerin yazısı Google'a gider. Defter ve ayarlar'dan değişir."
+
     /** What the chosen source of meanings does; the teacher's says what leaves the phone. */
     fun meanings(teacher: Boolean): String =
         if (teacher) "Öğretmen (Gemini) her cümleyi okur: kelimenin o cümledeki anlamını, temel hâlini (went → go) ve türünü " +

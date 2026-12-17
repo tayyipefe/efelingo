@@ -2,22 +2,44 @@
 import re
 import sqlite3
 import threading
+import time
 from pathlib import Path
 
+from .log import get_logger
+
 SHELF = "#paket"             # after a game's name: the lines its pack learned, which the memory keeps
+MOST = 20_000                # translations kept, as TextCache.MOST on the phones; the oldest go first
+log = get_logger()
 
 def _normalize(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip().lower()
 
 
 class TranslationCache:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, most: int = MOST):
         path.parent.mkdir(parents=True, exist_ok=True)
-        self._lock = threading.Lock()
-        self._db = sqlite3.connect(path, check_same_thread=False)
-        self._db.execute("CREATE TABLE IF NOT EXISTS lines (game TEXT, source TEXT, "
-                         "target TEXT, PRIMARY KEY (game, source))")
-        self._db.commit()
+        self._lock, self._most = threading.Lock(), most
+        try:
+            self._db = self._open(path)
+        except sqlite3.DatabaseError:
+            # a broken file must not stop the program: it is put aside and the memory starts again
+            aside = path.with_name(f"{path.name}.bozuk-{time.strftime('%Y%m%d-%H%M%S')}")
+            log.warning("Çeviri belleği bozuk, kenara alındı: %s", aside.name)
+            path.replace(aside)
+            self._db = self._open(path)
+
+    @staticmethod
+    def _open(path: Path) -> sqlite3.Connection:
+        db = sqlite3.connect(path, check_same_thread=False)
+        try:
+            db.execute("CREATE TABLE IF NOT EXISTS lines (game TEXT, source TEXT, "
+                       "target TEXT, PRIMARY KEY (game, source))")
+            db.execute("SELECT COUNT(*) FROM lines").fetchone()
+            db.commit()
+        except sqlite3.DatabaseError:
+            db.close()
+            raise
+        return db
 
     def get(self, game: str, source: str) -> str | None:
         with self._lock:
@@ -29,6 +51,10 @@ class TranslationCache:
         with self._lock:
             self._db.execute("INSERT OR REPLACE INTO lines VALUES (?,?,?)",
                              (game, _normalize(source), target))
+            if not game.endswith(SHELF):
+                self._db.execute("DELETE FROM lines WHERE rowid IN (SELECT rowid FROM lines WHERE game "
+                                 "NOT LIKE '%' || ? ORDER BY rowid DESC LIMIT -1 OFFSET ?)",
+                                 (SHELF, self._most))
             self._db.commit()
 
     def all(self, game: str) -> list[tuple[str, str]]:

@@ -30,8 +30,10 @@ from .place_editor import PlaceEditor
 from .private import PrivateWords
 from .progress import evening_reminder
 from .recall_card import RecallCard
+from .feedback import FeedbackBook
 from .records import Records
 from .saves import Saves
+from .measure import STAGES
 from .settings import APP_DIR, APP_NAME, GENERAL, Settings
 from .settings_window import SettingsWindow
 from .single_instance import SingleInstance
@@ -80,11 +82,12 @@ class AltyaziApp(QObject):
         self._usage = Usage(APP_DIR / "usage.json")
         self.saves = Saves(APP_DIR / "kayitlar.json")
         self.records = Records()
+        self.feedback = FeedbackBook(APP_DIR / "geri-bildirim.json")  # the player's scores, only here
         self._teacher_lock, self._taught_by = threading.Lock(), None
         self.learning = Learning(APP_DIR, self._argos.translate, teacher=self._teacher, busy=self._reading,
                                  private=lambda: PrivateWords(self.settings.data["private"]))
         self.window = SettingsWindow(self.settings, self.book, self.history, self.saves,
-                                     self.records, self.learning, Speaker(), self._cache)
+                                     self.records, self.learning, Speaker(), self._cache, self.feedback)
         self._state = "Başlıyor"
         self._editor: PlaceEditor | None = None
         self._intro: Intro | None = None
@@ -635,6 +638,10 @@ def main() -> int:
     begin(altyazi, sys.argv)
     code = app.exec()
     altyazi.close()
+    try:
+        STAGES.save(APP_DIR / "olcumler.json")
+    except OSError:
+        log.warning("Ölçümler yazılamadı")
     note_end(APP_DIR / "acik")
     single.leave()
     return code

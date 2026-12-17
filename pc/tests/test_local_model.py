@@ -146,7 +146,7 @@ class Local:
         self.pictures.append(picture)
         return self._read
 
-    def translate(self, text):
+    def translate(self, text, context=()):
         self.texts.append(text)
         return self._turkish
 
@@ -158,13 +158,13 @@ class Gemini:
     def __init__(self, error=None):
         self.error, self.asked = error, 0
 
-    def read_many(self, pictures):
+    def read_many(self, pictures, context=()):
         self.asked += 1
         if self.error:
             raise self.error
         return [("Grab the crate now!", "Acele et!") for _ in pictures]
 
-    def translate(self, text):
+    def translate(self, text, context=()):
         self.asked += 1
         if self.error:
             raise self.error
@@ -172,7 +172,7 @@ class Gemini:
 
 
 class Argos:
-    def translate(self, text):
+    def translate(self, text, context=()):
         return "argos"
 
 

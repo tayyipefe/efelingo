@@ -5,7 +5,14 @@ import os
 from pathlib import Path
 
 APP_NAME = "Efelingo"
+# the same number as the phone (versionName) and the iPhone (MARKETING_VERSION); raise all three with every handover
+VERSION = "2.9"
 APP_DIR = Path(os.environ.get("APPDATA", Path.home())) / "AltyaziTR"
+
+def version_label() -> str:
+    """'Sürüm 2.6', as the phone writes it in the notebook's corner."""
+    return f"Sürüm {VERSION}"
+
 
 PRESET_REGIONS = {  # left, top, right, bottom (0-1)
     "Alt orta (çoğu oyun)": [0.10, 0.75, 0.90, 0.96],

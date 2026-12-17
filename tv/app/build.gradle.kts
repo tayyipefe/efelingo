@@ -15,8 +15,8 @@ android {
         applicationId = "com.efe.altyazitr"
         minSdk = 26
         targetSdk = 36
-        versionCode = 16
-        versionName = "2.5"
+        versionCode = 20
+        versionName = "2.9"
     }
     signingConfigs {
         create("upload") {

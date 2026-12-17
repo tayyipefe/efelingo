@@ -1,7 +1,7 @@
 """The window of the program is a notebook: every change is applied at once and saved shortly after."""
 from PySide6.QtCore import QPointF, Qt, QTimer, Signal
 from PySide6.QtGui import QPainter
-from PySide6.QtWidgets import QButtonGroup, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QButtonGroup, QLabel, QStackedWidget, QVBoxLayout, QWidget
 
 from . import ink, paper_book, slips
 from .cache import TranslationCache
@@ -19,10 +19,12 @@ from .page_subtitle import SubtitlePage
 from .page_translation import TranslationPage
 from .page_tv import TvPage
 from .paper_book import Knob, Plan, Tab, Turn
+from .feedback import FeedbackBook
 from .records import Records
 from .saves import Saves
-from .settings import APP_NAME, Settings
+from .settings import APP_NAME, Settings, version_label
 from .talks import History, Notebook
+from .window_finder import front_game_window
 from .window_parts import Title
 
 SIZE, SMALLEST = (1240, 780), (1170, 680)
@@ -42,7 +44,7 @@ class SettingsWindow(QWidget):
 
     def __init__(self, settings: Settings, book: Notebook, history: History, saves: Saves,
                  records: Records | None = None, learning: Learning | None = None, speaker: Speaker | None = None,
-                 memory: TranslationCache | None = None):
+                 memory: TranslationCache | None = None, feedback: FeedbackBook | None = None):
         super().__init__()
         self.settings, self.book, self.history = settings, book, history
         self.setWindowTitle(APP_NAME)
@@ -67,7 +69,7 @@ class SettingsWindow(QWidget):
         self.translation = TranslationPage(settings, memory)
         self.tv = TvPage(settings)
         self.saves = SavesPage(settings, saves)
-        self.check = CheckPage(records or Records())
+        self.check = CheckPage(records or Records(), feedback, game=lambda: settings.profile["game"])
         self.tabs: list[Tab] = []
         self._build_pages()
         self._connect()
@@ -107,6 +109,11 @@ class SettingsWindow(QWidget):
         self.close_knob.clicked.connect(self.close)
         self.away_knob = Knob("away", "Küçült", self)
         self.away_knob.clicked.connect(self.showMinimized)
+        # small in the lower right corner, as on the phone, so builds can be told apart
+        self.version = QLabel(version_label(), self)
+        self.version.setStyleSheet(f"color: {ink.FAINT.name()}; font-size: 12px;")
+        self.version.adjustSize()
+        self.version.setAttribute(Qt.WA_TransparentForMouseEvents)
         self.turn = Turn(self)
 
     def _connect(self) -> None:
@@ -128,6 +135,7 @@ class SettingsWindow(QWidget):
         self.learn.remind_changed.connect(self._save_timer.start)
         self.learn.meanings_changed.connect(self._save_timer.start)
         self.learn.key_requested.connect(self.ask_key)
+        self.learn.game_requested.connect(self.back_to_game)
 
     # the paper ------------------------------------------------------------------
     @property
@@ -144,6 +152,9 @@ class SettingsWindow(QWidget):
         corner = plan.paper.topRight().toPoint()
         self.close_knob.move(corner.x() - 38, corner.y() + 8)
         self.away_knob.move(corner.x() - 72, corner.y() + 8)
+        foot = plan.paper.bottomRight().toPoint()
+        self.version.move(foot.x() - self.version.width() - 26, foot.y() - self.version.height() - 14)
+        self.version.raise_()
         self.turn.hide()
 
     def paintEvent(self, event):
@@ -207,6 +218,11 @@ class SettingsWindow(QWidget):
         if self._pages.currentWidget().isAncestorOf(self.translation):
             self.translation.show_memory()
         self.check.reload()
+
+    def back_to_game(self) -> None:
+        """Öğren's Oyuna dön: this window steps aside, and PS Remote Play comes to the front when its game is open."""
+        self.showMinimized()
+        front_game_window(self.settings.data.get("window_title", "PS Remote Play"))
 
     def open_quiz(self) -> None:
         """The evening reminder was clicked: straight to the words."""

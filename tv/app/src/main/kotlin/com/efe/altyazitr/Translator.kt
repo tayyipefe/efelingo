@@ -8,6 +8,9 @@ import java.io.File
 interface Engine {
     val name: String
     fun translate(texts: List<String>): List<String?>
+
+    /** `context`: the earlier lines of the talk, only to understand these; only Gemini uses them. */
+    fun translate(texts: List<String>, context: List<String>): List<String?> = translate(texts)
 }
 
 data class Answer(val text: String, val engine: String)
@@ -59,9 +62,15 @@ class TextCache(private val file: File?, private val most: Int = MOST) {
     }
 }
 
-/** A translation that leaves most of the English as it is is no translation. */
+/** What a language model writes instead of a translation, as _NOTES in answer_check.py on the computer. */
+private val MODEL_NOTE = Regex(
+    "^\\s*(çeviri|türkçesi|işte çeviri\\w*|translation)\\s*:|çeviremem|çevrilemez|çeviremiyorum|yardımcı olamam|" +
+        "\\b(i\\s+can(not|'t)|i\\s+am\\s+unable|as\\s+an\\s+ai|language\\s+model|sorry)\\b",
+    RegexOption.IGNORE_CASE)
+
+/** A translation that leaves most of the English as it is, or a note of the model, is no translation. */
 fun differs(turkish: String, english: String): Boolean {
-    if (turkish.isBlank() || squeeze(turkish) == squeeze(english)) return false
+    if (turkish.isBlank() || squeeze(turkish) == squeeze(english) || MODEL_NOTE.containsMatchIn(turkish)) return false
     val known = english.split(Regex("\\s+")).map(::squeeze).filter { it.length >= 4 }.toSet()
     val words = turkish.split(Regex("\\s+")).map(::squeeze).filter { it.length >= 4 }
     return words.isEmpty() || words.count { it in known } <= 0.5 * words.size
@@ -77,9 +86,9 @@ class Translator(
 
     fun known(english: String): Answer? = pack.find(english)?.let { Answer(it, "Paket") }
 
-    fun translate(english: String): Answer? = translate(listOf(english))[0]
+    fun translate(english: String, context: List<String> = emptyList()): Answer? = translate(listOf(english), context)[0]
 
-    fun translate(texts: List<String>): List<Answer?> {
+    fun translate(texts: List<String>, context: List<String> = emptyList()): List<Answer?> {
         val out = arrayOfNulls<Answer>(texts.size)
         val parts = texts.map { splitSpeaker(pack.fixSpeaker(it)) }
         // the controller's buttons are never translated: those in front of the words do not even go ("R3 Meditate")
@@ -99,7 +108,7 @@ class Translator(
             if (open.isEmpty()) break
             synchronized(restsUntil) { if (clock() < (restsUntil[engine.name] ?: 0.0)) null else true } ?: continue
             val answers = try {
-                engine.translate(open.map { words[it].body })
+                engine.translate(open.map { words[it].body }, context)
             } catch (problem: Exception) {
                 synchronized(restsUntil) { restsUntil[engine.name] = clock() + REST }
                 continue

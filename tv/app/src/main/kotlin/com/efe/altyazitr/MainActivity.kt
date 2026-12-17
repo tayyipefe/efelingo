@@ -50,6 +50,8 @@ class MainActivity : Activity() {
     private var film: FilmView? = null
     private lateinit var root: FrameLayout
     private var learning = false
+    /** Öğren's "Defter ve ayarlar" is open. */
+    private var learnMore = false
     private val play by lazy { PlayStore(File(filesDir, "play.json")) }
     /** In the small window only the status line is shown. */
     private var small: TextView? = null
@@ -402,7 +404,8 @@ class MainActivity : Activity() {
 
     private fun openLesson(quizFirst: Boolean) {
         if (lesson != null || isTelevision) return
-        lesson = LessonView(this, LessonBook.of(this), words(), Progress.of(this), quizFirst, ::closeLesson, ::offerReminder).also {
+        lesson = LessonView(this, LessonBook.of(this), words(), Progress.of(this), quizFirst, ::closeLesson, ::offerReminder,
+            { closeLesson(); returnToGame() }).also {
             root.addView(it, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             it.requestFocus()
         }
@@ -591,144 +594,210 @@ class MainActivity : Activity() {
     private fun keysOn(): Boolean = (android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: "")
         .contains(packageName)
 
-    private fun pages(): List<Page> {
-        return listOfNotNull(
-            Page("Başla", "Başla", listOfNotNull(
-                Row.Choice("Görev", listOf("solo" to "Tek başına", "screen" to "Yalnız ekran", "reader" to "Okuyucu"), { settings.task }) { settings.task = it; stopIfWorks() },
-                Row.Info { "İlk kez: şu adımları sırayla yap. Sonra yalnız BAŞLAT'a basılır." }.onlyWhen { settingUp },
-                Row.Action("PSN'e gir (ikinci hesap)", { stepValue(1) }) { signInToPsn() }.onlyWhen { settingUp },
-                Row.Info { "Sony'nin sayfası açılır. Şifreni oraya sen yazarsın, Efelingo görmez." }.onlyWhen { settingUp && setupStep() == 1 },
-                Row.Action("PS5 kodunu yaz", { stepValue(2) }) { pairPs5() }.onlyWhen { settingUp },
-                Row.Info { "PS5'te ikinci hesapla: Ayarlar › Sistem › Uzaktan Oynatma › Cihaz Bağla. Ekrandaki 8 haneli kodu yaz." }
-                    .onlyWhen { settingUp && setupStep() == 2 },
-                Row.Action("TV'yi seç", { stepValue(3) }) { chooseTv() }.onlyWhen { settingUp && settings.task == "reader" },
-                Row.Info { "Aynı ağdaki TV aranır. Sonra TV'nin ekranındaki 4 rakamı yaz." }.onlyWhen { settingUp && setupStep() == 3 },
-                Row.Info {
-                    when (settings.task) {
-                        "screen" -> "Oyunu laptop ya da telefon okur, Türkçesi burada çıkar. Laptopta Bağlan'a bas, sonra burada BAŞLAT'a bas: oyuna dönülür.\nBu ekranın kodu: ${settings.code}     Adresi: ${address().replace(".", " . ")}"
-                        "reader" -> if (EyeService.works) EyeService.sight.text(readsPs5)
-                        else "Bu cihaz oyunu okur, Türkçesini televizyona gönderir. Önce Bağlantı sayfasından televizyonu seç."
-                        else -> if (readsPs5) "Bu cihaz oyunu doğrudan PS5'ten okur ve Türkçesini bu ekrana yazar."
-                        else "Bu cihaz ekrandaki İngilizceyi kendisi okur ve Türkçesini üstüne yazar. PS Remote Play bu cihazda açık olmalı."
-                    }
-                }.onlyWhen { !settingUp },
-                Row.Pictures("Son görülenler (yalnız bu cihazda)") { if (settings.task == "reader") EyeService.album.all() else emptyList() }
-                    .onlyWhen { !settingUp },
-                if (isTelevision) null else Row.Choice("Başlayınca karart", listOf("yes" to "Açık", "no" to "Kapalı"), { if (settings.dimOnStart) "yes" else "no" }) { settings.dimOnStart = it == "yes" }
-                    .onlyWhen { settings.task == "reader" && readsPs5 },
-                if (isTelevision) null else Row.Info { "PS5'ten görüntü gelince bu ekran kararır, okuma ve çeviri sürer. Dokununca açılır." }
-                    .onlyWhen { settings.task == "reader" && readsPs5 && settings.dimOnStart },
-                if (!isTelevision) null else Row.Choice("Her şeyi çevir", listOf("yes" to "Açık", "no" to "Kapalı"), { if (settings.all) "yes" else "no" }) { changeAll(it == "yes") },
-                Row.Action("Oyun", { settings.game.ifEmpty { "Her oyun" } }) { openPicker() },
-                if (isTelevision) null else Row.Choice("Her şeyi çevir", listOf("press" to "Basınca", "always" to "Her zaman"), { if (settings.wholeAlways) "always" else "press" }) {
-                    settings.wholeAlways = it == "always"
-                    toast(if (settings.wholeAlways) "Menüler ve ekrandaki bütün yazılar kendiliğinden çevrilecek" else "Ekranın tamamı yalnız Ekranı çevir'e basınca çevrilir")
-                }.onlyWhen { readsPs5 },
-                Row.Info { "Menüler, görevler, ekrandaki bütün yazılar kendiliğinden çevrilir; altyazı da sürer. Telefon yetişemezse \"Basınca\"ya dön." }
-                    .onlyWhen { readsPs5 && settings.wholeAlways },
-                // the scene is read by recording the screen, which the Google Play build never does
-                Row.Action("Deneme sahnesi", { "oyunsuz dene: önce BAŞLAT" }) { startActivity(Intent(this, DemoActivity::class.java)) }.onlyWhen { canRecord },
-                if (!isTelevision) null else Row.Action("Örnek altyazı") { sample() })),
-            if (isTelevision) null else Page("Öğren", "Oyundan İngilizce", listOf(
-                Row.Info { "Oyunda geçen her cümle bu telefondaki bir deftere yazılır; her kelimenin Türkçesi altında durur." },
-                Row.Choice("Kelime anlamları", listOf("gemini" to "Gemini öğretmen", "phone" to "Telefon"), { if (teacherOn()) "gemini" else "phone" }) {
-                    chooseMeanings(it)
-                },
-                Row.Info { LearnText.meanings(teacherOn()) },
-                Row.Action("Kelime kelime oku", { LessonBook.of(this).tally().let { "${it.lines} cümle, ${it.words} kelime" } }) { openLesson(quizFirst = false) },
-                Row.Action("Kelime sına", { "${LessonBook.of(this).tally().learned} kelime öğrenildi" }) { openLesson(quizFirst = true) },
-                Row.Info { LearnText.today(Progress.of(this).today()) },
-                Row.Choice("Günlük hedef", Progress.GOALS.map { "$it" to "$it kelime" }, { "${Progress.of(this).goal}" }) {
-                    Progress.of(this).goal = it.toInt()
-                    StreakWidget.update(this)
-                },
-                Row.Info { LearnText.week(Progress.of(this).week(), LessonBook.of(this).newWords(System.currentTimeMillis() - 7 * 86_400_000L)) },
-                Row.Info { LearnText.badges(badgeStats(), Progress.of(this).badges()) },
-                Row.Drawing(BADGE_ROWS) { c, area -> drawBadges(c, area) },
-                Row.Action("Ana ekrana ekle", { "seri kutusu" }) { pinStreak() }.onlyWhen { canPinStreak() },
-                Row.Info { "Seri kutusu ana ekranda serini ve bugünkü hedefini gösterir; dokununca kelime sınavı açılır." }
-                    .onlyWhen { canPinStreak() },
-                Row.Choice("Hatırlatma", listOf("off" to "Kapalı", "on" to "Akşam 8'de"), { if (settings.remind) "on" else "off" }) { remind(it == "on") },
-                Row.Info { frequentWords() },
-                Row.Action("Anki'ye aktar", { "${LessonBook.of(this).known()} kelime, dosyaya" }) { exportAnki() }.onlyWhen { LessonBook.of(this).known() > 0 },
-                Row.Info { "Anlamı bulunan kelimeler geçtikleri cümleyle bir dosyaya yazılır; Anki'de İçe aktar ile açılır." }.onlyWhen { LessonBook.of(this).known() > 0 },
-                Row.Action("Defteri sil") { clearLessons() }.onlyWhen { LessonBook.of(this).tally().lines > 0 },
-            )),
-            Page("Görünüm", "Altyazının görünüşü", listOf(
-                Row.Action("Yeri ve boyu", { Placing.label(settings.placeNow.kind, settings.size) }) { openPlacer() },
-                Row.Info {
-                    if (isTelevision) "Açılan resimde oklarla Türkçe yazının yerini ve boyunu seç."
-                    else "Açılan televizyon resminde Türkçe yazıyı parmağınla kaydır, iki parmakla büyüt." +
-                        (if (settings.task == "reader") " Okurken televizyona da gider." else "")
-                },
-                Row.Choice("Arka plan", TalkColors.BACKS, { TalkColors.back(settings.style, settings.boxColor) }) {
-                    if (it == TalkColors.PAPER) settings.style = "paper" else { settings.style = "soft"; settings.boxColor = it }
-                },
-                Row.Choice("Yazı rengi", TalkColors.TEXTS, { settings.textColor }) { settings.textColor = it }.onlyWhen { settings.style != "paper" },
-                Row.Choice("İsim rengi", TalkColors.NAMES, { settings.nameColor }) { settings.nameColor = it }.onlyWhen { settings.style != "paper" },
-                Row.Choice("İngilizcesi de", listOf("no" to "Görünmesin", "yes" to "Altına yazılsın"), { if (settings.english) "yes" else "no" }) { settings.english = it == "yes" },
-                Row.Drawing(17f) { c, area -> drawSample(c, area) },
-                Row.Action("Örnek altyazı") { sample() })),
-            Page("Dublaj", "Türkçe seslendirme", listOf(
-                Row.Info { dubIntro() },
-                Row.Choice("Dublaj", listOf(DubText.OFF to "Kapalı", DubText.DEVICE to "Cihazın sesi", DubText.GOOGLE to "Google sesi"),
-                    { settings.dub }) { chooseDub(it) },
-                Row.Info { dubNote() }.onlyWhen { settings.dub != DubText.OFF },
-                Row.Action("Gemini anahtarı", { GeminiCheck.label(settings.geminiKey.isNotEmpty(), settings.geminiCheck) }) { geminiKeyWindow(dubKeySaved) }
-                    .onlyWhen { settings.dub == DubText.GOOGLE },
-                Row.Action("Türkçe ses", { "ayarı aç" }) { open("com.android.settings.TTS_SETTINGS") }
-                    .onlyWhen { settings.dub == DubText.DEVICE && DeviceVoice.found in setOf("online", "missing", "broken") },
-                Row.Choice("Hız", listOf("normal" to "Normal", "fast" to "Hızlı", "faster" to "Çok hızlı"), { settings.dubSpeed }) {
-                    settings.dubSpeed = it
-                    EyeService.dubChanged()
-                }.onlyWhen { settings.dub != DubText.OFF },
-                Row.Choice("Karakterler", listOf("many" to "Ayrı sesler", "one" to "Tek ses"), { settings.dubVoices }) {
-                    settings.dubVoices = it
-                    EyeService.dubChanged()
-                }.onlyWhen { settings.dub != DubText.OFF },
-                Row.Action("Sesi dene", { "örnek bir cümle" }) { trySample() }.onlyWhen { settings.dub != DubText.OFF })),
-            Page("Okuma", "Okuma ve çeviri", listOfNotNull(
-                if (isTelevision || !NativeBridge.available || !canRecord) null
-                else Row.Choice("Görüntü", listOf("ps5" to "PS5'ten", "screen" to "Ekrandan oku"), { settings.source }) { settings.source = it; stopIfWorks() },
-                Row.Choice("Okunan yer", listOf("low" to "Alt yarı", "lower" to "Alt şerit", "wide" to "Geniş"), { settings.area }) { settings.area = it; stopIfWorks() },
-                Row.Choice("Okuma yolu", listOf("plain" to "Normal", "codec" to "Uyumluluk"), { settings.method }) { settings.method = it; stopIfWorks() }.onlyWhen { !readsPs5 },
-                Row.Info { "Görüntü siyah gelirse Uyumluluk'u seç." }.onlyWhen { !readsPs5 },
-                Row.Info { if (isScreen) "" else EyeService.sight.text(readsPs5) },
-                if (isTelevision) null else Row.Info { EyeService.timing.text() },
-                Row.Choice("Ne okudu", listOf("no" to "Gösterme", "yes" to "Köşede göster"), { if (settings.watch) "yes" else "no" }) { settings.watch = it == "yes" },
-                if (!isTelevision) null else Row.Action("Ekranı çevirme tuşu", { if (learning) "şimdi bir tuşa bas..." else keyName() + if (settings.key != 0 && !keysOn()) " (izin gerekli)" else "" }) { learning = true },
-                if (!isTelevision) null else Row.Action("Tuş izni", { if (keysOn()) "verildi" else "ayarı aç" }) { open(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS) },
-                Row.Choice("Çevirici", listOf("phone" to (if (isTelevision) "Bu cihazda" else "Telefonda (hızlı)"), "gemini" to "Gemini", "laptop" to "Laptop"),
-                    { settings.translator }) { chooseTranslator(it) },
-                Row.Action("Gemini anahtarı", { GeminiCheck.label(settings.geminiKey.isNotEmpty(), settings.geminiCheck) }) { geminiKeyWindow() }
-                    .onlyWhen { settings.translator == "gemini" },
-                Row.Info { "Gemini ya da laptop cevap veremezse bu cihaz kendisi çevirir." },
-                Row.Info { memoryLine() },
-                Row.Action("Hafızayı sil") { clearMemory() }.onlyWhen { memoryCount?.let { it.translations + it.screens > 0 } == true })),
-            Page("Bağlantı", "Laptop ve telefon", listOfNotNull(
-                if (isTelevision) null else Row.Info { "PS5 bağlantısı: " + if (NativeBridge.available) "hazır" else "bu yapıda yok" },
-                if (isTelevision || !NativeBridge.available) null
-                else Row.Action("PS5 eşlemesini sil", { play.describe() }) { forgetPs5() }.onlyWhen { play.accountId != null || play.console != null },
-                Row.Info { "Bu ekranın kodu: ${settings.code}     Adresi: ${address().replace(".", " . ")}" },
-                Row.Action("Laptop", { settings.laptopName.ifEmpty { "bağlı değil" } }) {
-                    if (settings.laptopToken.isEmpty()) say("Önce burada BAŞLAT'a bas. Sonra laptopta Efelingo'nun TV sayfasını aç, \"Ara\"ya bas ve bu ekranın kodunu yaz.")
-                    else AlertDialog.Builder(this).setMessage("${settings.laptopName} silinsin mi?")
-                        .setPositiveButton("Sil") { _, _ -> settings.laptop = ""; settings.laptopToken = ""; settings.laptopName = ""; stopIfWorks(); book.invalidate() }
-                        .setNegativeButton("Vazgeç", null).show()
-                },
-                Row.Info { "Okuma sayfasında Çevirici \"Laptop\" ise çeviriyi laptoptaki yama, Gemini ve Qwen yapar; laptop kapalıysa bu cihaz kendisi çevirir." },
-                Row.Action("Televizyonu bul", { settings.tvName.ifEmpty { "seçilmedi" } }) { findTv() },
-                Row.Action("Televizyonun kodu", { settings.tvCode.ifEmpty { "yazılmadı" } }) { askTvCode() },
-                Row.Info { "Telefon \"Okuyucu\" görevindeyken televizyonu bulmalı. İkisi aynı Wi-Fi ağında olmalı." })),
-            Page("Yardım", "Yardım", listOfNotNull(
-                Row.Action("Üstte gösterme izni", { if (android.provider.Settings.canDrawOverlays(this)) "verildi" else "ayarı aç" }) { askOverlay() },
-                if (isTelevision) null else Row.Action("Arka planda çalışma", { "pil ayarını aç" }) { openBattery() },
-                Row.Info { HelpText.steps(readsPs5 && !isScreen, isTelevision) },
-                Row.Action("Kaynak kod", { "GitHub'da aç" }) { openSource() },
-                Row.Action("Lisanslar", { "AGPL-3.0" }) { showLicenses() },
-                Row.Info { Licenses.SONY })),
-        )
+    /**
+     * The phone has a page for each thing; the television, a screen that receives, only two: its code and state
+     * ("Bağlan"), and every other setting it has in one "Diğer ayarlar" page, none of them taken away.
+     */
+    private fun pages(): List<Page> = if (isTelevision) televisionPages() else listOf(
+        Page("Başla", "Başla", startRows()),
+        Page("Öğren", "Oyundan İngilizce", learnRows()),
+        Page("Görünüm", "Altyazının görünüşü", lookRows()),
+        Page("Dublaj", "Türkçe seslendirme", dubRows()),
+        Page("Okuma", "Okuma ve çeviri", readRows()),
+        Page("Bağlantı", "Laptop ve telefon", linkRows()),
+        Page("Yardım", "Yardım", helpRows()),
+    )
+
+    private fun televisionPages(): List<Page> = listOf(
+        Page("Bağlan", "Bu ekran", listOf(
+            Row.Info { "Laptopta ya da telefonda bu kodu yaz:" }.onlyWhen { isScreen },
+            Row.Drawing(24f) { c, area -> drawCode(c, area) }.onlyWhen { isScreen },
+            Row.Info { TvHome.address(address()) }.onlyWhen { isScreen },
+            Row.Info { TvHome.state(settings.task, playing(), settings.laptopName) },
+            Row.Action(TvHome.MORE, { "görev, görünüm, dublaj, okuma, tuş" }) { book.openPage(TvHome.MORE) })),
+        Page(TvHome.MORE, TvHome.MORE, listOf<Row>(Row.Heading("Görev ve oyun")) + startRows() +
+            Row.Heading("Görünüm") + lookRows() + Row.Heading("Dublaj") + dubRows() +
+            Row.Heading("Okuma ve çeviri") + readRows() + Row.Heading("Bağlantı") + linkRows() +
+            Row.Heading("Yardım") + helpRows()),
+    )
+
+    /** The television's code, a box for each digit, big enough to be read from the sofa. */
+    private fun drawCode(c: android.graphics.Canvas, area: android.graphics.RectF) {
+        val digits = TvHome.digits(settings.code)
+        val gap = area.height() * 0.1f
+        val tall = area.height() - 2 * gap
+        val wide = if (digits.size == 1) area.width() - 2 * gap else minOf(tall * 0.8f, (area.width() - gap * (digits.size + 1)) / digits.size)
+        val p = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Sketch.title; textSize = tall * 0.7f; color = Sketch.BLUE; isFakeBoldText = true
+        }
+        while (digits.size == 1 && Sketch.measure(p, digits[0]) > wide * 0.9f && p.textSize > 4f) p.textSize *= 0.9f
+        var x = area.centerX() - (digits.size * wide + (digits.size - 1) * gap) / 2
+        digits.forEachIndexed { n, digit ->
+            val box = android.graphics.RectF(x, area.top + gap, x + wide, area.bottom - gap)
+            c.drawRoundRect(box, gap / 2, gap / 2, Sketch.fill(Color.WHITE))
+            c.drawPath(Sketch.box(box, n + 3, gap * 0.1f), Sketch.pen(Sketch.BLUE, gap * 0.25f))
+            Sketch.write(c, digit, box.centerX() - Sketch.measure(p, digit) / 2, box.centerY() - (p.ascent() + p.descent()) / 2, p)
+            x += wide + gap
+        }
     }
+
+    private fun startRows(): List<Row> = listOfNotNull(
+        Row.Choice("Görev", listOf("solo" to "Tek başına", "screen" to "Yalnız ekran", "reader" to "Okuyucu"), { settings.task }) { settings.task = it; stopIfWorks() },
+        Row.Info { "İlk kez: şu adımları sırayla yap. Sonra yalnız BAŞLAT'a basılır." }.onlyWhen { settingUp },
+        Row.Action("PSN'e gir (ikinci hesap)", { stepValue(1) }) { signInToPsn() }.onlyWhen { settingUp },
+        Row.Info { "Sony'nin sayfası açılır. Şifreni oraya sen yazarsın, Efelingo görmez." }.onlyWhen { settingUp && setupStep() == 1 },
+        Row.Action("PS5 kodunu yaz", { stepValue(2) }) { pairPs5() }.onlyWhen { settingUp },
+        Row.Info { "PS5'te ikinci hesapla: Ayarlar › Sistem › Uzaktan Oynatma › Cihaz Bağla. Ekrandaki 8 haneli kodu yaz." }
+            .onlyWhen { settingUp && setupStep() == 2 },
+        Row.Action("TV'yi seç", { stepValue(3) }) { chooseTv() }.onlyWhen { settingUp && settings.task == "reader" },
+        Row.Info { "Aynı ağdaki TV aranır. Sonra TV'nin ekranındaki 4 rakamı yaz." }.onlyWhen { settingUp && setupStep() == 3 },
+        if (isTelevision) null else Row.Info {
+            when (settings.task) {
+                "screen" -> "Oyunu laptop ya da telefon okur, Türkçesi burada çıkar. Laptopta Bağlan'a bas, sonra burada BAŞLAT'a bas: oyuna dönülür.\nBu ekranın kodu: ${settings.code}     Adresi: ${address().replace(".", " . ")}"
+                "reader" -> if (EyeService.works) EyeService.sight.text(readsPs5)
+                else "Bu cihaz oyunu okur, Türkçesini televizyona gönderir. Önce Bağlantı sayfasından televizyonu seç."
+                else -> if (readsPs5) "Bu cihaz oyunu doğrudan PS5'ten okur ve Türkçesini bu ekrana yazar."
+                else "Bu cihaz ekrandaki İngilizceyi kendisi okur ve Türkçesini üstüne yazar. PS Remote Play bu cihazda açık olmalı."
+            }
+        }.onlyWhen { !settingUp },
+        Row.Pictures("Son görülenler (yalnız bu cihazda)") { if (settings.task == "reader") EyeService.album.all() else emptyList() }
+            .onlyWhen { !settingUp },
+        if (isTelevision) null else Row.Choice("Başlayınca karart", listOf("yes" to "Açık", "no" to "Kapalı"), { if (settings.dimOnStart) "yes" else "no" }) { settings.dimOnStart = it == "yes" }
+            .onlyWhen { settings.task == "reader" && readsPs5 },
+        if (isTelevision) null else Row.Info { "PS5'ten görüntü gelince bu ekran kararır, okuma ve çeviri sürer. Dokununca açılır." }
+            .onlyWhen { settings.task == "reader" && readsPs5 && settings.dimOnStart },
+        if (!isTelevision) null else Row.Choice("Her şeyi çevir", listOf("yes" to "Açık", "no" to "Kapalı"), { if (settings.all) "yes" else "no" }) { changeAll(it == "yes") },
+        Row.Action("Oyun", { settings.game.ifEmpty { "Her oyun" } }) { openPicker() },
+        if (isTelevision) null else Row.Choice("Her şeyi çevir", listOf("press" to "Basınca", "always" to "Her zaman"), { if (settings.wholeAlways) "always" else "press" }) {
+            settings.wholeAlways = it == "always"
+            toast(if (settings.wholeAlways) "Menüler ve ekrandaki bütün yazılar kendiliğinden çevrilecek" else "Ekranın tamamı yalnız Ekranı çevir'e basınca çevrilir")
+        }.onlyWhen { readsPs5 },
+        Row.Info { "Menüler, görevler, ekrandaki bütün yazılar kendiliğinden çevrilir; altyazı da sürer. Telefon yetişemezse \"Basınca\"ya dön." }
+            .onlyWhen { readsPs5 && settings.wholeAlways },
+        // the scene is read by recording the screen, which the Google Play build never does
+        Row.Action("Deneme sahnesi", { "oyunsuz dene: önce BAŞLAT" }) { startActivity(Intent(this, DemoActivity::class.java)) }.onlyWhen { canRecord },
+        // Örnek altyazı stands on the Görünüm rows, which the television has on the same Diğer ayarlar page
+    )
+
+    /**
+     * Öğren, the phone's only: today first, then Kısa pratik and Oyuna dön; reading the book, the week and the badges
+     * under them; the goal, the reminder, the meanings and the rest folded under "Defter ve ayarlar".
+     */
+    private fun learnRows(): List<Row> = listOf(
+        Row.Info { "Oyunda geçen her cümle bu telefondaki bir deftere yazılır; her kelimenin Türkçesi altında durur." }
+            .onlyWhen { LessonBook.of(this).tally().lines == 0 },
+        Row.Info { LearnText.today(Progress.of(this).today()) },
+        Row.Action("Kısa pratik", { LearnText.practice(LessonBook.of(this).tally().learned) }) { openLesson(quizFirst = true) },
+        Row.Action("Oyuna dön", { if (playing()) "çeviri açık" else "önce BAŞLAT" }) { returnToGame() },
+        Row.Action("Kelime kelime oku", { LessonBook.of(this).tally().let { "${it.lines} cümle, ${it.words} kelime" } }) { openLesson(quizFirst = false) },
+        Row.Info { LearnText.week(Progress.of(this).week(), LessonBook.of(this).newWords(System.currentTimeMillis() - 7 * 86_400_000L)) },
+        Row.Info { LearnText.badges(badgeStats(), Progress.of(this).badges()) },
+        Row.Drawing(BADGE_ROWS) { c, area -> drawBadges(c, area) },
+        Row.Info { LearnText.TEACHER_ON }.onlyWhen { !learnMore && teacherOn() },
+        Row.Action("Defter ve ayarlar", { if (learnMore) "gizle" else "hedef, hatırlatma, anlamlar, Anki" }) { learnMore = !learnMore; book.invalidate() },
+        Row.Choice("Günlük hedef", Progress.GOALS.map { "$it" to "$it kelime" }, { "${Progress.of(this).goal}" }) {
+            Progress.of(this).goal = it.toInt()
+            StreakWidget.update(this)
+        }.onlyWhen { learnMore },
+        Row.Choice("Hatırlatma", listOf("off" to "Kapalı", "on" to "Akşam 8'de"), { if (settings.remind) "on" else "off" }) { remind(it == "on") }
+            .onlyWhen { learnMore },
+        Row.Choice("Kelime anlamları", listOf("gemini" to "Gemini öğretmen", "phone" to "Telefon"), { if (teacherOn()) "gemini" else "phone" }) {
+            chooseMeanings(it)
+        }.onlyWhen { learnMore },
+        Row.Info { LearnText.meanings(teacherOn()) }.onlyWhen { learnMore },
+        Row.Action("Ana ekrana ekle", { "seri kutusu" }) { pinStreak() }.onlyWhen { learnMore && canPinStreak() },
+        Row.Info { "Seri kutusu ana ekranda serini ve bugünkü hedefini gösterir; dokununca kelime sınavı açılır." }
+            .onlyWhen { learnMore && canPinStreak() },
+        Row.Info { frequentWords() }.onlyWhen { learnMore },
+        Row.Action("Anki'ye aktar", { "${LessonBook.of(this).known()} kelime, dosyaya" }) { exportAnki() }
+            .onlyWhen { learnMore && LessonBook.of(this).known() > 0 },
+        Row.Info { "Anlamı bulunan kelimeler geçtikleri cümleyle bir dosyaya yazılır; Anki'de İçe aktar ile açılır." }
+            .onlyWhen { learnMore && LessonBook.of(this).known() > 0 },
+        Row.Action("Defteri sil") { clearLessons() }.onlyWhen { learnMore && LessonBook.of(this).tally().lines > 0 },
+    )
+
+    private fun lookRows(): List<Row> = listOf(
+        Row.Action("Yeri ve boyu", { Placing.label(settings.placeNow.kind, settings.size) }) { openPlacer() },
+        Row.Info {
+            if (isTelevision) "Açılan resimde oklarla Türkçe yazının yerini ve boyunu seç."
+            else "Açılan televizyon resminde Türkçe yazıyı parmağınla kaydır, iki parmakla büyüt." +
+                (if (settings.task == "reader") " Okurken televizyona da gider." else "")
+        },
+        Row.Choice("Arka plan", TalkColors.BACKS, { TalkColors.back(settings.style, settings.boxColor) }) {
+            if (it == TalkColors.PAPER) settings.style = "paper" else { settings.style = "soft"; settings.boxColor = it }
+        },
+        Row.Choice("Yazı rengi", TalkColors.TEXTS, { settings.textColor }) { settings.textColor = it }.onlyWhen { settings.style != "paper" },
+        Row.Choice("İsim rengi", TalkColors.NAMES, { settings.nameColor }) { settings.nameColor = it }.onlyWhen { settings.style != "paper" },
+        Row.Choice("İngilizcesi de", listOf("no" to "Görünmesin", "yes" to "Altına yazılsın"), { if (settings.english) "yes" else "no" }) { settings.english = it == "yes" },
+        Row.Drawing(17f) { c, area -> drawSample(c, area) },
+        Row.Action("Örnek altyazı") { sample() }
+    )
+
+    private fun dubRows(): List<Row> = listOf(
+        Row.Info { dubIntro() },
+        Row.Choice("Dublaj", listOf(DubText.OFF to "Kapalı", DubText.DEVICE to "Cihazın sesi", DubText.GOOGLE to "Google sesi"),
+            { settings.dub }) { chooseDub(it) },
+        Row.Info { dubNote() }.onlyWhen { settings.dub != DubText.OFF },
+        Row.Action("Gemini anahtarı", { GeminiCheck.label(settings.geminiKey.isNotEmpty(), settings.geminiCheck) }) { geminiKeyWindow(dubKeySaved) }
+            .onlyWhen { settings.dub == DubText.GOOGLE },
+        Row.Action("Türkçe ses", { "ayarı aç" }) { open("com.android.settings.TTS_SETTINGS") }
+            .onlyWhen { settings.dub == DubText.DEVICE && DeviceVoice.found in setOf("online", "missing", "broken") },
+        Row.Choice("Hız", listOf("normal" to "Normal", "fast" to "Hızlı", "faster" to "Çok hızlı"), { settings.dubSpeed }) {
+            settings.dubSpeed = it
+            EyeService.dubChanged()
+        }.onlyWhen { settings.dub != DubText.OFF },
+        Row.Choice("Karakterler", listOf("many" to "Ayrı sesler", "one" to "Tek ses"), { settings.dubVoices }) {
+            settings.dubVoices = it
+            EyeService.dubChanged()
+        }.onlyWhen { settings.dub != DubText.OFF },
+        Row.Action("Sesi dene", { "örnek bir cümle" }) { trySample() }.onlyWhen { settings.dub != DubText.OFF }
+    )
+
+    private fun readRows(): List<Row> = listOfNotNull(
+        if (isTelevision || !NativeBridge.available || !canRecord) null
+        else Row.Choice("Görüntü", listOf("ps5" to "PS5'ten", "screen" to "Ekrandan oku"), { settings.source }) { settings.source = it; stopIfWorks() },
+        Row.Choice("Okunan yer", listOf("low" to "Alt yarı", "lower" to "Alt şerit", "wide" to "Geniş"), { settings.area }) { settings.area = it; stopIfWorks() },
+        Row.Choice("Okuma yolu", listOf("plain" to "Normal", "codec" to "Uyumluluk"), { settings.method }) { settings.method = it; stopIfWorks() }.onlyWhen { !readsPs5 },
+        Row.Info { "Görüntü siyah gelirse Uyumluluk'u seç." }.onlyWhen { !readsPs5 },
+        Row.Info { if (isScreen) "" else EyeService.sight.text(readsPs5) },
+        if (isTelevision) null else Row.Info { EyeService.timing.text() },
+        Row.Choice("Ne okudu", listOf("no" to "Gösterme", "yes" to "Köşede göster"), { if (settings.watch) "yes" else "no" }) { settings.watch = it == "yes" },
+        if (!isTelevision) null else Row.Action("Ekranı çevirme tuşu", { if (learning) "şimdi bir tuşa bas..." else keyName() + if (settings.key != 0 && !keysOn()) " (izin gerekli)" else "" }) { learning = true },
+        if (!isTelevision) null else Row.Action("Tuş izni", { if (keysOn()) "verildi" else "ayarı aç" }) { open(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS) },
+        Row.Choice("Çevirici", listOf("phone" to (if (isTelevision) "Bu cihazda" else "Telefonda (hızlı)"), "gemini" to "Gemini", "laptop" to "Laptop"),
+            { settings.translator }) { chooseTranslator(it) },
+        Row.Action("Gemini anahtarı", { GeminiCheck.label(settings.geminiKey.isNotEmpty(), settings.geminiCheck) }) { geminiKeyWindow() }
+            .onlyWhen { settings.translator == "gemini" },
+        Row.Info { "Gemini ya da laptop cevap veremezse bu cihaz kendisi çevirir." },
+        Row.Info { memoryLine() },
+        Row.Action("Hafızayı sil") { clearMemory() }.onlyWhen { memoryCount?.let { it.translations + it.screens > 0 } == true }
+    )
+
+    private fun linkRows(): List<Row> = listOfNotNull(
+        if (isTelevision) null else Row.Info { "PS5 bağlantısı: " + if (NativeBridge.available) "hazır" else "bu yapıda yok" },
+        if (isTelevision || !NativeBridge.available) null
+        else Row.Action("PS5 eşlemesini sil", { play.describe() }) { forgetPs5() }.onlyWhen { play.accountId != null || play.console != null },
+        if (isTelevision) null else Row.Info { "Bu ekranın kodu: ${settings.code}     Adresi: ${address().replace(".", " . ")}" },
+        Row.Action("Laptop", { settings.laptopName.ifEmpty { "bağlı değil" } }) {
+            if (settings.laptopToken.isEmpty()) say("Önce burada BAŞLAT'a bas. Sonra laptopta Efelingo'nun TV sayfasını aç, \"Ara\"ya bas ve bu ekranın kodunu yaz.")
+            else AlertDialog.Builder(this).setMessage("${settings.laptopName} silinsin mi?")
+                .setPositiveButton("Sil") { _, _ -> settings.laptop = ""; settings.laptopToken = ""; settings.laptopName = ""; stopIfWorks(); book.invalidate() }
+                .setNegativeButton("Vazgeç", null).show()
+        },
+        Row.Info { "Okuma sayfasında Çevirici \"Laptop\" ise çeviriyi laptoptaki yama, Gemini ve Qwen yapar; laptop kapalıysa bu cihaz kendisi çevirir." },
+        Row.Action("Televizyonu bul", { settings.tvName.ifEmpty { "seçilmedi" } }) { findTv() },
+        Row.Action("Televizyonun kodu", { settings.tvCode.ifEmpty { "yazılmadı" } }) { askTvCode() },
+        Row.Info { "Telefon \"Okuyucu\" görevindeyken televizyonu bulmalı. İkisi aynı Wi-Fi ağında olmalı." }
+    )
+
+    private fun helpRows(): List<Row> = listOfNotNull(
+        Row.Action("Üstte gösterme izni", { if (android.provider.Settings.canDrawOverlays(this)) "verildi" else "ayarı aç" }) { askOverlay() },
+        if (isTelevision) null else Row.Action("Arka planda çalışma", { "pil ayarını aç" }) { openBattery() },
+        Row.Info { HelpText.steps(readsPs5 && !isScreen, isTelevision) },
+        Row.Action("Kaynak kod", { "GitHub'da aç" }) { openSource() },
+        Row.Action("Lisanslar", { "AGPL-3.0" }) { showLicenses() },
+        Row.Info { Licenses.SONY }
+    )
 
     // Gemini key ---------------------------------------------------------------------------
     /** Gemini is chosen only with a key: without one, the key window comes first and Vazgeç keeps the old choice. */
@@ -998,6 +1067,17 @@ class MainActivity : Activity() {
         }
     }
 
+    /**
+     * Öğren's "Oyuna dön": with the reading on, PS Remote Play is opened when this phone reads its screen; when the PS5's
+     * picture comes straight to the phone, the game is on the television, so Efelingo only steps aside. Off, it is
+     * BAŞLAT, with all its questions.
+     */
+    private fun returnToGame() {
+        if (!playing()) { toggle(); book.invalidate(); return }
+        val remotePlay = if (readsPs5) null else packageManager.getLaunchIntentForPackage(REMOTE_PLAY)
+        if (remotePlay == null || runCatching { startActivity(remotePlay) }.isFailure) moveTaskToBack(true)
+    }
+
     /** Opened by the laptop, the game is right behind; opened by hand, the home screen is, so the inputs are asked for. */
     private fun backToGame() {
         val inputs = if (intent.getStringExtra("open") == "film") null else inputsOfTelevision()
@@ -1133,6 +1213,8 @@ class MainActivity : Activity() {
         const val ASK_REMIND = 5
         /** How tall the badges' drawing is, in the notebook's units: three lines of badges. */
         const val BADGE_ROWS = 31f
+        /** PS Remote Play on Android, opened by Öğren's "Oyuna dön". */
+        const val REMOTE_PLAY = "com.playstation.remoteplay"
         const val GEMINI_KEY_PAGE = "https://aistudio.google.com/apikey"
         val FIXED = setOf(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_UP,
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_POWER)

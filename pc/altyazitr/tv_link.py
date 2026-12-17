@@ -26,6 +26,9 @@ CODE_HEADER = "X-Efelingo-Code"     # looked at before the texts of a whole game
 MOST_TEXTS, LONGEST = 40, 2000
 MOST_BYTES = 200_000
 AGAIN = 60.0                 # seconds before a missing television is told again
+# a line stands on the television only while its sender is there (TvLease.kt on the television):
+LEASE = 1.0                  # seconds a line may stand without being said again (TvLease.kt)
+RENEW = 0.25                 # seconds between two sayings of a shown line: two may be lost
 log = get_logger()
 
 
@@ -125,10 +128,11 @@ def my_address(towards: str) -> str:
 class Link:
     """Sends the Turkish of the moment; an old one is never sent after a newer one."""
 
-    def __init__(self, told=lambda message: None):
+    def __init__(self, told=lambda message: None, renew: float = RENEW):
         self._told, self._told_at = told, -AGAIN
         self._target: tuple[str, int, str] | None = None
         self._next: dict | None = None
+        self._renew, self._sid, self._seq = renew, new_token()[:12], 0
         self._ready, self._running = threading.Event(), True
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
@@ -155,16 +159,21 @@ class Link:
         self._thread.join(3)
 
     def _run(self) -> None:
+        sent: dict | None = None
         while True:
-            self._ready.wait()
+            # a shown line is said again, so that the television knows the laptop is still there
+            fresh = self._ready.wait(self._renew if sent and not sent["hide"] else None)
             self._ready.clear()
             if not self._running:
                 return
-            body, target = self._next, self._target
+            body, target = (self._next, self._target) if fresh else ({**sent, "renew": True}, self._target)
             if body is None or target is None:
                 continue
+            sent = self._next if fresh else sent
+            self._seq += 1
+            stamp = {"sid": self._sid, "seq": self._seq, "lease": LEASE}
             try:
-                answer = post(target[0], target[1], "/subtitle", {"code": target[2], **body})
+                answer = post(target[0], target[1], "/subtitle", {"code": target[2], **body, **stamp})
                 if answer.get("solo"):
                     raise LinkError("Televizyonda görev \"Yalnız ekran\" olmalı")
                 if answer.get("waiting") and not body["hide"]:

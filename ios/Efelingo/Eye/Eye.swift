@@ -45,6 +45,12 @@ final class Eye {
     private var playState: SessionState = .connecting
     private var tvLine: String?
     private var sentText: String?
+    /// This iPhone as a sender to the television; a shown line is said again every LeaseStamp.renew (TvLease.kt).
+    private let tvStamp = LeaseStamp.shared
+    /// The last lines said in this game, for Gemini only (TalkContext.swift).
+    private let talkContext = TalkContext()
+    private var tvRenewal: [String: Any]?
+    private var tvRenewals = 0
     private var status = ""
     private var seenPicture = false
     private var wholeAsked = false
@@ -308,8 +314,11 @@ final class Eye {
         // a speaker read badly ("CAI - Run") becomes the game's name ("Cal: Run"), as on Android
         let english = Games.shared.current.fixSpeaker(talk.english)
         let begun = now()
+        let game = Games.shared.current.game
         pool.async { [self] in
-            let answer = translator.translate(english)
+            talkContext.follow(game: game)
+            let answer = translator.translate(english, context: talkContext.lines(leaving: [english]))
+            if answer?.text.isEmpty == false { talkContext.add(english) }
             conversation.answer(talk, answer?.text ?? "", version)
             // Google's voice is asked at once, so the sound is there when the line is shown
             if let turkish = answer?.text { locked({ dubber })?.prepare(turkish, speaker: splitSpeaker(english).speaker) }
@@ -325,15 +334,38 @@ final class Eye {
         let sheet = look.box == TalkColors.BLUR && !look.paper && !turkish.isEmpty ? locked({ talkSheet }) : nil
         let body = TvLink.subtitle(english: talk?.english ?? "", turkish: turkish, box: talk?.box, code: tvCode,
                                    place: look.place, look: look.sent, sheet: sheet)
+        keepOnTv(turkish.isEmpty ? nil : body)
         sender.async { [self] in
-            tellTv(TvLink.state(LocalLink.post(host: target.host, port: target.port, path: "/subtitle", json: body)))
+            tellTv(TvLink.state(LocalLink.post(host: target.host, port: target.port, path: "/subtitle",
+                                               json: tvStamp.stamp(body))))
+        }
+    }
+
+    private func keepOnTv(_ body: [String: Any]?) {
+        let round: Int = locked {
+            tvRenewal = body
+            tvRenewals += 1
+            return tvRenewals
+        }
+        if body != nil { renewTv(round) }
+    }
+
+    private func renewTv(_ round: Int) {
+        sender.asyncAfter(deadline: .now() + LeaseStamp.renew) { [weak self] in
+            guard let self, let target = self.tvTarget else { return }
+            let line: [String: Any]? = self.locked { self.tvRenewals == round && self.isRunning ? self.tvRenewal : nil }
+            guard var line else { return }
+            line["renew"] = true
+            _ = LocalLink.post(host: target.host, port: target.port, path: "/subtitle", json: self.tvStamp.stamp(line))
+            self.renewTv(round)
         }
     }
 
     /// Tells at once whether the television is there; one that waits for its button opens its notebook.
     private func greetTv() {
         guard let target = tvTarget else { return }
-        let answer = LocalLink.post(host: target.host, port: target.port, path: "/subtitle", json: TvLink.hide(code: tvCode))
+        let answer = LocalLink.post(host: target.host, port: target.port, path: "/subtitle",
+                                    json: tvStamp.stamp(TvLink.hide(code: tvCode)))
         tellTv(TvLink.state(answer))
         if case let .answered(body) = answer, body["waiting"] as? Bool == true {
             _ = LocalLink.post(host: target.host, port: target.port, path: "/open", json: ["code": tvCode])
@@ -347,9 +379,10 @@ final class Eye {
             let body = TvLink.patches([], seconds: Patches.WHOLE_SECONDS, live: false, code: tvCode)
             sender.async { _ = LocalLink.post(host: target.host, port: target.port, path: "/patches", json: body) }
         }
+        keepOnTv(nil)
         guard sentText?.isEmpty == false else { return }
         sentText = ""
-        let body = TvLink.hide(code: tvCode)
+        let body = tvStamp.stamp(TvLink.hide(code: tvCode))
         sender.async { _ = LocalLink.post(host: target.host, port: target.port, path: "/subtitle", json: body) }
     }
 
