@@ -77,10 +77,10 @@ Efelingo, Sony Interactive Entertainment ile bağlantılı değildir ve onun tar
 **Gizlilik politikası:** Play Console'a bu adres girilir:
 
 ```
-https://github.com/tayyipefe/efelingo/blob/main/docs/GIZLILIK.md
+https://github.com/tayyipefe/efelingo/blob/play/docs/GIZLILIK.md
 ```
 
-`play` dalı main'e birleşti; gizlilik politikası main'de. Daha önce Play Console'a `.../blob/play/...` adresi girildiyse bu adresle değiştirilir.
+Güncel gizlilik politikası `play` dalında (17 Aralık 2026). `play` main'e birleşince adres `.../blob/main/docs/GIZLILIK.md` olur; o gün Play Console'daki adres de değiştirilir, değişene kadar `play` dalı silinmez.
 
 **Uygulama erişimi:** "Tüm işlevler veya bazıları kısıtlı" seç. Talimat olarak şunu yaz:
 
